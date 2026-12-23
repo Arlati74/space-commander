@@ -6,6 +6,7 @@ extends RefCounted
 
 const MOUSE_CURVE := 1.1
 const STICK_CURVE := 1.5
+const MOUSE_GIMBAL := 0.707 ## a mouse aims finely, so its guns lock within half the area
 const PIXELS_TO_EDGE := 420.0 ## mouse travel from centre to full turn
 const THROTTLE_SPEED := 1.3 ## how fast a set throttle moves, per second
 
@@ -53,6 +54,7 @@ func sample(dt: float) -> ShipInput:
 		turn = _curve(cursor, settings.mouse_deadzone, MOUSE_CURVE)
 	input.turn = Vector3(turn.y if inverted else -turn.y, turn.x, controls.axis("roll_left", "roll_right"))
 	input.turn = input.turn.clamp(-Vector3.ONE, Vector3.ONE)
+	input.gimbal = 1.0 if controls.using_pad else MOUSE_GIMBAL
 	input.boost = controls.held("boost")
 	input.coupled = coupled
 	input.fire = controls.held("fire")

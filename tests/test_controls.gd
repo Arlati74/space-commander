@@ -90,6 +90,33 @@ func _run() -> void:
 	check(c.using_pad, "a controller button switches them back")
 	await press(JOY_BUTTON_A)
 	check(main.menu.page == "ships", "A selects: %s" % main.menu.page)
+	# Skins
+	await press(JOY_BUTTON_RIGHT_SHOULDER)
+	await press(JOY_BUTTON_RIGHT_SHOULDER)
+	check(main.settings.skins.skua == "wasp", "RB steps through the skins: %s" % main.settings.skins.skua)
+	await frames(12)
+	await save("s_skua_wasp")
+	await press(JOY_BUTTON_LEFT_SHOULDER)
+	check(main.settings.skins.skua == "night", "LB steps back")
+	await press(JOY_BUTTON_DPAD_RIGHT)
+	await press(JOY_BUTTON_DPAD_UP)
+	check(root.gui_get_focus_owner() is SkinRow, "up reaches the skin row")
+	await press(JOY_BUTTON_DPAD_RIGHT)
+	await press(JOY_BUTTON_DPAD_RIGHT)
+	await press(JOY_BUTTON_DPAD_RIGHT)
+	check(main.settings.skins.kestrel == "tiger" and main.settings.skins.skua == "night", "each ship keeps its own skin: %s" % main.settings.skins)
+	await frames(12)
+	await save("s_kestrel_row")
+	await press(JOY_BUTTON_DPAD_DOWN)
+	key(KEY_E, true); await frames(2); key(KEY_E, false); await frames(2)
+	check(main.settings.skins.kestrel == "aurora", "E changes the skin too")
+	await save("s_keys")
+	await press(JOY_BUTTON_DPAD_LEFT)
+	main.settings.save_file()
+	var reread := GameSettings.new()
+	reread.path = main.settings.path
+	reread.load_file()
+	check(reread.skins == main.settings.skins, "skins are saved")
 	await press(JOY_BUTTON_A)
 	await press(JOY_BUTTON_A)
 	await press(JOY_BUTTON_A)
@@ -102,6 +129,36 @@ func _run() -> void:
 	await frames(3)
 	main.session.running = true
 	var ship: FlightModel = main.session.duel.fighters[0].flight
+
+	# Gimbals follow the device in use
+	await press(JOY_BUTTON_DPAD_LEFT)
+	await ticks(2)
+	check(main.session.duel.fighters[0].input.gimbal == 1.0, "a controller has the full gimbal")
+	key(KEY_F9, true); await frames(2); key(KEY_F9, false); await ticks(3)
+	check(main.session.duel.fighters[0].input.gimbal == Pilot.MOUSE_GIMBAL, "a keyboard has the smaller one")
+	await press(JOY_BUTTON_DPAD_LEFT)
+
+	# Looking and turning have their own sensitivity
+	var seen := []
+	for pair: Array in [[1.0, 0.5], [1.0, 1.0], [0.5, 1.0]]:
+		main.settings.stick_sensitivity = pair[0]
+		main.settings.look_sensitivity = pair[1]
+		push(JOY_AXIS_LEFT_X, 0.6)
+		push(JOY_AXIS_RIGHT_X, 0.6)
+		await ticks(90)
+		seen.append([absf(ship.turn_velocity.y), absf(main.session._free_look.x)])
+		push(JOY_AXIS_LEFT_X, 0.0)
+		push(JOY_AXIS_RIGHT_X, 0.0)
+		await ticks(60)
+	check(absf(seen[0][0] - seen[1][0]) < 0.02 and seen[1][1] > seen[0][1] * 1.7, "look sensitivity changes only looking: %s" % [seen])
+	check(seen[2][0] < seen[1][0] * 0.8 and absf(seen[2][1] - seen[1][1]) < 0.05, "turn sensitivity changes only turning")
+	main.settings.stick_sensitivity = 1.0
+	main.settings.look_sensitivity = 1.0
+	main.session.running = false
+	main.menu.start_practice.emit()
+	await frames(3)
+	main.session.running = true
+	ship = main.session.duel.fighters[0].flight
 
 	# Star Citizen layout in flight
 	button(JOY_BUTTON_RIGHT_SHOULDER, true)

@@ -59,8 +59,8 @@ func begin(ship: String, guns: Array[String], foe_ship := "", skill := "") -> vo
 	if not practice:
 		_ai = AiPilot.new(skill, randi() % 100000)
 		foe_name = AiPilot.SKILLS[skill].name
-	_models = [ShipModel.new(duel.fighters[0].stats, guns, ShipModel.ORANGE, true),
-		ShipModel.new(duel.fighters[1].stats, foe_guns, ShipModel.CRIMSON)]
+	_models = [ShipModel.new(duel.fighters[0].stats, guns, settings.skin(ship), true),
+		ShipModel.new(duel.fighters[1].stats, foe_guns, Skins.RIVAL)]
 	for m in _models:
 		add_child(m)
 	_space.show_arena(true)
@@ -273,8 +273,9 @@ func _place_camera(dt: float) -> void:
 		return
 	if not controls.look_modifier():
 		# The stick holds the view to one side; letting go brings it back.
-		var glance := controls.stick("look_left", "look_right", "look_up", "look_down") * Vector2(2.4, 1.1)
-		_free_look = _free_look.lerp(glance, 1.0 - exp(-10.0 * dt))
+		var glance := controls.stick("look_left", "look_right", "look_up", "look_down") * Vector2(2.4, 1.1) * settings.look_sensitivity
+		glance = glance.clamp(Vector2(-2.7, -1.3), Vector2(2.7, 1.3))
+		_free_look = _free_look.lerp(glance, 1.0 - exp(-10.0 * settings.look_sensitivity * dt))
 	var look := Basis.from_euler(Vector3(-_free_look.y, -_free_look.x, 0))
 	if settings.cockpit_view:
 		# The pilot's head lags a little behind the thrusters.

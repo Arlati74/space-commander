@@ -282,7 +282,7 @@ func _pips(p: Vector2, foe: Fighter, distance: float) -> void:
 		var color := Color(spec.color, 1.0 if in_range else 0.35)
 		draw_line(p, at, Color(color, 0.3), 2.0, true)
 		if me.locked[slot]:
-			_locked_pip(at, color, rad_to_deg(me.gimbals[slot].angle_to(Vector3.FORWARD)) / Duel.GIMBAL_HOLD)
+			_locked_pip(at, color, rad_to_deg(me.gimbals[slot].angle_to(Vector3.FORWARD)) / (Duel.GIMBAL_HOLD * me.input.gimbal))
 			continue
 		draw_arc(at, 13.0, 0, TAU, 28, color, 3.0, true)
 		if in_range:

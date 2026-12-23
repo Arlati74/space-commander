@@ -198,7 +198,7 @@ func _step_gimbals(i: int, dt: float) -> void:
 		var caught := false
 		if lead != null:
 			var way: Vector3 = inverse * (lead - f.flight.position).normalized()
-			caught = rad_to_deg(way.angle_to(Vector3.FORWARD)) < (GIMBAL_HOLD if f.locked[slot] else GIMBAL_LOCK)
+			caught = rad_to_deg(way.angle_to(Vector3.FORWARD)) < (GIMBAL_HOLD if f.locked[slot] else GIMBAL_LOCK) * f.input.gimbal
 			if caught:
 				wanted = way
 		f.locked[slot] = caught

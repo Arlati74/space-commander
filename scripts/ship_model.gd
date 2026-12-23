@@ -9,13 +9,13 @@ const METAL := Color(0.36, 0.41, 0.50) ## gun barrels
 const GLASS := Color(0.05, 0.30, 0.42)
 const FIRE := Color(0.45, 0.88, 1.0)
 const ORANGE := Color(1.0, 0.47, 0.12)
-const CRIMSON := Color(0.90, 0.16, 0.24)
 
 static var _meshes := {}
 
 var hull := MeshInstance3D.new()
 var cockpit := MeshInstance3D.new()
 var _stats: ShipStats
+var _flame := FIRE
 var _guns := Node3D.new()
 var _gun_meshes: Array[MeshInstance3D] = []
 var _flashes: Array[MeshInstance3D] = []
@@ -29,15 +29,20 @@ var _plumes := {} ## local thrust direction -> material
 var _levels := {}
 
 
-func _init(stats: ShipStats, loadout: Array[String], accent := ORANGE, with_cockpit := false) -> void:
+func _init(stats: ShipStats, loadout: Array[String], skin := {}, with_cockpit := false) -> void:
 	_stats = stats
 	_material.shader = preload("res://shaders/hull.gdshader")
 	add_child(_outside)
-	hull.mesh = _cached("%s %s" % [stats.id, accent], func() -> ArrayMesh:
+	if skin.is_empty():
+		skin = Skins.BY_SHIP[stats.id][0]
+	_flame = skin.get("fire", FIRE)
+	hull.mesh = _cached("%s %s" % [stats.id, skin.id], func() -> ArrayMesh:
+		var kit := MeshKit.new()
+		Skins.dress(kit, skin, stats.hit_boxes[0].size.z)
 		match stats.id:
-			"kestrel": return _build_kestrel(accent)
-			"condor": return _build_condor(accent)
-		return _build_skua(accent))
+			"kestrel": return _build_kestrel(kit)
+			"condor": return _build_condor(kit)
+		return _build_skua(kit))
 	hull.material_override = _material
 	_outside.add_child(hull)
 	_outside.add_child(_guns)
@@ -56,7 +61,10 @@ func _init(stats: ShipStats, loadout: Array[String], accent := ORANGE, with_cock
 		_flash_left.append(0.0)
 	set_guns(loadout)
 	if with_cockpit:
-		cockpit.mesh = _cached("cockpit %s" % accent, func() -> ArrayMesh: return _build_cockpit(accent))
+		cockpit.mesh = _cached("cockpit %s %s" % [stats.id, skin.id], func() -> ArrayMesh:
+			var kit := MeshKit.new()
+			Skins.dress(kit, skin, 10.0)
+			return _build_cockpit(kit))
 		cockpit.material_override = _material
 		cockpit.position = stats.eye
 		cockpit.visible = false
@@ -170,6 +178,8 @@ func _add_thrusters() -> void:
 func _add_plumes(push: Vector3, nozzles: Array) -> void:
 	var material := ShaderMaterial.new()
 	material.shader = preload("res://shaders/plume.gdshader")
+	if _flame != FIRE:
+		material.set_shader_parameter("tint", _flame)
 	_plumes[push] = material
 	_levels[push] = 0.0
 	for n: Array in nozzles:
@@ -224,8 +234,8 @@ static func _quad(a: Vector3, b: Vector3, c: Vector3, d: Vector3) -> PackedVecto
 	return PackedVector3Array([a, b, c, d])
 
 
-static func _build_skua(accent: Color) -> ArrayMesh:
-	var k := MeshKit.new()
+static func _build_skua(k: MeshKit) -> ArrayMesh:
+	var accent := ORANGE
 	var R := MeshKit.ring
 	# Spine
 	k.loft([R.call(-9.0, 0, -0.15, 0.25, 0.2), R.call(-7.2, 0, -0.1, 0.9, 0.6), R.call(-4.6, 0, 0, 1.6, 1.15)], HULL)
@@ -253,8 +263,8 @@ static func _build_skua(accent: Color) -> ArrayMesh:
 
 
 ## Swept delta around one large engine, with drooping wingtips.
-static func _build_kestrel(accent: Color) -> ArrayMesh:
-	var k := MeshKit.new()
+static func _build_kestrel(k: MeshKit) -> ArrayMesh:
+	var accent := ORANGE
 	var R := MeshKit.ring
 	k.loft([R.call(-10.4, 0, -0.35, 0.5, 0.35), R.call(-8.2, 0, -0.25, 1.6, 0.95), R.call(-5.4, 0, -0.1, 2.5, 1.7)], HULL)
 	k.loft([R.call(-8.25, 0, -0.25, 1.66, 1.0), R.call(-7.7, 0, -0.22, 1.86, 1.16)], accent)
@@ -282,8 +292,8 @@ static func _build_kestrel(accent: Color) -> ArrayMesh:
 
 
 ## A broad armoured slab between two pairs of stacked engines.
-static func _build_condor(accent: Color) -> ArrayMesh:
-	var k := MeshKit.new()
+static func _build_condor(k: MeshKit) -> ArrayMesh:
+	var accent := ORANGE
 	var R := MeshKit.ring
 	k.loft([R.call(-12.4, 0, -0.5, 1.8, 0.9), R.call(-10.4, 0, -0.3, 3.4, 2.1), R.call(-6.0, 0, 0, 4.6, 3.4)], HULL)
 	k.loft([R.call(-10.45, 0, -0.3, 3.46, 2.16), R.call(-9.6, 0, -0.25, 3.72, 2.4)], accent)
@@ -313,8 +323,8 @@ static func _build_condor(accent: Color) -> ArrayMesh:
 
 
 ## Seen from inside, with the pilot's eye at the origin.
-static func _build_cockpit(accent: Color) -> ArrayMesh:
-	var k := MeshKit.new()
+static func _build_cockpit(k: MeshKit) -> ArrayMesh:
+	var accent := ORANGE
 	var X := Transform3D.IDENTITY
 	var panel := Color(0.30, 0.35, 0.44)
 	var screen := Color(0.05, 0.22, 0.30)

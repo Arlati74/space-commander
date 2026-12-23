@@ -31,18 +31,19 @@ func _init() -> void:
 	add_child(_ship)
 
 
-func show_ship(id: String, guns: Array[String], foe: bool) -> void:
-	var key := "%s %s" % [id, foe]
+func show_ship(id: String, guns: Array[String], skin: Dictionary) -> void:
+	var key := "%s %s" % [id, skin.id]
 	if key == _key:
 		_model.set_guns(guns)
 		return
+	var same_ship := _key.begins_with(id + " ")
 	_key = key
 	if _model:
 		_model.queue_free()
-	_model = ShipModel.new(ShipStats.by_id(id), guns, ShipModel.CRIMSON if foe else ShipModel.ORANGE)
+	_model = ShipModel.new(ShipStats.by_id(id), guns, skin)
 	_model.idle_flames()
 	_ship.add_child(_model)
-	_pop = 0.0
+	_pop = 0.6 if same_ship else 0.0
 
 
 func mark_slot(slot: int) -> void:

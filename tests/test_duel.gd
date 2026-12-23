@@ -243,6 +243,24 @@ func _gimbals() -> void:
 	off_nose(d, 0.0)
 	d.step(DT)
 	check(not f.has_lock(), "no lock out of range")
+	# A mouse gets half the area
+	d = duel()
+	face_off(d, 400.0)
+	f = d.fighters[0]
+	f.input.gimbal = Pilot.MOUSE_GIMBAL
+	check(absf(pow(f.input.gimbal, 2.0) - 0.5) < 0.01, "the mouse gimbal covers half the area")
+	off_nose(d, 3.1)
+	d.step(DT)
+	check(not f.has_lock(), "a mouse gets no lock at 3.1 degrees")
+	off_nose(d, 2.6)
+	d.step(DT)
+	check(f.has_lock(), "but does at 2.6")
+	off_nose(d, 3.7)
+	d.step(DT)
+	check(f.has_lock(), "holds it to 3.7")
+	off_nose(d, 4.1)
+	d.step(DT)
+	check(not f.has_lock(), "and loses it by 4.1")
 
 
 func _lag() -> void:

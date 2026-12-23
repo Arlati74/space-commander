@@ -8,4 +8,5 @@ var boost := false
 var brake := false
 var coupled := true
 var fire := false
+var gimbal := 1.0 ## share of the full gimbal angle these controls are given
 var limiter := 1.0 ## fraction of cruise speed the pilot allows
