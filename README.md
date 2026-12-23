@@ -6,7 +6,7 @@ Space duels with six degrees of freedom. Godot 4.8, no plugins.
 - Low flying over endless canyons and mountains on five planets
 - Two looks: low poly (the default) or realistic, switched on the title page or in settings
 
-**Just want to play?** [Download the game for Windows](https://github.com/Arlati74/space-commander/raw/download/SpaceCommander.zip), unzip it and run `SpaceCommander.exe`.
+**Just want to play?** [Download the launcher for Windows](https://github.com/Arlati74/space-commander/raw/download/SpaceCommanderLauncher.exe) and run it. It installs the game, updates it and starts it. The game alone is also there as a [zip](https://github.com/Arlati74/space-commander/raw/download/SpaceCommander.zip).
 
 To play from source, open the folder in Godot 4.8 and press F5.
 
@@ -36,5 +36,12 @@ Menu pictures come from `tools/make_map_pictures.gd` and `tools/make_planet_pict
 Textures come from `tools/make_textures.py`.
 Sounds come from `tools/make_sounds.py`.
 Build: `godot --headless --path . --export-release Windows build/SpaceCommander.exe`
+
+Launcher (`launcher/`, in Go, no other tools needed):
+- `update.go` finds, downloads, checks and swaps in new versions; `app.go` what the player can do; `draw.go` the picture; `window_windows.go` the window
+- Build: `launcher/build.sh`. Tests: `go test .` in that folder
+- Its background comes from `tools/make_launcher_picture.gd`
+
+Publish a build: `tools/publish.py` (its first lines explain how). Launchers read `version.json` on the `download` branch.
 
 Font: Barlow Condensed, SIL Open Font License (`fonts/LICENSE`).
