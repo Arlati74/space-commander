@@ -1,0 +1,160 @@
+class_name MeshKit
+extends RefCounted
+## Builds flat-shaded low-poly meshes from convex parts, in code.
+
+const TILE := 6.0 ## metres covered by one repeat of the detail texture
+
+var mirror := false ## also add each part reflected across x = 0
+var tile := TILE
+var _vertices := PackedVector3Array()
+var _normals := PackedVector3Array()
+var _colors := PackedColorArray()
+var _uvs := PackedVector2Array()
+
+
+## A convex shape given as faces; each face is turned to point away from the middle.
+func part(faces: Array, color: Color, lit := false) -> void:
+	var middle := Vector3.ZERO
+	var count := 0
+	for f: PackedVector3Array in faces:
+		for p in f:
+			middle += p
+			count += 1
+	middle /= count
+	for f: PackedVector3Array in faces:
+		_face(f, middle, color, lit)
+
+
+## Skins a row of rings that all have the same number of points.
+func loft(rings: Array, color: Color, cap_front := true, cap_back := true, lit := false) -> void:
+	for r in rings.size() - 1:
+		var a: PackedVector3Array = rings[r]
+		var b: PackedVector3Array = rings[r + 1]
+		var faces := []
+		for i in a.size():
+			var j := (i + 1) % a.size()
+			faces.append(PackedVector3Array([a[i], a[j], b[j], b[i]]))
+		if cap_front and r == 0:
+			faces.append(a)
+		if cap_back and r == rings.size() - 2:
+			faces.append(b)
+		part(faces, color, lit)
+
+
+## An eight-point ring (a box with cut corners) facing along z.
+static func ring(z: float, x: float, y: float, w: float, h: float, cut := 0.3) -> PackedVector3Array:
+	var a := w * 0.5
+	var b := h * 0.5
+	var c := minf(a, b) * 2.0 * cut
+	var out := PackedVector3Array()
+	for p: Vector2 in [Vector2(a - c, b), Vector2(a, b - c), Vector2(a, c - b), Vector2(a - c, -b),
+			Vector2(c - a, -b), Vector2(-a, c - b), Vector2(-a, b - c), Vector2(c - a, b)]:
+		out.append(Vector3(x + p.x, y + p.y, z))
+	return out
+
+
+## A flat panel (wing, fin) from four corners, thickened along `up`.
+func slab(corners: PackedVector3Array, up: Vector3, thickness: float, color: Color, lit := false) -> void:
+	var top := PackedVector3Array()
+	var bottom := PackedVector3Array()
+	for c in corners:
+		top.append(c + up * thickness * 0.5)
+		bottom.append(c - up * thickness * 0.5)
+	loft([top, bottom], color, true, true, lit)
+
+
+func box(at: Transform3D, size: Vector3, color: Color, lit := false) -> void:
+	var h := size * 0.5
+	var corners := PackedVector3Array()
+	for c: Vector2 in [Vector2(-1, -1), Vector2(1, -1), Vector2(1, 1), Vector2(-1, 1)]:
+		corners.append(at * Vector3(c.x * h.x, 0, c.y * h.z))
+	slab(corners, at.basis.y.normalized(), size.y, color, lit)
+
+
+## A straight beam between two points.
+func beam(a: Vector3, b: Vector3, width: float, color: Color, lit := false) -> void:
+	var up := Vector3.UP if absf((b - a).normalized().y) < 0.95 else Vector3.RIGHT
+	box(Transform3D(Basis.looking_at(b - a, up), (a + b) * 0.5), Vector3(width, width, a.distance_to(b)), color, lit)
+
+
+func commit() -> ArrayMesh:
+	var arrays := []
+	arrays.resize(Mesh.ARRAY_MAX)
+	arrays[Mesh.ARRAY_VERTEX] = _vertices
+	arrays[Mesh.ARRAY_NORMAL] = _normals
+	arrays[Mesh.ARRAY_COLOR] = _colors
+	arrays[Mesh.ARRAY_TEX_UV] = _uvs
+	var mesh := ArrayMesh.new()
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+	return mesh
+
+
+## An icosphere pushed in and out by noise, radius about 1.
+static func rock(noise_seed: int) -> ArrayMesh:
+	var noise := FastNoiseLite.new()
+	noise.seed = noise_seed
+	noise.frequency = 0.9
+	var t := (1.0 + sqrt(5.0)) / 2.0
+	var v: Array[Vector3] = []
+	for p: Vector3 in [Vector3(-1, t, 0), Vector3(1, t, 0), Vector3(-1, -t, 0), Vector3(1, -t, 0),
+			Vector3(0, -1, t), Vector3(0, 1, t), Vector3(0, -1, -t), Vector3(0, 1, -t),
+			Vector3(t, 0, -1), Vector3(t, 0, 1), Vector3(-t, 0, -1), Vector3(-t, 0, 1)]:
+		v.append(p.normalized())
+	var tris := [0,11,5, 0,5,1, 0,1,7, 0,7,10, 0,10,11, 1,5,9, 5,11,4, 11,10,2, 10,7,6, 7,1,8,
+		3,9,4, 3,4,2, 3,2,6, 3,6,8, 3,8,9, 4,9,5, 2,4,11, 6,2,10, 8,6,7, 9,8,1]
+	var list := PackedVector3Array()
+	for i: int in tris:
+		list.append(v[i])
+	for pass_index in 2:
+		var finer := PackedVector3Array()
+		for i in range(0, list.size(), 3):
+			var a := list[i]; var b := list[i + 1]; var c := list[i + 2]
+			var ab := (a + b).normalized(); var bc := (b + c).normalized(); var ca := (c + a).normalized()
+			finer.append_array([a, ab, ca, ab, b, bc, ca, bc, c, ab, bc, ca])
+		list = finer
+	var kit := MeshKit.new()
+	kit.tile = 0.8
+	for i in range(0, list.size(), 3):
+		var face := PackedVector3Array()
+		var height := 0.0
+		for k in 3:
+			var n := noise.get_noise_3dv(list[i + k])
+			height += n / 3.0
+			face.append(list[i + k] * (1.0 + clampf(n * 0.35, -0.16, 0.1)))
+		var ice := Color(0.80, 0.90, 0.95) if height > 0.12 else Color(0.40, 0.47, 0.56)
+		kit._face(face, Vector3.ZERO, ice if height > -0.18 else Color(0.27, 0.29, 0.36), false)
+	return kit.commit()
+
+
+func _face(f: PackedVector3Array, middle: Vector3, color: Color, lit: bool) -> void:
+	var n := Vector3.ZERO # Newell's method copes with repeated corners
+	var center := Vector3.ZERO
+	for i in f.size():
+		n += f[i].cross(f[(i + 1) % f.size()])
+		center += f[i] / f.size()
+	if n.length_squared() < 1e-12:
+		return
+	n = n.normalized()
+	var points := f.duplicate()
+	if n.dot(center - middle) < 0.0:
+		n = -n
+	else:
+		points.reverse() # Godot draws clockwise faces
+	_emit(points, n, color, lit)
+	if mirror:
+		var other := PackedVector3Array()
+		for p in points:
+			other.append(Vector3(-p.x, p.y, p.z))
+		other.reverse()
+		_emit(other, Vector3(-n.x, n.y, n.z), color, lit)
+
+
+func _emit(p: PackedVector3Array, n: Vector3, color: Color, lit: bool) -> void:
+	var paint := Color(color, 0.0 if lit else 1.0)
+	var axis := n.abs().max_axis_index()
+	for i in range(1, p.size() - 1):
+		for q: Vector3 in [p[0], p[i], p[i + 1]]:
+			_vertices.append(q)
+			_normals.append(n)
+			_colors.append(paint)
+			_uvs.append((Vector2(q.z, q.y) if axis == 0 else Vector2(q.x, q.z) if axis == 1 else Vector2(q.x, q.y)) / tile)

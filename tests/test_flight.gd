@@ -1,0 +1,216 @@
+extends SceneTree
+## Run: godot --headless --path . -s tests/test_flight.gd
+
+const DT := 1.0 / 60.0
+var failures := 0
+var checks := 0
+
+
+func _initialize() -> void:
+	_coupled(); _decoupled(); _brake(); _turning(); _boost(); _limiter()
+	_collisions(); _boundary(); _gates(); _repeatable()
+	print("%d checks, %d failed" % [checks, failures])
+	quit(1 if failures else 0)
+
+
+func check(ok: bool, what: String) -> void:
+	checks += 1
+	if not ok:
+		failures += 1
+		print("FAIL: ", what)
+
+
+func ship() -> FlightModel:
+	return FlightModel.new(ShipStats.new())
+
+
+func run(s: FlightModel, i: ShipInput, seconds: float) -> void:
+	for t in roundi(seconds / DT):
+		s.step(i, DT)
+
+
+func _coupled() -> void:
+	var s := ship()
+	var i := ShipInput.new()
+	i.thrust.z = 1
+	run(s, i, 1.0)
+	check(absf(s.velocity.z + 62.0) < 0.5, "forward acceleration is 62 m/s^2: %s" % s.velocity)
+	run(s, i, 4.0)
+	check(absf(s.velocity.length() - 160.0) < 0.1, "coupled holds cruise speed")
+	i.turn.y = 1
+	run(s, i, 1.5)
+	var slip := rad_to_deg(s.velocity.angle_to(s.forward()))
+	check(slip > 8.0, "a hard turn slides: %.1f deg" % slip)
+	i.turn.y = 0
+	run(s, i, 8.0)
+	check(s.velocity.angle_to(s.forward()) < 0.01, "the slide is corrected after the turn")
+	i.thrust = Vector3.ZERO
+	run(s, i, 6.0)
+	check(s.velocity.length() < 0.01, "coupled stops when released")
+	for d: Vector3 in [Vector3.RIGHT, Vector3.LEFT, Vector3.UP, Vector3.DOWN, Vector3(0, 0, 1), Vector3(0, 0, -1)]:
+		s = ship()
+		i = ShipInput.new()
+		i.thrust = d
+		run(s, i, 1.0)
+		check(s.velocity.normalized().dot(Vector3(d.x, d.y, -d.z)) > 0.999, "thrust direction %s" % d)
+
+
+func _decoupled() -> void:
+	var s := ship()
+	var i := ShipInput.new()
+	i.coupled = false
+	i.thrust.z = 1
+	run(s, i, 2.0)
+	var v := s.velocity
+	i.thrust = Vector3.ZERO
+	i.turn = Vector3(1, 0.5, 1)
+	run(s, i, 5.0)
+	check(s.velocity.is_equal_approx(v), "decoupled keeps momentum while turning")
+	i.turn = Vector3.ZERO
+	i.thrust.z = 1
+	run(s, i, 20.0)
+	check(s.velocity.length() <= 160.01, "decoupled obeys the speed limit")
+	check(s.velocity.angle_to(s.forward()) < 0.35, "thrust at the limit redirects momentum")
+
+
+func _brake() -> void:
+	for coupled: bool in [true, false]:
+		var s := ship()
+		s.velocity = Vector3(60, -30, -120)
+		var i := ShipInput.new()
+		i.coupled = coupled
+		i.brake = true
+		run(s, i, 5.0)
+		check(s.velocity.length() < 0.01, "brake stops the ship, coupled=%s" % coupled)
+
+
+func _turning() -> void:
+	var s := ship()
+	var i := ShipInput.new()
+	i.turn = Vector3(1, 0, 0)
+	run(s, i, 0.5)
+	check(s.forward().y > 0.1, "positive pitch lifts the nose")
+	run(s, i, 1.0)
+	check(absf(rad_to_deg(s.turn_velocity.x) - 72.0) < 0.1, "pitch reaches its top rate")
+	s = ship()
+	i.turn = Vector3(0, 1, 0)
+	run(s, i, 0.5)
+	check(s.forward().x > 0.1, "positive yaw goes right")
+	s = ship()
+	i.turn = Vector3(0, 0, 1)
+	run(s, i, 0.3)
+	check((s.rotation * Vector3.UP).x > 0.1, "positive roll goes right")
+	i.turn = Vector3(1, -1, 1)
+	run(s, i, 600.0)
+	check(absf(s.rotation.length() - 1.0) < 0.0001, "rotation stays valid after 10 minutes")
+
+
+func _boost() -> void:
+	var s := ship()
+	var i := ShipInput.new()
+	i.thrust.z = 1
+	i.boost = true
+	run(s, i, 5.0)
+	check(absf(s.velocity.length() - 320.0) < 0.5, "boost reaches 320 m/s")
+	run(s, i, 2.2)
+	check(not s.boosting and s.boost_locked, "boost runs out")
+	run(s, i, 0.5)
+	check(not s.boosting, "an empty tank stays locked for a moment")
+	i.boost = false
+	run(s, i, 12.0)
+	check(s.boost_level == 1.0 and not s.boost_locked, "boost refills")
+	check(absf(s.velocity.length() - 160.0) < 0.1, "coupled returns to cruise after boost")
+
+
+func _limiter() -> void:
+	var s := ship()
+	var i := ShipInput.new()
+	i.thrust.z = 1
+	i.limiter = 0.5
+	run(s, i, 5.0)
+	check(absf(s.velocity.length() - 80.0) < 0.1, "the limiter caps speed")
+
+
+func _collisions() -> void:
+	var a := Arena.new()
+	check(a.rocks.size() == 110, "all rocks placed: %d" % a.rocks.size())
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 5
+	var bumps := 0
+	var worst := 1000.0
+	for n in 60:
+		var s := ship()
+		var dir := Vector3(rng.randfn(), rng.randfn(), rng.randfn()).normalized()
+		var goal := a.rocks[n].position if n < 30 else a.blocks[n - 30].transform.origin
+		s.position = goal + dir * 400.0
+		a.collide(s)
+		s.velocity = (goal - s.position).normalized() * 320.0
+		var i := ShipInput.new()
+		i.coupled = false
+		for t in 150:
+			s.step(i, DT)
+			if a.collide(s) > 0.0:
+				bumps += 1
+			for r in a.rocks:
+				worst = minf(worst, s.position.distance_to(r.position) - r.radius)
+	check(bumps >= 60, "every ram attempt hits something: %d" % bumps)
+	check(worst > 4.0, "nothing ends up inside a rock: %.2f" % worst)
+
+
+func _boundary() -> void:
+	var a := Arena.new()
+	var s := ship()
+	s.position = Vector3(Arena.RADIUS - 100, 0, 0)
+	s.rotation = Quaternion(Vector3.UP, -PI / 2)
+	var i := ShipInput.new()
+	i.thrust.z = 1
+	i.boost = true
+	var far := 0.0
+	for t in 1800:
+		s.step(i, DT)
+		a.contain(s, DT)
+		far = maxf(far, s.position.length())
+	check(far < Arena.RADIUS + 700.0, "full boost cannot escape: %.0f m" % far)
+
+
+func _gates() -> void:
+	var a := Arena.new()
+	for g in a.gates.size():
+		var t := a.gates[g]
+		var n := t.basis.z
+		check(a.passed_gate(g, t.origin + n * 3, t.origin - n * 3), "gate %d detects a pass" % g)
+		var miss := t.basis.x * 60
+		check(not a.passed_gate(g, t.origin + miss + n * 3, t.origin + miss - n * 3), "gate %d ignores a miss" % g)
+		var s := ship()
+		var from := t.origin
+		var to := a.gates[(g + 1) % a.gates.size()].origin
+		var blocked := false
+		for k in 400:
+			s.position = from.lerp(to, k / 399.0)
+			s.velocity = Vector3.ZERO
+			var p := s.position
+			a.collide(s)
+			blocked = blocked or not s.position.is_equal_approx(p)
+		check(not blocked, "straight line from gate %d to the next is open" % g)
+
+
+func _repeatable() -> void:
+	var ends: Array[Vector3] = []
+	for n in 2:
+		var a := Arena.new()
+		var s := ship()
+		s.position = a.spawn.origin
+		var rng := RandomNumberGenerator.new()
+		rng.seed = 9
+		var i := ShipInput.new()
+		for t in 3000:
+			if t % 30 == 0:
+				i.thrust = Vector3(rng.randf_range(-1, 1), rng.randf_range(-1, 1), rng.randf_range(-1, 1))
+				i.turn = Vector3(rng.randf_range(-1, 1), rng.randf_range(-1, 1), rng.randf_range(-1, 1))
+				i.boost = rng.randf() > 0.5
+				i.coupled = rng.randf() > 0.5
+			s.step(i, DT)
+			a.contain(s, DT)
+			a.collide(s)
+		ends.append(s.position)
+	check(ends[0] == ends[1], "same inputs give the same flight")
