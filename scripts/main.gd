@@ -2,51 +2,66 @@ extends Node
 ## Joins the pieces: menus over a turntable, or a session with its HUD.
 
 var settings := GameSettings.new()
-var arena := Arena.new()
 var sounds := Sounds.new()
 var controls := Controls.new(settings)
+var net := Net.new()
 var camera := Camera3D.new()
-var space: SpaceView
+var world := World.new()
 var stage := Stage.new()
 var session: Session
 var hud: Hud
 var menu: FrontEnd
 
+# The last offline match, for a rematch
 var _foe_ship := ""
+var _map := "random"
 
 
 func _ready() -> void:
 	randomize()
 	settings.load_file()
-	space = SpaceView.new(arena)
-	add_child(space)
+	add_child(net)
+	add_child(world)
 	add_child(stage)
 	camera.near = 0.1
 	camera.far = 12000.0
 	add_child(camera)
 	add_child(sounds)
 	add_child(controls)
-	session = Session.new(settings, arena, space, camera, sounds, controls)
+	session = Session.new(settings, world, camera, sounds, controls, net)
 	add_child(session)
 	hud = Hud.new(session)
 	session.set_hud(hud)
 	add_child(hud)
-	menu = FrontEnd.new(settings, sounds, controls)
+	menu = FrontEnd.new(settings, sounds, controls, net)
 	add_child(menu)
 
 	menu.preview.connect(stage.show_ship)
 	menu.slot_marked.connect(stage.mark_slot)
 	menu.settings_changed.connect(_apply_settings)
-	menu.start_duel.connect(func(foe: String) -> void: _play(foe))
-	menu.start_practice.connect(func() -> void: _play(""))
+	menu.start_duel.connect(_play)
+	menu.start_practice.connect(func(map: String) -> void: _play("", map))
 	menu.resume.connect(_resume)
-	menu.restart.connect(func() -> void: _play(_foe_ship))
-	menu.leave.connect(_leave)
+	menu.restart.connect(func() -> void: _play(_foe_ship, _map))
+	menu.leave.connect(func() -> void:
+		net.leave()
+		_leave())
+	menu.back_to_lobby.connect(func() -> void:
+		_show_stage()
+		menu.return_to_lobby())
 	menu.quit.connect(_quit)
+	net.match_started.connect(func(spec: Dictionary) -> void:
+		_enter_arena()
+		session.begin_online(spec))
+	net.closed.connect(func(reason: String) -> void:
+		_show_stage()
+		menu.show_lobbies(reason))
 	session.finished.connect(func(won: bool) -> void:
+		if session.online:
+			net.match_over()
 		_free_mouse()
 		hud.visible = false
-		menu.show_results(won, session.duel, session.foe_name))
+		menu.show_results(won, session.duel, session.me, session.online))
 	get_window().focus_exited.connect(_pause)
 	controls.pressed.connect(_command)
 	controls.device_changed.connect(_show_pointer)
@@ -54,37 +69,53 @@ func _ready() -> void:
 	_leave()
 
 
-func _play(foe_ship: String) -> void:
+func _play(foe_ship: String, map: String) -> void:
 	_foe_ship = foe_ship
+	_map = map
+	_enter_arena()
+	session.begin(settings.ship, settings.loadout(), ShipStats.IDS.pick_random() if foe_ship == "random" else foe_ship, settings.skill, Maps.resolve(map))
+
+
+func _enter_arena() -> void:
 	menu.close()
 	stage.visible = false
 	hud.visible = true
 	camera.fov = settings.fov
-	session.begin(settings.ship, settings.loadout(), foe_ship, settings.skill)
 	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 
 
-func _leave() -> void:
+## Clears the match away and goes back behind the menus.
+func _show_stage() -> void:
 	session.end()
 	hud.visible = false
 	stage.visible = true
-	space.show_arena(false)
-	space.show_gates(false)
+	world.use("relay")
+	world.view.show_arena(false)
+	world.view.show_gates(false)
 	_free_mouse()
+
+
+func _leave() -> void:
+	_show_stage()
 	menu.show_title()
 
 
 func _pause() -> void:
-	if session.running:
+	if not session.running or session.menu_open:
+		return
+	if session.online:
+		session.menu_open = true
+	else:
 		session.running = false
-		_free_mouse()
-		menu.show_pause(session.duel.practice)
+	_free_mouse()
+	menu.show_pause(session.duel.practice, session.online)
 
 
 func _resume() -> void:
 	menu.close()
 	session.pilot.reset()
 	session.running = true
+	session.menu_open = false
 	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 
 
@@ -107,27 +138,27 @@ func _apply_settings() -> void:
 	var view := get_viewport()
 	view.scaling_3d_scale = settings.render_scale
 	view.msaa_3d = settings.antialias as Viewport.MSAA
-	space.environment.glow_enabled = settings.bloom
+	world.glow = settings.bloom
 	Sounds.set_volume(settings.volume)
 	if session.duel:
 		camera.fov = settings.fov
-	session.apply_settings()
+	session.apply_view()
 
 
 func _process(_dt: float) -> void:
 	if stage.visible:
 		stage.place_camera(camera, menu.page)
-		space.follow(camera.position, Vector3.ZERO)
+		world.view.follow(camera.position, Vector3.ZERO)
 
 
 ## The arrow is only in the way when a controller runs the menus.
 func _show_pointer() -> void:
-	if not session.running:
+	if not session.running or session.menu_open:
 		Input.mouse_mode = Input.MOUSE_MODE_HIDDEN if controls.using_pad else Input.MOUSE_MODE_VISIBLE
 
 
 func _input(event: InputEvent) -> void:
-	if session.running and event is InputEventMouseMotion:
+	if session.running and not session.menu_open and event is InputEventMouseMotion:
 		if controls.mouse_looking():
 			session.look_around(event.screen_relative)
 		else:
@@ -135,12 +166,13 @@ func _input(event: InputEvent) -> void:
 
 
 func _command(action: String) -> void:
-	if not session.running:
+	if not session.running or session.menu_open:
 		return
 	match action:
 		"pause":
 			get_viewport().set_input_as_handled()
 			_pause()
+		"target": session.next_target()
 		"couple": session.toggle_coupled()
 		"view":
 			settings.cockpit_view = not settings.cockpit_view

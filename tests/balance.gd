@@ -19,8 +19,8 @@ func _initialize() -> void:
 					continue
 				var guns_a: Array[String] = [a if mode == "guns" else "pulse"]
 				var guns_b: Array[String] = [b if mode == "guns" else "pulse"]
-				var duel := Duel.new(arena, Fighter.new(a if mode == "ships" else "kestrel", guns_a),
-					Fighter.new(b if mode == "ships" else "kestrel", guns_b), shard * 1000 + n)
+				var duel := Duel.new(arena, [Fighter.new(a if mode == "ships" else "kestrel", guns_a),
+					Fighter.new(b if mode == "ships" else "kestrel", guns_b, 1)] as Array[Fighter], shard * 1000 + n)
 				var ais := [AiPilot.new(a if mode == "skill" else "pilot", shard * 5000 + n * 2),
 					AiPilot.new(b if mode == "skill" else "pilot", shard * 5000 + n * 2 + 1)]
 				var t := 0.0

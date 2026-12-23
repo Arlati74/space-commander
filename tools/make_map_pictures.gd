@@ -1,0 +1,47 @@
+extends SceneTree
+## Takes the pictures shown in the map menu. Needs a display.
+## godot --path . --resolution 1100x590 -s tools/make_map_pictures.gd
+
+const VIEWS := { ## camera place and what it looks at
+	"relay": [Vector3(330, 190, 260), Vector3(-30, 20, -330)],
+	"wreck": [Vector3(-620, 260, 330), Vector3(70, -30, -120)],
+	"yard": [Vector3(-560, 330, 760), Vector3(20, -20, -150)],
+	"moon": [Vector3(-260, 420, 900), Vector3(0, 0, -330)],
+	"drift": [Vector3(300, 330, 1500), Vector3(-60, -60, 0)],
+}
+
+
+func _initialize() -> void:
+	_run.call_deferred()
+
+
+func _run() -> void:
+	root.msaa_3d = Viewport.MSAA_4X
+	var world := World.new()
+	root.add_child(world)
+	var camera := Camera3D.new()
+	camera.far = 12000.0
+	camera.fov = 58.0
+	root.add_child(camera)
+	var strips: Array[Image] = []
+	for id in Maps.IDS:
+		world.use(id)
+		world.view.show_gates(false)
+		camera.look_at_from_position(VIEWS[id][0], VIEWS[id][1])
+		world.view.follow(camera.position, Vector3.ZERO)
+		for i in 4:
+			await process_frame
+		await RenderingServer.frame_post_draw
+		var picture := root.get_texture().get_image()
+		picture.resize(550, 295, Image.INTERPOLATE_LANCZOS)
+		picture.convert(Image.FORMAT_RGB8)
+		picture.save_png("res://art/maps/%s.png" % id)
+		strips.append(picture)
+	# Random: a slice of each
+	var mixed := Image.create_empty(550, 295, false, Image.FORMAT_RGB8)
+	for y in 295:
+		for x in 550:
+			var n := clampi(int((x + (y - 147) * 0.3) / 110.0), 0, 4)
+			mixed.set_pixel(x, y, strips[n].get_pixel(clampi(x - n * 110 + 220, 0, 549), y))
+	mixed.save_png("res://art/maps/random.png")
+	quit()

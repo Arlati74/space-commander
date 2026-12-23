@@ -6,6 +6,7 @@ const RING := 330.0 ## radius of the curved gauges
 const STICK_RADIUS := 170.0
 const RADAR_RANGE := 1600.0
 const LINE := 3.0
+const FRIEND := Color("7be08f")
 
 var session: Session
 var _toast := ""
@@ -17,6 +18,7 @@ var _big_left := 0.0
 var _hit_left := 0.0
 var _hit_kill := false
 var _lock := 0.0 ## eases to 1 while the guns hold the target
+var _feed: Array[Dictionary] = [] ## who shot down whom, for a few seconds
 var _hurt: Array[Dictionary] = [] ## {"from": world direction, "left": seconds}
 
 
@@ -38,6 +40,12 @@ func shout(text: String, color := Ui.WHITE, seconds := 0.9) -> void:
 	_big_left = seconds
 
 
+func feed(text: String, color: Color) -> void:
+	_feed.append({"text": text, "color": color, "left": 5.0})
+	if _feed.size() > 5:
+		_feed.pop_front()
+
+
 func lock_changed(on: bool) -> void:
 	if on:
 		_lock = maxf(_lock, 0.05)
@@ -54,6 +62,7 @@ func hurt(toward_source: Vector3) -> void:
 
 func reset() -> void:
 	_hurt.clear()
+	_feed.clear()
 	_toast_left = 0.0
 	_big_left = 0.0
 	_hit_left = 0.0
@@ -70,6 +79,10 @@ func _process(dt: float) -> void:
 		h.left -= dt
 		if h.left <= 0.0:
 			_hurt.erase(h)
+	for line: Dictionary in _feed.duplicate():
+		line.left -= dt
+		if line.left <= 0.0:
+			_feed.erase(line)
 	queue_redraw()
 
 
@@ -77,11 +90,12 @@ func _draw() -> void:
 	if session.duel == null:
 		return
 	var mid := (size * 0.5).floor()
-	var me := session.duel.fighters[0]
+	var me := session.mine()
 	if me.is_alive():
 		if session.duel.practice:
 			_gate_marker(mid)
 		else:
+			_others()
 			_target(mid)
 		_velocity_marker()
 		if not session.controls.using_pad: # a real stick needs no picture of one
@@ -93,13 +107,19 @@ func _draw() -> void:
 		_damage_arcs(mid)
 		if me.flight.position.length() > Arena.RADIUS and fmod(Time.get_ticks_msec() / 1000.0, 0.6) < 0.4:
 			_text(Vector2(mid.x, 230), "LEAVING ARENA - TURN BACK", 44, Ui.RED, 0.5, Ui.STRONG)
+	elif session.watching >= 0:
+		_text(Vector2(mid.x, size.y - 90), "WATCHING " + session.duel.fighters[session.watching].title.to_upper(), 40, FRIEND, 0.5, Ui.TITLE)
+		_text(Vector2(mid.x, size.y - 54), "%s  NEXT" % session.controls.hint("target"), 26, Ui.DIM, 0.5)
 	_scoreboard(mid)
+	for i in _feed.size():
+		_text(Vector2(size.x - 40, 86 + i * 34), _feed[i].text, 28, Color(_feed[i].color, minf(_feed[i].left, 1.0)), 1.0)
 	if _toast_left > 0.0:
 		_text(Vector2(mid.x, mid.y - 260), _toast, 38, Color(_toast_color, minf(_toast_left * 3.0, 1.0)), 0.5, Ui.STRONG)
 	if _big_left > 0.0:
 		_text(Vector2(mid.x, mid.y - 130), _big, 150, Color(_big_color, minf(_big_left * 3.0, 1.0)), 0.5, Ui.TITLE)
 	if session.settings.show_fps:
-		_text(Vector2(size.x - 24, 40), "%d FPS" % Engine.get_frames_per_second(), 26, Ui.DIM, 1.0)
+		var lag := "   %d MS" % roundi(session.net.ping * 1000.0) if session.duel.predicting >= 0 else ""
+		_text(Vector2(size.x - 24, 40), "%d FPS%s" % [Engine.get_frames_per_second(), lag], 26, Ui.DIM, 1.0)
 	if session.settings.show_help:
 		_help()
 
@@ -146,7 +166,7 @@ func _on_screen(world: Vector3) -> Variant:
 func _reticle(mid: Vector2) -> void:
 	var nose: Variant = mid
 	if not session.settings.cockpit_view:
-		nose = _on_screen(session.ship_place.origin - session.ship_place.basis.z * 700.0)
+		nose = _on_screen(session.places[session.me].origin - session.places[session.me].basis.z * 700.0)
 		if nose == null:
 			return
 	var tint := Ui.ORANGE if _lock > 0.6 else Ui.ICE
@@ -174,7 +194,7 @@ func _stick(mid: Vector2) -> void:
 
 ## Which way the ship is really moving, or the way back when that is behind.
 func _velocity_marker() -> void:
-	var velocity := session.duel.fighters[0].flight.velocity
+	var velocity := session.mine().flight.velocity
 	if velocity.length() < 4.0:
 		return
 	var way := velocity.normalized()
@@ -222,12 +242,28 @@ func _health(at: Vector2, me: Fighter) -> void:
 	_text(at + Vector2(342, 56), "HULL %d" % ceili(me.hull), 26, Ui.RED if health < 0.3 else Ui.WHITE)
 
 
+## Small tags on everyone but the target.
+func _others() -> void:
+	for i in session.duel.fighters.size():
+		var f := session.duel.fighters[i]
+		if i == session.me or i == session.mine().target or not f.is_alive():
+			continue
+		var spot: Variant = _on_screen(session.places[i].origin)
+		if spot == null or not Rect2(Vector2.ZERO, size).has_point(spot):
+			continue
+		var friendly := f.team == session.mine().team
+		var color := Color(FRIEND if friendly else Ui.RED, 0.85)
+		var p: Vector2 = spot + Vector2(0, -26)
+		draw_colored_polygon(PackedVector2Array([p, p + Vector2(-8, -11), p + Vector2(8, -11)]), color)
+		_text(p + Vector2(0, -18), f.title.to_upper(), 22, color, 0.5)
+
+
 func _target(mid: Vector2) -> void:
-	var foe := session.duel.fighters[1]
-	if not foe.is_alive():
+	var foe := session.duel.foe_of(session.me)
+	if foe == null:
 		return
-	var place := session.foe_place.origin
-	var distance := place.distance_to(session.ship_place.origin)
+	var place := session.places[session.mine().target].origin
+	var distance := place.distance_to(session.places[session.me].origin)
 	var spot: Variant = _on_screen(place)
 	if spot == null or not Rect2(Vector2.ZERO, size).grow(-40).has_point(spot):
 		_pointer(mid, place, Ui.RED, "%d M" % roundi(distance))
@@ -240,7 +276,7 @@ func _target(mid: Vector2) -> void:
 		var arm := minf(r * 0.5, 22.0)
 		_line(c, c - Vector2(s.x * arm, 0), Ui.RED)
 		_line(c, c - Vector2(0, s.y * arm), Ui.RED)
-	_text(p + Vector2(0, -r - 40), "%s  %d M" % [session.foe_name, roundi(distance)], 26, Ui.WHITE, 0.5)
+	_text(p + Vector2(0, -r - 40), "%s  %d M" % [foe.title.to_upper(), roundi(distance)], 26, Ui.WHITE, 0.5)
 	_bar(p.x - 52, p.y - r - 30, 104, 7, foe.shield / foe.stats.shield, Color("38b6ff"))
 	_bar(p.x - 55, p.y - r - 20, 104, 7, foe.hull / foe.stats.hull, Ui.RED)
 	_lock_mark(p, r)
@@ -267,7 +303,7 @@ func _lock_mark(p: Vector2, r: float) -> void:
 ## Lag: where shots would pass the target. Put the mark on the ship.
 ## Lead: where the target will be. Put the nose on the mark.
 func _pips(p: Vector2, distance: float) -> void:
-	var me := session.duel.fighters[0]
+	var me := session.mine()
 	var seen := {}
 	for slot in me.guns.size():
 		var spec: Dictionary = Blaster.ALL[me.guns[slot]]
@@ -314,7 +350,7 @@ func _pointer(mid: Vector2, world: Vector3, color: Color, note: String) -> void:
 
 func _gate_marker(mid: Vector2) -> void:
 	var at := session.gate_position()
-	var note := "%d M" % roundi(at.distance_to(session.ship_place.origin))
+	var note := "%d M" % roundi(at.distance_to(session.places[session.me].origin))
 	var spot: Variant = _on_screen(at)
 	if spot == null or not Rect2(Vector2.ZERO, size).grow(-40).has_point(spot):
 		_pointer(mid, at, Ui.ORANGE, note)
@@ -336,14 +372,18 @@ func _radar(at: Vector2) -> void:
 	draw_line(Vector2.ZERO, Vector2(w * 0.62, -w * 0.78), Color(Ui.ICE, 0.25), 2.0, true)
 	draw_set_transform(Vector2.ZERO)
 	draw_colored_polygon(PackedVector2Array([at + Vector2(0, -6), at + Vector2(6, 5), at + Vector2(-6, 5)]), Ui.WHITE)
-	var inverse := session.ship_place.affine_inverse()
+	var inverse := session.places[session.me].affine_inverse()
 	if session.duel.practice:
 		_blip(at, w, tilt, inverse * session.gate_position(), Ui.ORANGE)
-	elif session.duel.fighters[1].is_alive():
-		_blip(at, w, tilt, inverse * session.foe_place.origin, Ui.RED)
+		return
+	for i in session.duel.fighters.size():
+		var f := session.duel.fighters[i]
+		if i != session.me and f.is_alive():
+			var color := FRIEND if f.team == session.mine().team else Ui.RED
+			_blip(at, w, tilt, inverse * session.places[i].origin, color, 6.0 if f.team == session.mine().team or i == session.mine().target or session.duel.fighters.size() < 3 else 4.5)
 
 
-func _blip(at: Vector2, w: float, tilt: float, local: Vector3, color: Color) -> void:
+func _blip(at: Vector2, w: float, tilt: float, local: Vector3, color: Color, dot := 6.0) -> void:
 	var scaled := local / RADAR_RANGE
 	if scaled.length() > 1.0:
 		scaled = scaled.normalized()
@@ -352,7 +392,7 @@ func _blip(at: Vector2, w: float, tilt: float, local: Vector3, color: Color) -> 
 	var foot := at + Vector2(scaled.x * w, scaled.z * w * tilt)
 	var top := foot - Vector2(0, scaled.y * w * 0.6)
 	_line(foot, top, Color(color, 0.7), 2.0)
-	draw_circle(top, 6.0, color, true, -1.0, true)
+	draw_circle(top, dot, color, true, -1.0, true)
 
 
 func _damage_arcs(mid: Vector2) -> void:
@@ -367,16 +407,33 @@ func _damage_arcs(mid: Vector2) -> void:
 
 func _scoreboard(mid: Vector2) -> void:
 	if session.duel.practice:
-		var gates := session.arena.gates.size()
+		var best := session.settings.best_lap(session.world.arena.map)
+		var gates := session.world.arena.gates.size()
 		_text(Vector2(64, 76), "GATE %d / %d" % [session.next_gate + 1, gates], 44, Ui.ORANGE, 0.0, Ui.TITLE)
 		_text(Vector2(64, 116), "LAP   " + ("--" if session.lap < 0.0 else clock_text(session.lap)), 32, Ui.WHITE)
-		_text(Vector2(64, 150), "BEST  " + ("--" if session.settings.best_lap <= 0.0 else clock_text(session.settings.best_lap)), 32, Ui.DIM)
+		_text(Vector2(64, 150), "BEST  " + ("--" if best <= 0.0 else clock_text(best)), 32, Ui.DIM)
 		return
-	_text(Vector2(mid.x - 118, 62), "YOU", 38, Ui.WHITE, 1.0, Ui.TITLE)
-	_text(Vector2(mid.x + 118, 62), session.foe_name, 38, Ui.RED, 0.0, Ui.TITLE)
-	for i in Duel.WINS:
-		_slab(mid.x - 38 - i * 26, 38, 18, 24, Ui.WHITE if session.duel.score[0] > i else Color(1, 1, 1, 0.16))
-		_slab(mid.x + 14 + i * 26, 38, 18, 24, Ui.RED if session.duel.score[1] > i else Color(1, 1, 1, 0.16))
+	var duel := session.duel
+	var ours := session.mine().team
+	var teams := duel.fighters.size() > 2
+	var names := ["YOUR TEAM", "ENEMY TEAM"]
+	if not teams:
+		names = [session.mine().title.to_upper(), duel.fighters[1 - session.me].title.to_upper()]
+	var reach := 14 + duel.wins * 26 + 26
+	for side in 2:
+		var team := ours if side == 0 else 1 - ours
+		var way := -1.0 if side == 0 else 1.0
+		var color := Ui.WHITE if side == 0 else Ui.RED
+		_text(Vector2(mid.x + way * reach, 62), names[side], 38, color, 1.0 if side == 0 else 0.0, Ui.TITLE)
+		for i in duel.wins:
+			_slab(mid.x + (14 + i * 26 if side else -38 - i * 26), 38, 18, 24, color if duel.score[team] > i else Color(1, 1, 1, 0.16))
+		if teams: # one mark for each ship still flying
+			var n := 0
+			for f in duel.fighters:
+				if f.team == team:
+					var at := Vector2(mid.x + way * (reach + 8 + n * 24), 84)
+					draw_circle(at, 7.0, (FRIEND if side == 0 else Ui.RED) if f.is_alive() else Color(1, 1, 1, 0.16), true, -1.0, true)
+					n += 1
 
 
 static func clock_text(t: float) -> String:
@@ -392,6 +449,8 @@ func _help() -> void:
 		["SPEED LIMIT", c.pair_hint("limit_up", "limit_down")], ["VIEW", c.hint("view")]]
 	if not c.using_pad or c.pad_binding("look") != "" and c.pad_binding("look_left") != "":
 		lines.append(["LOOK AROUND", c.look_hint()])
+	if session.duel.fighters.size() > 2:
+		lines.append(["NEXT TARGET", c.hint("target")])
 	if session.duel.practice:
 		lines.append(["RESET", c.hint("reset")])
 	lines.append(["HIDE THIS", c.hint("help")])

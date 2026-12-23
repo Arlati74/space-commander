@@ -2,7 +2,7 @@ class_name Effects
 extends Node3D
 ## Blaster bolts, sparks and explosions, drawn as two batches of small boxes.
 
-const MAX_BOLTS := 400
+const MAX_BOLTS := 1200
 const MAX_BITS := 400
 
 class Bit:

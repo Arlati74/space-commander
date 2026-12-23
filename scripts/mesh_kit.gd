@@ -113,11 +113,11 @@ static func ico(subdivisions: int) -> PackedVector3Array:
 
 
 ## An icosphere pushed in and out by noise, radius about 1.
-static func rock(noise_seed: int) -> ArrayMesh:
+static func rock(noise_seed: int, detail := 2, roughness := 1.0) -> ArrayMesh:
 	var noise := FastNoiseLite.new()
 	noise.seed = noise_seed
 	noise.frequency = 0.9
-	var list := ico(2)
+	var list := ico(detail)
 	var kit := MeshKit.new()
 	for i in range(0, list.size(), 3):
 		var face := PackedVector3Array()
@@ -125,7 +125,7 @@ static func rock(noise_seed: int) -> ArrayMesh:
 		for k in 3:
 			var n := noise.get_noise_3dv(list[i + k])
 			height += n / 3.0
-			face.append(list[i + k] * (1.0 + clampf(n * 0.35, -0.16, 0.1)))
+			face.append(list[i + k] * (1.0 + clampf(n * 0.35, -0.16, 0.1) * roughness))
 		var ice := Color(0.80, 0.90, 0.97) if height > 0.12 else Color(0.47, 0.55, 0.66)
 		kit.face(face, Vector3.ZERO, ice if height > -0.18 else Color(0.33, 0.36, 0.46))
 	return kit.commit()

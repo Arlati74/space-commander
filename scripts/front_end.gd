@@ -1,13 +1,14 @@
 class_name FrontEnd
-extends Control
-## Every menu page: title, ship, blasters, opponent, settings, pause, results.
-## Pages are laid out on a 1920x1080 frame kept in the middle of the window.
+extends OnlineMenu
+## The offline menu pages: title, ship, blasters, opponent, map, settings, pause
+## and results.
 
-signal start_duel(foe_ship: String)
-signal start_practice
+signal start_duel(foe_ship: String, map: String)
+signal start_practice(map: String)
 signal resume
 signal restart
-signal leave
+signal leave ## the match, and the lobby if there is one
+signal back_to_lobby
 signal quit
 signal settings_changed
 signal preview(ship: String, guns: Array[String], skin: Dictionary) ## what the stage should show
@@ -16,37 +17,14 @@ signal slot_marked(slot: int) ## -1 for none
 const SHIP_BARS := ["SPEED", "HANDLING", "TOUGHNESS", "FIREPOWER", "SIZE"]
 const GUN_BARS := ["DAMAGE", "FIRE RATE", "RANGE", "BOLT SPEED"]
 
-var settings: GameSettings
-var sounds: Sounds
-var controls: Controls
-var page := ""
-
-var _frame := Control.new()
-var _shade := ColorRect.new()
-var _back: Callable
-var _practice := false
+var _purpose := "ai" ## what the ship is being chosen for: ai, practice or lobby
 var _slot := 0
 var _foe_ship := "random"
 var _bars: Array[StatBar] = []
 var _info: Array[Label] = []
 var _pictures := {} ## thumbnails, rendered once
-var _quiet := true
 var _step_skin: Callable ## set while skins can be changed
 var _views := {} ## ship -> the small world its thumbnail is taken in
-
-
-func _init(game_settings: GameSettings, sound: Sounds, game_controls: Controls) -> void:
-	settings = game_settings
-	controls = game_controls
-	sounds = sound
-	set_anchors_preset(PRESET_FULL_RECT)
-	_shade.set_anchors_preset(PRESET_FULL_RECT)
-	_shade.color = Color(0.01, 0.02, 0.06, 0.62)
-	_shade.mouse_filter = MOUSE_FILTER_IGNORE
-	add_child(_shade)
-	add_child(_frame)
-	_frame.size = Vector2(1920, 1080)
-	resized.connect(_center)
 
 
 func _ready() -> void:
@@ -63,10 +41,6 @@ func _ready() -> void:
 		holder.add_child(gun)
 		_pictures[id] = _photograph(holder, 5.4 / 1.5)
 	_center()
-
-
-func _center() -> void:
-	_frame.position = ((size - _frame.size) * 0.5).round()
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -87,22 +61,10 @@ func _unhandled_input(event: InputEvent) -> void:
 		_back.call()
 
 
-func close() -> void:
-	page = ""
-	visible = false
-
-
 func _open(id: String, shaded: bool, back := Callable()) -> void:
-	page = id
-	visible = true
-	_quiet = true
-	_shade.visible = shaded
-	_back = back
+	super(id, shaded, back)
 	_bars.clear()
 	_info.clear()
-	for child in _frame.get_children():
-		_frame.remove_child(child)
-		child.queue_free()
 	slot_marked.emit(-1)
 	_step_skin = Callable()
 
@@ -110,14 +72,16 @@ func _open(id: String, shaded: bool, back := Callable()) -> void:
 # Pages ---------------------------------------------------------------------
 
 func show_title() -> void:
+	if settings.username == "":
+		show_name(show_title)
+		return
+	net.search(false)
 	_open("title", false)
-	_put(Ui.label("WINTER GAME", 170, Ui.WHITE, Ui.TITLE), Vector2(110, 90))
+	_put(Ui.label("SPACE COMMANDER", 170, Ui.WHITE, Ui.TITLE), Vector2(110, 90))
 	_put(Ui.label("SPACE DUELS", 54, Ui.ORANGE, Ui.TITLE), Vector2(122, 270))
-	var first := _button("DUEL VS AI", Vector2(110, 420), Vector2(520, 84), func() -> void: _practice = false; show_ships())
-	var lan := _button("LAN DUEL  (COMING NEXT)", Vector2(94, 520), Vector2(520, 72), Callable(), 34)
-	lan.disabled = true
-	lan.focus_mode = FOCUS_NONE
-	_button("FREE FLIGHT", Vector2(78, 608), Vector2(520, 72), func() -> void: _practice = true; show_ships())
+	var first := _button("DUEL VS AI", Vector2(110, 420), Vector2(520, 84), func() -> void: choose_ship("ai"))
+	_button("MULTIPLAYER", Vector2(94, 520), Vector2(520, 72), func() -> void: show_lobbies())
+	_button("FREE FLIGHT", Vector2(78, 608), Vector2(520, 72), func() -> void: choose_ship("practice"))
 	_button("SETTINGS", Vector2(62, 696), Vector2(520, 72), func() -> void: show_settings(show_title))
 	_button("QUIT", Vector2(46, 784), Vector2(520, 72), func() -> void: quit.emit())
 	preview.emit(settings.ship, settings.loadout(), settings.skin(settings.ship))
@@ -125,8 +89,13 @@ func show_title() -> void:
 	_focus(first)
 
 
+func choose_ship(purpose: String) -> void:
+	_purpose = purpose
+	show_ships()
+
+
 func show_ships() -> void:
-	_open("ships", false, show_title)
+	_open("ships", false, return_to_lobby if _purpose == "lobby" else show_title)
 	_heading("CHOOSE YOUR SHIP", "BIGGER SHIPS CARRY MORE GUNS, BUT TURN SLOWER AND ARE EASIER TO HIT")
 	_side_panel(SHIP_BARS)
 	var chosen: Button
@@ -164,12 +133,7 @@ func show_guns() -> void:
 	_side_panel(GUN_BARS)
 	var slots: Array[Button] = []
 	var tiles: Array[Button] = []
-	var ready := _button("READY", Vector2(1480, 860), Vector2(340, 100), func() -> void:
-		settings.save_file()
-		if _practice:
-			start_practice.emit()
-		else:
-			show_opponent(), 52)
+	var ready := _button("READY", Vector2(1480, 860), Vector2(340, 100), _armed, 52)
 	for i in stats.gun_slots.size():
 		var b := _button("", Vector2(100 - i * 13, 250 + i * 82), Vector2(400, 70), Callable(), 32)
 		b.focus_entered.connect(func() -> void:
@@ -206,9 +170,17 @@ func show_guns() -> void:
 	_focus(tiles[Blaster.IDS.find(settings.guns[0])])
 
 
+func _armed() -> void:
+	settings.save_file()
+	match _purpose:
+		"practice": show_maps(show_guns, func(map: String) -> void: start_practice.emit(map))
+		"lobby": return_to_lobby()
+		_: show_opponent()
+
+
 func show_opponent() -> void:
 	_open("opponent", false, show_guns)
-	_heading("CHOOSE YOUR OPPONENT", "FIRST TO %d ROUNDS WINS" % Duel.WINS)
+	_heading("CHOOSE YOUR OPPONENT", "FIRST TO 3 ROUNDS WINS")
 	var chosen: Button
 	var keys := AiPilot.SKILLS.keys()
 	for i in keys.size():
@@ -216,7 +188,7 @@ func show_opponent() -> void:
 		var b := _button("", Vector2(110 - i * 20, 260 + i * 130), Vector2(600, 114), func() -> void:
 			settings.skill = keys[i]
 			settings.save_file()
-			start_duel.emit(ShipStats.IDS.pick_random() if _foe_ship == "random" else _foe_ship))
+			show_maps(show_opponent, func(map: String) -> void: start_duel.emit(_foe_ship, map)))
 		var name_label := Ui.label(skill.name, 50, Ui.WHITE, Ui.TITLE)
 		var note := Ui.label(skill.blurb, 27, Ui.ICE)
 		_put(name_label, Vector2(32, 4), b)
@@ -235,9 +207,36 @@ func show_opponent() -> void:
 		_foe_ship = choices[posmod(choices.find(_foe_ship) + way, choices.size())]
 		show_foe.call())
 	_add_row(row, Vector2(44, 676), 600)
-	_footer([["accept", "START DUEL"], ["back", "BACK"]])
+	_footer([["accept", "SELECT"], ["back", "BACK"]])
 	show_foe.call()
 	_focus(chosen)
+
+
+## Tiles for every map, starting on random.
+func show_maps(back: Callable, go: Callable) -> void:
+	_open("maps", false, back)
+	_heading("CHOOSE THE MAP", "EVERY MAP HAS ITS OWN COVER, SKY AND RACE COURSE")
+	var ids: Array[String] = ["random"]
+	ids.append_array(Maps.IDS)
+	var tiles: Array[Button] = []
+	for i in ids.size():
+		var known := Maps.ALL.has(ids[i])
+		var tile := _tile(Vector2(110 + (i % 3) * 575 - floorf(i / 3.0) * 56, 250 + floorf(i / 3.0) * 372), Vector2(550, 350), Maps.title(ids[i]), "", Maps.picture(ids[i]))
+		var note := Ui.label(Maps.ALL[ids[i]].blurb if known else "Let the game pick one.", 25, Ui.ICE)
+		note.size = Vector2(500, 60)
+		_put(note, Vector2(12, 312), tile)
+		_tint_on_focus(tile, note, Ui.ICE)
+		tile.get_child(1).position.y = 262
+		tile.get_child(0).size.y = 254
+		tile.pressed.connect(go.bind(ids[i]))
+		tiles.append(tile)
+	for i in tiles.size(): # rows of three
+		tiles[i].focus_neighbor_left = tiles[posmod(i - 1, 6)].get_path()
+		tiles[i].focus_neighbor_right = tiles[(i + 1) % 6].get_path()
+		tiles[i].focus_neighbor_top = tiles[(i + 3) % 6].get_path()
+		tiles[i].focus_neighbor_bottom = tiles[(i + 3) % 6].get_path()
+	_footer([["accept", "START"], ["back", "BACK"]])
+	_focus(tiles[0])
 
 
 func show_settings(back: Callable) -> void:
@@ -278,6 +277,10 @@ func show_settings(back: Callable) -> void:
 		var rates := GameSettings.FRAME_RATES
 		settings.frame_rate = rates[posmod(rates.find(settings.frame_rate) + w, rates.size())])
 	add.call(1, 8, "SHOW FPS", func() -> String: return on.call(settings.show_fps), func(_w: int) -> void: settings.show_fps = not settings.show_fps)
+	var name_row := OptionRow.new("PILOT NAME", func() -> String: return settings.username.to_upper())
+	name_row.stepped.connect(func(_w: int) -> void: show_name.call_deferred(show_settings.bind(back)))
+	_add_row(name_row, Vector2(110 + 870 - 81, 224 + 9 * 61), 800)
+	rows.append(name_row)
 	rows.append(_button("CHANGE BUTTONS AND KEYS", Vector2(110 - 81, 848), Vector2(560, 76), func() -> void: show_bindings(show_settings.bind(back))))
 	rows.append(_button("DONE", Vector2(110 - 81 + 590, 848), Vector2(300, 76), func() -> void: _back.call()))
 	# Up and down run through the left column, then the right one, then the buttons.
@@ -342,44 +345,51 @@ func _rebind(b: Button, action: String, pad: bool, back: Callable) -> void:
 		show_bindings(back, "%s %s" % [action, pad])
 
 
-func show_pause(practice: bool) -> void:
+func show_pause(practice: bool, online := false) -> void:
 	_open("pause", true, func() -> void: resume.emit())
-	_put(Ui.label("PAUSED", 130, Ui.WHITE, Ui.TITLE), Vector2(110, 120))
+	_put(Ui.label("MATCH MENU" if online else "PAUSED", 130, Ui.WHITE, Ui.TITLE), Vector2(110, 120))
+	if online:
+		_put(Ui.label("THE FIGHT GOES ON WHILE THIS IS OPEN", 32, Ui.ORANGE, Ui.STRONG), Vector2(122, 280))
 	var first := _button("RESUME", Vector2(110, 340), Vector2(480, 84), func() -> void: resume.emit())
-	_button("RESTART" if practice else "RESTART MATCH", Vector2(94, 440), Vector2(480, 72), func() -> void: restart.emit())
-	_button("SETTINGS", Vector2(78, 528), Vector2(480, 72), func() -> void: show_settings(show_pause.bind(practice)))
-	_button("MAIN MENU", Vector2(62, 616), Vector2(480, 72), func() -> void: leave.emit())
+	if not online:
+		_button("RESTART" if practice else "RESTART MATCH", Vector2(94, 440), Vector2(480, 72), func() -> void: restart.emit())
+	_button("SETTINGS", Vector2(78, 528 if not online else 440), Vector2(480, 72), func() -> void: show_settings(show_pause.bind(practice, online)))
+	_button("LEAVE MATCH" if online else "MAIN MENU", Vector2(62, 616 if not online else 528), Vector2(480, 72), func() -> void: leave.emit())
 	_footer([["accept", "SELECT"], ["back", "RESUME"]])
 	_focus(first)
 
 
-func show_results(won: bool, duel: Duel, foe_name: String) -> void:
+func show_results(won: bool, duel: Duel, me: int, online := false) -> void:
 	_open("results", true)
-	_put(Ui.label("VICTORY" if won else "DEFEATED", 190, Ui.ORANGE if won else Ui.RED, Ui.TITLE), Vector2(110, 90))
-	_put(Ui.label("YOU  %d - %d  %s" % [duel.score[0], duel.score[1], foe_name], 64, Ui.WHITE, Ui.TITLE), Vector2(122, 300))
-	var me := duel.fighters[0]
-	var foe := duel.fighters[1]
-	var lines := [["DAMAGE DEALT", me.damage_dealt, foe.damage_dealt, "%d"],
-		["ACCURACY", _accuracy(me), _accuracy(foe), "%d%%"]]
-	_put(Ui.label("YOU", 28, Ui.DIM, Ui.STRONG), Vector2(470, 416))
-	_put(Ui.label(foe_name, 28, Ui.DIM, Ui.STRONG), Vector2(620, 416))
-	for i in lines.size():
-		var y := 456 + i * 52
-		_put(Ui.label(lines[i][0], 34, Ui.DIM, Ui.STRONG), Vector2(122, y))
-		_put(Ui.label(lines[i][3] % roundi(lines[i][1]), 38, Ui.WHITE, Ui.STRONG), Vector2(470, y - 3))
-		_put(Ui.label(lines[i][3] % roundi(lines[i][2]), 38, Ui.WHITE, Ui.STRONG), Vector2(620, y - 3))
-	_put(Ui.label("FIGHT TIME  %s" % Hud.clock_text(duel.clock), 34, Ui.DIM, Ui.STRONG), Vector2(122, 564))
-	var first := _button("REMATCH", Vector2(110, 670), Vector2(480, 84), func() -> void: restart.emit())
-	_button("CHANGE SHIP", Vector2(94, 770), Vector2(480, 72), func() -> void: leave.emit(); show_ships())
-	_button("MAIN MENU", Vector2(78, 858), Vector2(480, 72), func() -> void: leave.emit())
+	var ours := duel.fighters[me].team
+	_put(Ui.label("VICTORY" if won else "DEFEATED", 150, Ui.ORANGE if won else Ui.RED, Ui.TITLE), Vector2(110, 40))
+	_put(Ui.label("%d - %d     FIGHT TIME %s" % [duel.score[ours], duel.score[1 - ours], Hud.clock_text(duel.clock)], 48, Ui.WHITE, Ui.TITLE), Vector2(122, 212))
+	var columns := {"KILLS": 620.0, "DEATHS": 770.0, "DAMAGE": 930.0, "ACCURACY": 1110.0}
+	for title: String in columns:
+		_put(Ui.label(title, 27, Ui.DIM, Ui.STRONG), Vector2(columns[title], 300))
+	var y := 340.0
+	for side: int in [ours, 1 - ours]:
+		for i in duel.fighters.size():
+			var f := duel.fighters[i]
+			if f.team != side:
+				continue
+			var color := Ui.ORANGE if i == me else Hud.FRIEND if side == ours else Ui.RED
+			_put(Ui.label(f.title.to_upper(), 36, color, Ui.STRONG), Vector2(122, y))
+			_put(Ui.label(f.stats.display_name, 30, Ui.DIM, Ui.STRONG), Vector2(430, y + 4))
+			var numbers := ["%d" % f.kills, "%d" % f.deaths, "%d" % roundi(f.damage_dealt), "%d%%" % roundi(_accuracy(f))]
+			for n in 4:
+				_put(Ui.label(numbers[n], 36, Ui.WHITE, Ui.STRONG), Vector2(columns.values()[n], y))
+			y += 46
+		y += 14
+	var first: Button
+	if online:
+		first = _button("BACK TO LOBBY", Vector2(110, 800), Vector2(480, 84), func() -> void: back_to_lobby.emit())
+		_button("LEAVE LOBBY", Vector2(94, 900), Vector2(480, 72), func() -> void: leave.emit())
+	else:
+		first = _button("REMATCH", Vector2(110, 740), Vector2(480, 84), func() -> void: restart.emit())
+		_button("CHANGE SHIP", Vector2(94, 836), Vector2(480, 72), func() -> void: leave.emit(); choose_ship("ai"))
+		_button("MAIN MENU", Vector2(78, 920), Vector2(480, 72), func() -> void: leave.emit())
 	_focus(first)
-
-
-## Makes up and down step through buttons in order, round and round.
-func _chain(buttons: Array[Button]) -> void:
-	for i in buttons.size():
-		buttons[i].focus_neighbor_bottom = buttons[(i + 1) % buttons.size()].get_path()
-		buttons[i].focus_neighbor_top = buttons[i - 1].get_path()
 
 
 # Pieces --------------------------------------------------------------------
@@ -391,83 +401,6 @@ static func _accuracy(f: Fighter) -> float:
 		pellets += Blaster.ALL[gun].pellets
 	fired = f.shots * pellets / f.guns.size()
 	return minf(100.0 * f.hits / maxf(fired, 1.0), 100.0)
-
-
-## Text on a button turns dark while the button is highlighted.
-static func _tint_on_focus(b: Button, l: Label, color: Color) -> void:
-	b.focus_entered.connect(func() -> void: l.add_theme_color_override("font_color", Ui.INK))
-	b.focus_exited.connect(func() -> void: l.add_theme_color_override("font_color", color))
-
-
-func _put(node: Control, at: Vector2, parent: Control = null) -> void:
-	node.position = at
-	(parent if parent else _frame).add_child(node)
-
-
-func _heading(title: String, note: String) -> void:
-	_put(Ui.label(title, 104, Ui.WHITE, Ui.TITLE), Vector2(100, 34))
-	_put(Ui.label(note, 32, Ui.ICE, Ui.STRONG), Vector2(110, 160))
-
-
-## Hints along the bottom, naming the buttons of the device in use.
-func _footer(items: Array) -> void:
-	var bar := HintBar.new(controls, items)
-	_put(bar, Vector2(110, 1024))
-
-
-func _button(text: String, at: Vector2, extent: Vector2, action: Callable, font_size := 40) -> Button:
-	var b := Button.new()
-	b.text = text
-	b.size = extent
-	b.alignment = HORIZONTAL_ALIGNMENT_LEFT
-	Ui.dress(b, font_size)
-	if action.is_valid():
-		b.pressed.connect(action)
-	_wire(b)
-	_put(b, at)
-	return b
-
-
-func _tile(at: Vector2, extent: Vector2, title: String, note: String, picture: Texture2D) -> Button:
-	var b := _button("", at, extent, Callable())
-	var image := TextureRect.new()
-	image.texture = picture
-	image.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	image.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	image.mouse_filter = MOUSE_FILTER_IGNORE
-	image.size = Vector2(extent.x - 20, extent.y - 52)
-	_put(image, Vector2(10, 2), b)
-	var name_label := Ui.label(title, 38, Ui.WHITE, Ui.TITLE)
-	_put(name_label, Vector2(18, extent.y - 56), b)
-	var note_label := Ui.label(note, 28, Ui.ICE, Ui.STRONG)
-	_put(note_label, Vector2(extent.x - 112, extent.y - 48), b)
-	_tint_on_focus(b, name_label, Ui.WHITE)
-	_tint_on_focus(b, note_label, Ui.ICE)
-	return b
-
-
-func _add_row(row: OptionRow, at: Vector2, width: float) -> void:
-	row.size = Vector2(width, 54)
-	row.custom_minimum_size.x = width
-	row.stepped.connect(func(_w: int) -> void: sounds.play("ui_move", 0.0, 1.2))
-	_wire(row)
-	_put(row, at)
-
-
-## The mouse and the keyboard share one highlight.
-func _wire(b: Button) -> void:
-	b.mouse_entered.connect(func() -> void:
-		if not b.disabled:
-			b.grab_focus())
-	b.focus_entered.connect(func() -> void:
-		if not _quiet:
-			sounds.play("ui_move"))
-	b.pressed.connect(func() -> void: sounds.play("ui_accept"))
-
-
-func _focus(b: Button) -> void:
-	b.grab_focus()
-	_quiet = false
 
 
 func _side_panel(bars: Array) -> void:

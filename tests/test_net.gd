@@ -1,0 +1,173 @@
+extends SceneTree
+## Lobbies over a real connection on this machine, without a display.
+## godot --headless --path . -s tests/test_net.gd
+
+var failures := 0
+var refusals: Array[String] = []
+
+
+func _initialize() -> void:
+	_run.call_deferred()
+
+
+func check(ok: bool, what: String) -> void:
+	print("ok    " if ok else "FAIL  ", what)
+	failures += 0 if ok else 1
+
+
+func wait(seconds: float, until := Callable()) -> void:
+	var end := Time.get_ticks_msec() + int(seconds * 1000)
+	while Time.get_ticks_msec() < end and not (until.is_valid() and until.call()):
+		await process_frame
+
+
+func player(called: String) -> Dictionary:
+	return {"name": called, "ship": "skua", "guns": ["pulse", "pulse"], "skin": "wasp"}
+
+
+func net() -> Net:
+	var n := Net.new()
+	root.add_child(n)
+	n.refused.connect(func(why: String) -> void: refusals.append(why))
+	return n
+
+
+func _run() -> void:
+	_wire()
+	var host := net()
+	check(host.host(player("Ana")), "a lobby opens")
+	check(host.lobby.size == 1 and host.lobby.map == "random" and not host.lobby.locked, "open, 1v1 and random by default")
+	var guest := net()
+	guest.search(true)
+	await wait(3.0, func() -> bool: return guest.found.size() > 0)
+	var mine := guest.found.filter(func(f: Dictionary) -> bool: return f.name == "Ana's lobby")
+	check(mine.size() == 1 and mine[0].players == 1, "the lobby is found once: %s" % [guest.found])
+	guest.join("127.0.0.1", host.lobby.port, player("Ben"))
+	await wait(3.0, func() -> bool: return guest.in_lobby())
+	check(guest.in_lobby() and guest.lobby.members.size() == 2 and guest.me().name == "Ben", "a guest gets in")
+	check(guest.me().team == 1, "on the other team")
+	check(guest.lobby.hash() == host.lobby.hash(), "both see the same lobby")
+
+	var third := net()
+	third.join("127.0.0.1", host.lobby.port, player("Cy"))
+	await wait(3.0, func() -> bool: return refusals.size() > 0)
+	check(refusals == (["THAT LOBBY IS FULL"] as Array[String]), "a third is turned away from a 1v1: %s" % [refusals])
+	refusals.clear()
+	host.configure("size", 4)
+	host.set_password("ice cream")
+	third.join("127.0.0.1", host.lobby.port, player("Cy"))
+	await wait(3.0, func() -> bool: return refusals.size() > 0)
+	check(refusals == (["password"] as Array[String]), "a locked lobby asks for the password")
+	third.join("127.0.0.1", host.lobby.port, player("Cy"), "ice")
+	await wait(3.0, func() -> bool: return refusals.size() > 1)
+	check(refusals.size() == 2 and not third.in_lobby(), "a wrong one does not get in")
+	third.join("127.0.0.1", host.lobby.port, player("Cy"), "ice cream")
+	await wait(3.0, func() -> bool: return third.in_lobby())
+	check(third.in_lobby(), "the right one does")
+	check(not "ice cream" in str(third.lobby) and not "ice cream" in str(guest.lobby), "and it is not shown to anyone")
+
+	# Only the host decides
+	guest.configure("wins", 1)
+	guest._say(1, {"say": "configure", "key": "wins", "value": 1})
+	await wait(0.3)
+	check(host.lobby.wins == 3, "guests cannot change the settings")
+	host.configure("wins", 5)
+	host.configure("map", "moon")
+	await wait(2.0, func() -> bool: return third.lobby.wins == 5 and third.lobby.map == "moon")
+	check(third.lobby.wins == 5 and third.lobby.map == "moon", "the host's choices reach everyone")
+	host.configure("size", 1)
+	check(host.lobby.size == 2, "a lobby of three cannot shrink to 1v1")
+	var side: int = third.me().team
+	third.switch_team()
+	await wait(2.0, func() -> bool: return third.me().team != side)
+	check(third.me().team != side, "switching teams works")
+	var changed := player("Cy")
+	changed.ship = "condor"
+	changed.skin = "orca"
+	third.update_me(changed)
+	await wait(2.0, func() -> bool: return host.lobby.members[2].ship == "condor")
+	check(host.lobby.members[2].ship == "condor" and host.lobby.members[2].skin == "orca", "so does changing ship")
+
+	# Rubbish must do no harm
+	for junk: Variant in [{"say": "player", "player": {"name": 5}}, {"say": "player", "player": {"name": "X", "ship": "deathstar", "guns": ["pulse"], "skin": ""}},
+			{"say": "player", "player": null}, {"say": 4}, {"hm": 1}, {"say": "switch", "x": [1, [2, [3]]]}, {"say": "player", "player": {"name": "Y", "ship": "skua", "guns": [], "skin": "x"}}]:
+		third._say(1, junk)
+	for kind in 6:
+		for length: int in [0, 1, 3, 9, 40]:
+			var bytes := PackedByteArray([kind])
+			for n in length:
+				bytes.append(randi() % 256)
+			third._send(1, bytes, MultiplayerPeer.TRANSFER_MODE_RELIABLE, 1)
+			host._send(third.my_id, bytes, MultiplayerPeer.TRANSFER_MODE_RELIABLE, 1)
+	await wait(0.5)
+	check(host.in_lobby() and third.in_lobby() and host.lobby.members.size() == 3 and host.lobby.members[2].ship == "condor", "nonsense is ignored")
+
+	# Starting and leaving
+	host.configure("fill", "rookie")
+	var specs := []
+	for n: Net in [host, guest, third]:
+		n.match_started.connect(func(spec: Dictionary) -> void: specs.append(spec))
+	host.start_match()
+	await wait(2.0, func() -> bool: return specs.size() == 3)
+	check(specs.size() == 3 and specs[0].hash() == specs[2].hash() and specs[0].fighters.size() == 4, "everyone gets the same match, with the AI in the empty seat")
+	check(specs[0].map == "moon" and specs[0].wins == 5, "on the chosen map")
+	host.configure("map", "relay")
+	check(host.lobby.map == "moon", "settings are fixed during a match")
+	var gone: Array[int] = []
+	host.player_left.connect(func(id: int) -> void: gone.append(id))
+	var id := guest.my_id
+	guest.leave()
+	await wait(3.0, func() -> bool: return gone.size() > 0)
+	check(gone == ([id] as Array[int]) and host.lobby.members.size() == 2, "the host notices when someone leaves")
+	var ends := []
+	third.closed.connect(func(why: String) -> void: ends.append(why))
+	host.leave()
+	await wait(3.0, func() -> bool: return ends.size() > 0)
+	check(ends.size() == 1 and not third.in_lobby(), "guests are told when the lobby closes")
+	refusals.clear()
+	third.join("127.0.0.1", 47820, player("Cy"))
+	await wait(8.0, func() -> bool: return refusals.size() > 0)
+	check(refusals.size() == 1, "joining a lobby that is gone gives up: %s" % [refusals])
+	print("%d failed" % failures)
+	quit(1 if failures else 0)
+
+
+## State and commands must survive the trip.
+func _wire() -> void:
+	var everyone: Array[Fighter] = []
+	for i in 8:
+		everyone.append(Fighter.new("condor", ["pulse"] as Array[String], i % 2))
+	var a := Duel.new(Arena.new(), everyone, 7)
+	var others: Array[Fighter] = []
+	for i in 8:
+		others.append(Fighter.new("condor", ["pulse"] as Array[String], i % 2))
+	var b := Duel.new(Arena.new(), others, 7)
+	b.predicting = 0
+	var ais := []
+	for i in 8:
+		ais.append(AiPilot.new("ace", i))
+	for t in 60 * 6:
+		for i in 8:
+			a.fighters[i].input = Wire.rounded(ais[i].think(a, i, 1.0 / 60.0))
+		a.step(1.0 / 60.0)
+	var buffer := StreamPeerBuffer.new()
+	var heard: Array[int] = [1, 2, 3, 4, 5, 6, 7, 8]
+	Wire.put_state(buffer, a, heard)
+	print("      state of 4v4: %d bytes" % buffer.get_size())
+	check(buffer.get_size() < 1380, "a 4v4 state fits in one packet")
+	buffer.seek(0)
+	check(Wire.get_state(buffer, b) == heard, "the state is read back")
+	var off := 0.0
+	for t in 30: # half a second of the same commands
+		for i in 8:
+			b.fighters[i].input = a.fighters[i].input
+		a.step(1.0 / 60.0)
+		b.predict(1.0 / 60.0, true)
+	for i in 8:
+		if a.fighters[i].is_alive():
+			off = maxf(off, a.fighters[i].flight.position.distance_to(b.fighters[i].flight.position))
+	check(off < 0.05, "and both fly on alike: %.4f m apart after half a second" % off)
+	var start := Time.get_ticks_usec()
+	for t in 60:
+		a.step(1.0 / 60.0)
+	print("      one 4v4 step: %.2f ms with %d shots" % [(Time.get_ticks_usec() - start) / 60000.0, a.shots.size()])

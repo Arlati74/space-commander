@@ -8,7 +8,7 @@ var checks := 0
 
 func _initialize() -> void:
 	_coupled(); _decoupled(); _brake(); _turning(); _boost(); _limiter()
-	_collisions(); _boundary(); _gates(); _repeatable()
+	_collisions(); _boundary(); _gates(); _maps(); _repeatable()
 	print("%d checks, %d failed" % [checks, failures])
 	quit(1 if failures else 0)
 
@@ -174,13 +174,17 @@ func _boundary() -> void:
 
 
 func _gates() -> void:
-	var a := Arena.new()
+	for map in Maps.IDS:
+		_course(Arena.new(map))
+
+
+func _course(a: Arena) -> void:
 	for g in a.gates.size():
 		var t := a.gates[g]
 		var n := t.basis.z
-		check(a.passed_gate(g, t.origin + n * 3, t.origin - n * 3), "gate %d detects a pass" % g)
+		check(a.passed_gate(g, t.origin + n * 3, t.origin - n * 3), "%s gate %d detects a pass" % [a.map, g])
 		var miss := t.basis.x * 60
-		check(not a.passed_gate(g, t.origin + miss + n * 3, t.origin + miss - n * 3), "gate %d ignores a miss" % g)
+		check(not a.passed_gate(g, t.origin + miss + n * 3, t.origin + miss - n * 3), "%s gate %d ignores a miss" % [a.map, g])
 		var s := ship()
 		var from := t.origin
 		var to := a.gates[(g + 1) % a.gates.size()].origin
@@ -191,7 +195,31 @@ func _gates() -> void:
 			var p := s.position
 			a.collide(s)
 			blocked = blocked or not s.position.is_equal_approx(p)
-		check(not blocked, "straight line from gate %d to the next is open" % g)
+		check(not blocked, "%s: straight line from gate %d to the next is open" % [a.map, g])
+
+
+func _maps() -> void:
+	for map in Maps.IDS:
+		var a := Arena.new(map)
+		print("%s: %d rocks, %d blocks" % [map, a.rocks.size(), a.blocks.size()])
+		var again := Arena.new(map)
+		check(a.rocks.size() == again.rocks.size() and a.rocks[-1].position == again.rocks[-1].position, "%s is the same every time" % map)
+		var starts: Array[Transform3D] = [a.spawn]
+		for side in 2:
+			for slot in 4:
+				starts.append(a.team_spawn(side, slot))
+		for at in starts:
+			var s := ship()
+			s.position = at.origin
+			a.collide(s)
+			check(s.position == at.origin, "%s: a start at %s is free" % [map, at.origin])
+			check(a.ray(at.origin, -at.basis.z, 200.0, 10.0) >= 200.0, "%s: and has room ahead" % map)
+			check(at.origin.length() < Arena.RADIUS - 200.0, "%s: starts lie inside" % map)
+		for b in a.blocks: # nothing half sunk into a rock
+			for r in a.rocks:
+				var local := b.inverse * r.position
+				if local.distance_to(local.clamp(-b.half, b.half)) < r.radius:
+					check(false, "%s: rock at %s touches a structure" % [map, r.position])
 
 
 func _repeatable() -> void:

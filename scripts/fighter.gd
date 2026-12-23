@@ -7,6 +7,11 @@ const SHIELD_RATE := 14.0
 const ENERGY_DELAY := 0.7
 const ENERGY_REFILL := 3.5 ## seconds from empty to full
 
+var team := 0
+var title := "" ## the name others see
+var skin := "arctic"
+var gone := false ## its player left the match
+var target := -1 ## index of the fighter its guns follow
 var stats: ShipStats
 var flight: FlightModel
 var guns: Array[String] = []
@@ -17,18 +22,21 @@ var shield := 0.0
 var input := ShipInput.new()
 var locked: Array[bool] = [] ## per slot: the gimbal is tracking the target
 var gimbals: Array[Vector3] = [] ## per slot: where the gun points, in ship space
-var rng := RandomNumberGenerator.new()
 
 # Totals for the results screen
 var shots := 0
 var hits := 0
 var damage_dealt := 0.0
+var kills := 0
+var deaths := 0
 
 var since_hit := 99.0
 var since_shot := 99.0
 
 
-func _init(ship_id: String, loadout: Array[String]) -> void:
+func _init(ship_id: String, loadout: Array[String], side := 0, called := "") -> void:
+	team = side
+	title = called
 	stats = ShipStats.by_id(ship_id)
 	flight = FlightModel.new(stats)
 	for slot in stats.gun_slots.size():
@@ -47,6 +55,7 @@ func reset(at: Transform3D) -> void:
 	flight.boost_level = 1.0
 	flight.boost_locked = false
 	flight.boosting = false
+	target = -1
 	hull = stats.hull
 	shield = stats.shield
 	energy = 1.0

@@ -56,7 +56,19 @@ func _run() -> void:
 	main.settings.fullscreen = false
 	root.add_child(main)
 	await frames(8)
-	check(main.menu.page == "title", "opens on the title page")
+	check(main.menu.page == "ask", "a new player is asked for a name")
+	await save("a_name")
+	for c: Key in [KEY_N, KEY_O, KEY_V, KEY_A]:
+		var typed := InputEventKey.new()
+		typed.keycode = c
+		typed.unicode = c
+		typed.pressed = true
+		Input.parse_input_event(typed)
+		await frames(2)
+	await tap(KEY_ENTER)
+	await frames(3)
+	check(main.settings.username == "NOVA", "the name is kept: %s" % main.settings.username)
+	check(main.menu.page == "title", "then the title page opens")
 	await save("a_title")
 	await tap(KEY_ENTER)
 	check(main.menu.page == "ships", "Enter goes to the ships")
@@ -103,7 +115,11 @@ func _run() -> void:
 		click.pressed = down
 		Input.parse_input_event(click)
 		await frames(2)
-	check(main.session.running and main.hud.visible, "a click starts the duel")
+	check(main.menu.page == "maps", "a click on the opponent leads to the maps")
+	await save("f_maps")
+	await tap(KEY_RIGHT)
+	await tap(KEY_ENTER)
+	check(main.session.running and main.hud.visible and main.world.arena.map == "relay", "choosing a map starts the duel: %s" % main.world.arena.map)
 	if not main.session.running:
 		quit(1)
 		return
@@ -162,10 +178,10 @@ func _run() -> void:
 	check(main.menu.page == "results", "the match ends on the results page: %s" % [main.session.duel.score])
 	await save("m_results")
 	await tap(KEY_ENTER)
-	check(main.session.running and main.session.duel.score == ([0, 0] as Array[int]), "Rematch starts over")
+	check(main.session.running and main.world.arena.map == "relay" and main.session.duel.score == ([0, 0] as Array[int]), "Rematch starts over")
 	main._leave()
 	main.settings.ship = "skua"
-	main.menu.start_practice.emit()
+	main.menu.start_practice.emit("wreck")
 	await ticks(10)
 	main.session.duel.fighters[0].flight.velocity = Vector3(0, 0, -120)
 	await ticks(30)
@@ -174,16 +190,16 @@ func _run() -> void:
 	var idle := ShipInput.new()
 	idle.coupled = false
 	main.session.fly = func(_d: Duel, _dt: float) -> ShipInput: return idle
-	for n in main.arena.gates.size() + 1:
-		var g: Transform3D = main.arena.gates[n % main.arena.gates.size()]
+	for n in main.world.arena.gates.size() + 1:
+		var g: Transform3D = main.world.arena.gates[n % main.world.arena.gates.size()]
 		main.session.duel.fighters[0].flight.position = g.origin + g.basis.z
 		main.session.duel.fighters[0].flight.velocity = -g.basis.z * 150.0
 		for t in 3:
 			main.session._physics_process(1.0 / 60.0)
-	check(main.settings.best_lap > 0.0, "a finished lap sets a best time")
+	check(main.settings.best_lap("wreck") > 0.0, "a finished lap sets a best time")
 	var again := GameSettings.new()
 	again.path = "user://test.cfg"
 	again.load_file()
-	check(is_equal_approx(again.best_lap, main.settings.best_lap) and again.ship == "skua" and again.guns[2] == "cannon", "choices and times are saved")
+	check(is_equal_approx(again.best_lap("wreck"), main.settings.best_lap("wreck")) and again.username == "NOVA" and again.ship == "skua" and again.guns[2] == "cannon", "choices and times are saved")
 	print("%d failed" % failures)
 	quit(1 if failures else 0)

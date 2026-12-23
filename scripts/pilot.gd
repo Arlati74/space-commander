@@ -13,6 +13,7 @@ const THROTTLE_SPEED := 1.3 ## how fast a set throttle moves, per second
 var cursor := Vector2.ZERO ## -1..1, y down
 var coupled := true
 var limiter := 1.0
+var target := -1 ## the enemy picked by hand, or -1
 var throttle := 0.0 ## only used when the throttle stays where it is put
 var settings: GameSettings
 var controls: Controls
@@ -34,6 +35,7 @@ func change_limiter(amount: float) -> void:
 func reset() -> void:
 	cursor = Vector2.ZERO
 	throttle = 0.0
+	target = -1
 
 
 func sample(dt: float) -> ShipInput:

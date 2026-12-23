@@ -2,7 +2,6 @@ class_name SpaceView
 extends Node3D
 ## Everything seen outside the ship: light, sky, rocks, station and gates.
 
-const SUN := Vector3(0.55, 0.42, 0.72)
 const GATE_TINTS: Array[Color] = [Color(1.0, 0.55, 0.12), Color(0.16, 0.62, 0.78), Color(0.10, 0.36, 0.50)] ## next, second, third
 
 var _far := Node3D.new() ## keeps its distance from the camera
@@ -15,9 +14,11 @@ var _next_gate := 0
 var _gates := Node3D.new()
 var _solids := Node3D.new()
 var environment := Environment.new()
+var _sky: Dictionary ## colours from Maps
 
 
 func _init(arena: Arena) -> void:
+	_sky = Maps.ALL[arena.map].sky
 	add_child(_gates)
 	add_child(_solids)
 	_add_sky()
@@ -80,7 +81,7 @@ func _show(mesh: Mesh, material: Material, parent: Node3D) -> MeshInstance3D:
 
 func _add_sky() -> void:
 	environment.background_mode = Environment.BG_COLOR
-	environment.background_color = Color(0.012, 0.018, 0.045)
+	environment.background_color = (_sky.base as Color) * 0.45
 	environment.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 	environment.ambient_light_color = Color(0.55, 0.63, 0.80)
 	environment.ambient_light_energy = 0.42
@@ -94,8 +95,8 @@ func _add_sky() -> void:
 	add_child(world)
 
 	var sun := DirectionalLight3D.new()
-	sun.basis = Basis.looking_at(-SUN)
-	sun.light_color = Color(1.0, 0.95, 0.86)
+	sun.basis = Basis.looking_at(-_sky.sun)
+	sun.light_color = _sky.light
 	sun.light_energy = 1.05
 	add_child(sun)
 
@@ -110,15 +111,15 @@ func _add_sky() -> void:
 	disc.rings = 12
 	var glare := StandardMaterial3D.new()
 	glare.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	glare.albedo_color = Color(1.0, 0.97, 0.88)
-	_show(disc, glare, _far).position = SUN.normalized() * 8000.0
+	glare.albedo_color = (_sky.light as Color).lerp(Color.WHITE, 0.4)
+	_show(disc, glare, _far).position = _sky.sun.normalized() * 8000.0
 	_add_planet()
 
 
 ## A dome with a colour at every corner, blended across the faces.
 func _add_nebula() -> void:
 	var noise := FastNoiseLite.new()
-	noise.seed = 8
+	noise.seed = _sky.seed
 	noise.frequency = 0.75
 	noise.fractal_octaves = 4
 	noise.domain_warp_enabled = true
@@ -131,8 +132,8 @@ func _add_nebula() -> void:
 		var band := exp(-pow(p.dot(axis) / 0.45, 2.0))
 		var cloud := clampf((noise.get_noise_3dv(p * 1.6) + 0.12) * 1.9, 0.0, 1.0) * (0.25 + 0.75 * band)
 		var hue := smoothstep(-0.22, 0.22, noise.get_noise_3dv(p * 0.8 + Vector3(7, 3, 1)))
-		var tint := Color(0.44, 0.22, 0.62).lerp(Color(0.08, 0.50, 0.58), hue)
-		colors.append(Color(0.030, 0.042, 0.095).lerp(tint, cloud * 0.95))
+		var tint := (_sky.cloud[0] as Color).lerp(_sky.cloud[1], hue)
+		colors.append((_sky.base as Color).lerp(tint, cloud * _sky.thick))
 	var arrays := []
 	arrays.resize(Mesh.ARRAY_MAX)
 	arrays[Mesh.ARRAY_VERTEX] = points
@@ -172,26 +173,30 @@ func _add_stars() -> void:
 
 func _add_planet() -> void:
 	var noise := FastNoiseLite.new()
-	noise.seed = 21
+	noise.seed = _sky.seed + 13
 	noise.frequency = 1.1
 	noise.fractal_octaves = 3
 	var snow := Gradient.new()
 	snow.offsets = PackedFloat32Array([0.0, 0.35, 0.55, 0.75, 1.0])
-	snow.colors = PackedColorArray([Color("1f3a63"), Color("3b6592"), Color("6f9cc0"), Color("b3d0e2"), Color("f2f9fb")])
+	snow.colors = PackedColorArray(_sky.planet.map(func(c: String) -> Color: return Color(c)))
 	var paint := func(d: Vector3) -> Color:
 		var land := 0.5 + noise.get_noise_3dv(d * Vector3(1.2, 2.6, 1.2)) * 1.1
 		return snow.sample(clampf(land + maxf(absf(d.y) - 0.72, 0.0) * 3.0, 0.0, 1.0))
-	var planet := _show(MeshKit.globe(1750.0, 4, paint), _hull_material(1.6), _far)
-	planet.position = Vector3(-3300, -900, -6000)
+	var planet := _show(MeshKit.globe(_sky.size, 4, paint), _hull_material(1.6), _far)
+	planet.position = _sky.at
 	planet.rotation = Vector3(0.35, 0.8, 0.3)
+	if not _sky.ring:
+		return
+	var dark := Color(_sky.planet[0]).lerp(Color.BLACK, 0.2)
+	var pale := Color(_sky.planet[3])
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 4
 	var bands := SurfaceTool.new()
 	bands.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var inner := 2200.0
-	while inner < 3400.0:
+	var inner: float = _sky.size * 1.26
+	while inner < _sky.size * 1.94:
 		var outer := inner + rng.randf_range(35.0, 170.0)
-		bands.set_color(Color(0.16, 0.24, 0.38).lerp(Color(0.66, 0.76, 0.86), rng.randf()))
+		bands.set_color(dark.lerp(pale, rng.randf()))
 		for i in 96:
 			var a := Vector3(cos(TAU * i / 96), 0, sin(TAU * i / 96))
 			var b := Vector3(cos(TAU * (i + 1) / 96), 0, sin(TAU * (i + 1) / 96))
@@ -208,8 +213,8 @@ func _add_planet() -> void:
 	ring.rotation = Vector3(0.42, 0.0, 0.38)
 
 
-static func _hull_material(rim: float) -> ShaderMaterial:
-	return _material(preload("res://shaders/hull.gdshader"), {"rim": rim})
+static func _hull_material(rim: float, tint := Color.WHITE) -> ShaderMaterial:
+	return _material(preload("res://shaders/hull.gdshader"), {"rim": rim, "tint": tint})
 
 
 func _add_dust() -> void:
@@ -233,12 +238,12 @@ func _add_dust() -> void:
 
 
 func _add_rocks(arena: Arena) -> void:
-	var material := _hull_material(0.5)
-	for variant in 5:
+	var material := _hull_material(0.5, _sky.rock)
+	for variant in 6: # the last is smooth, for rocks so big that dents would show
 		var group := arena.rocks.filter(func(r: Arena.Rock) -> bool: return r.variant == variant)
 		var multi := MultiMesh.new()
 		multi.transform_format = MultiMesh.TRANSFORM_3D
-		multi.mesh = MeshKit.rock(variant * 7 + 1)
+		multi.mesh = MeshKit.rock(variant * 7 + 1) if variant < 5 else MeshKit.rock(40, 3, 0.45)
 		multi.instance_count = group.size()
 		for i in group.size():
 			multi.set_instance_transform(i, Transform3D(group[i].basis.scaled(Vector3.ONE * group[i].radius), group[i].position))
@@ -261,7 +266,8 @@ func _add_station(arena: Arena) -> void:
 				kit.box(b.transform.translated_local(shift), size, Color(0.36, 0.42, 0.52))
 		var paint: Color = [Color(0.50, 0.57, 0.66), Color(0.78, 0.42, 0.18), Color(1.0, 0.70, 0.30)][b.kind]
 		kit.box(b.transform, b.half * 2.0, paint, b.kind == 2)
-	_show(kit.commit(), _hull_material(0.4), _solids)
+	if arena.blocks:
+		_show(kit.commit(), _hull_material(0.4, _sky.hull), _solids)
 
 
 func _add_gates(arena: Arena) -> void:

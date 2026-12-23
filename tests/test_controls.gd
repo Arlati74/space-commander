@@ -75,6 +75,7 @@ func _run() -> void:
 	main.settings.path = "user://test_controls.cfg"
 	DirAccess.remove_absolute(ProjectSettings.globalize_path("user://test_controls.cfg"))
 	main.settings.fullscreen = false
+	main.settings.username = "Tester"
 	root.add_child(main)
 	await frames(6)
 	var c: Controls = main.controls
@@ -125,7 +126,7 @@ func _run() -> void:
 	await press(JOY_BUTTON_B)
 	check(main.menu.page == "guns", "B goes back")
 	main.menu.show_title()
-	main.menu.start_practice.emit()
+	main.menu.start_practice.emit("relay")
 	await frames(3)
 	main.session.running = true
 	var ship: FlightModel = main.session.duel.fighters[0].flight
@@ -157,7 +158,7 @@ func _run() -> void:
 	main.settings.stick_sensitivity = 1.0
 	main.settings.look_sensitivity = 1.0
 	main.session.running = false
-	main.menu.start_practice.emit()
+	main.menu.start_practice.emit("relay")
 	await frames(3)
 	main.session.running = true
 	ship = main.session.duel.fighters[0].flight
@@ -235,13 +236,13 @@ func _run() -> void:
 
 	# The next three gates
 	await ticks(60)
-	var shown: int = main.space._gate_nodes.filter(func(n: Node3D) -> bool: return n.visible).size()
+	var shown: int = main.world.view._gate_nodes.filter(func(n: Node3D) -> bool: return n.visible).size()
 	check(shown == 3, "three gates are shown: %d" % shown)
-	main.space.highlight_gate(10)
+	main.world.view.highlight_gate(10)
 	await ticks(150)
 	var names := []
 	for g in 11:
-		if main.space._gate_nodes[g].visible:
+		if main.world.view._gate_nodes[g].visible:
 			names.append(g)
 	check(names == [0, 1, 10], "the last gate leads back to the first: %s" % [names])
 
@@ -315,7 +316,7 @@ func _run() -> void:
 	check(Engine.max_fps == 0, "or it follows the screen")
 	main.settings.frame_rate = 120
 	main._apply_settings()
-	main._play("skua")
+	main._play("skua", "relay")
 	main.session.fly = func(_d: Duel, _dt: float) -> ShipInput:
 		var turning := ShipInput.new()
 		turning.turn = Vector3(0, 1, 0)

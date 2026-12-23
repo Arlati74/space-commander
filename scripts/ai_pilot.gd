@@ -18,6 +18,7 @@ var rng := RandomNumberGenerator.new()
 
 var _time := 0.0
 var _tick := 0
+var _want := -1
 var _phase := Vector2.ZERO
 var _seen_velocity := Vector3.ZERO
 var _dodge := Vector3.ZERO
@@ -37,15 +38,17 @@ func _init(skill_id := "pilot", seed_value := 1) -> void:
 
 func think(duel: Duel, who: int, dt: float) -> ShipInput:
 	var me := duel.fighters[who]
-	var foe := duel.fighters[1 - who]
 	var ship := me.flight
 	var input := ShipInput.new()
+	if _tick % 90 == 0: # now and then, turn on whoever is easiest to reach
+		_want = duel.pick_target(who)
+	input.target = _want
+	var foe := duel.foe_of(who)
 	_time += dt
 	_tick += 1
-	_seen_velocity = _seen_velocity.lerp(foe.flight.velocity, 1.0 - exp(-dt / skill.lag))
-	if not foe.is_alive():
+	if foe == null:
 		return input
-
+	_seen_velocity = _seen_velocity.lerp(foe.flight.velocity, 1.0 - exp(-dt / skill.lag))
 	var to := foe.flight.position - ship.position
 	var distance := to.length()
 	if _tick % THINK_EVERY == 0:

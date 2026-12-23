@@ -19,7 +19,7 @@ func loadout(gun: String) -> Array[String]:
 
 
 func duel(a := "skua", b := "skua", gun := "pulse") -> Duel:
-	return Duel.new(Arena.new(), Fighter.new(a, loadout(gun)), Fighter.new(b, loadout(gun)))
+	return Duel.new(Arena.new(), [Fighter.new(a, loadout(gun)), Fighter.new(b, loadout(gun), 1)] as Array[Fighter])
 
 
 func start(d: Duel) -> void:
@@ -37,7 +37,7 @@ func face_off(d: Duel, distance: float) -> void:
 
 
 func _initialize() -> void:
-	_slots(); _hits(); _tunnel(); _lead(); _energy(); _shield(); _match(); _ray(); _walls(); _ram(); _ai_input(); _gimbals(); _lag()
+	_slots(); _hits(); _tunnel(); _lead(); _energy(); _shield(); _match(); _ray(); _walls(); _ram(); _ai_input(); _gimbals(); _lag(); _teams()
 	print("%d checks, %d failed" % [checks, failures])
 	quit(1 if failures else 0)
 
@@ -275,6 +275,54 @@ func _lag() -> void:
 	off_nose(d, 3.0)
 	lag = Duel.lag_point(d.fighters[0], d.fighters[1], 650.0)
 	check(lag.distance_to(d.fighters[1].flight.position) > 15.0, "and off target means a miss")
+
+
+func _teams() -> void:
+	var everyone: Array[Fighter] = []
+	for i in 8:
+		everyone.append(Fighter.new("skua", loadout("pulse"), i % 2))
+	var d := Duel.new(Arena.new(), everyone)
+	for i in 8:
+		for k in i:
+			check(everyone[i].flight.position.distance_to(everyone[k].flight.position) > 40.0, "ships %d and %d start apart" % [k, i])
+	start(d)
+	d.step(DT)
+	for i in 8:
+		check(d.fighters[i].target >= 0 and d.fighters[d.fighters[i].target].team != i % 2, "fighter %d aims at the other team" % i)
+	# Shots pass through friends
+	d.arena.rocks.clear()
+	d.arena.blocks.clear()
+	for i in 8:
+		everyone[i].flight.position = Vector3(0, 900 + i * 100, 500)
+	everyone[0].reset(Transform3D(Basis.IDENTITY, Vector3(0, 0, 0)))
+	everyone[2].reset(Transform3D(Basis.IDENTITY, Vector3(0, 0, -60)))
+	everyone[1].reset(Transform3D(Basis.IDENTITY, Vector3(0, 0, -250)))
+	everyone[0].input.fire = true
+	everyone[0].input.target = 1
+	for t in 40:
+		d.step(DT)
+	check(everyone[2].since_hit > 50.0 and everyone[1].since_hit < 5.0, "shots hit enemies and spare friends")
+	everyone[0].input.fire = false
+	# A chosen target holds until it dies
+	everyone[0].input.target = 5
+	d.step(DT)
+	check(everyone[0].target == 5, "a chosen target is kept")
+	everyone[5].hull = 0.0
+	d.step(DT)
+	check(everyone[0].target != 5 and everyone[0].target % 2 == 1, "and replaced once it is gone")
+	# The round lasts until a whole team is down
+	for i: int in [1, 3]:
+		everyone[i].hull = 0.0
+	d.step(DT)
+	check(d.phase == Duel.Phase.FIGHT, "the round goes on while one is left")
+	everyone[7].hull = 0.0
+	d.step(DT)
+	check(d.phase == Duel.Phase.ROUND_OVER and d.score == ([1, 0] as Array[int]), "and ends with the last one")
+	for i: int in [1, 3, 5]:
+		d.remove(i)
+	check(d.phase != Duel.Phase.FINISHED, "a team plays on with one member")
+	d.remove(7)
+	check(d.phase == Duel.Phase.FINISHED, "a team that leaves forfeits")
 
 
 var _quiet_bad := false

@@ -4,8 +4,8 @@ extends RefCounted
 
 const PATH := "user://settings.cfg"
 const SAVED: Array[String] = ["sensitivity", "invert_y", "fov", "cockpit_view", "show_fps", "fullscreen",
-	"best_lap", "volume", "render_scale", "antialias", "bloom", "pip", "mouse_deadzone", "stick_deadzone",
-	"stick_sensitivity", "look_sensitivity", "frame_rate", "skins", "invert_stick", "set_throttle", "vibration", "pad_layout", "show_help", "ship", "guns", "skill"]
+	"volume", "render_scale", "antialias", "bloom", "pip", "mouse_deadzone", "stick_deadzone",
+	"stick_sensitivity", "look_sensitivity", "frame_rate", "skins", "invert_stick", "set_throttle", "vibration", "pad_layout", "show_help", "ship", "guns", "skill", "username"]
 
 const FRAME_RATES: Array[int] = [60, 120, 144, 165, 240, 0]
 
@@ -32,7 +32,8 @@ var pad_layout := "star citizen"
 var pad_binds: Dictionary = Controls.LAYOUTS["star citizen"].duplicate()
 var key_binds: Dictionary = Controls.KEYBOARD.duplicate()
 var show_help := true
-var best_lap := 0.0
+var best_laps := {} ## map -> seconds
+var username := "" ## empty until the player has chosen one
 # The last choices made in the menu
 var ship := "skua"
 var skins := {"skua": "arctic", "kestrel": "arctic", "condor": "arctic"}
@@ -42,6 +43,7 @@ var path := PATH
 
 
 func load_file() -> void:
+	_bring_old_file()
 	var file := ConfigFile.new()
 	if file.load(path) != OK:
 		return
@@ -57,6 +59,12 @@ func load_file() -> void:
 	_load_binds(file, "pad_binds", pad_binds)
 	_load_binds(file, "key_binds", key_binds)
 	_update_binds(file)
+	var laps: Variant = file.get_value("game", "best_laps", {"relay": file.get_value("game", "best_lap", 0.0)})
+	if laps is Dictionary:
+		for id in Maps.IDS:
+			if laps.get(id) is float and laps[id] > 0.0:
+				best_laps[id] = laps[id]
+	username = Net.clean(username)
 	if pip not in ["lag", "lead"]:
 		pip = "lag"
 	mouse_deadzone = clampf(mouse_deadzone, 0.0, 0.3)
@@ -76,10 +84,29 @@ func load_file() -> void:
 	volume = clampf(volume, 0.0, 1.0)
 
 
+## The game was once called Winter Game, and its settings were kept under that name.
+func _bring_old_file() -> void:
+	if path != PATH or FileAccess.file_exists(path):
+		return
+	var old := OS.get_user_data_dir().get_base_dir().path_join("Winter Game/settings.cfg")
+	if FileAccess.file_exists(old):
+		DirAccess.copy_absolute(old, ProjectSettings.globalize_path(path))
+
+
+func best_lap(map_id: String) -> float:
+	return best_laps.get(map_id, 0.0)
+
+
+## What other players need to know about this one.
+func player() -> Dictionary:
+	return {"name": username, "ship": ship, "guns": Array(loadout()), "skin": skins[ship]}
+
+
 func save_file() -> void:
 	var file := ConfigFile.new()
 	for key in SAVED:
 		file.set_value("game", key, get(key))
+	file.set_value("game", "best_laps", best_laps)
 	file.set_value("game", "pad_binds", pad_binds)
 	file.set_value("game", "key_binds", key_binds)
 	file.save(path)
@@ -102,8 +129,17 @@ func _update_binds(file: ConfigFile) -> void:
 		pad_binds = Controls.LAYOUTS[pad_layout].duplicate()
 		return
 	var old_pad: Variant = file.get_value("game", "pad_binds", {})
-	if not old_pad is Dictionary or old_pad.has("look"):
+	if not old_pad is Dictionary:
 		return
+	if not old_pad.has("target"):
+		pad_binds.target = ""
+	if not old_pad.has("look"):
+		_free_the_stick()
+	if not old_pad.has("target"):
+		pad_binds.target = _free_button()
+
+
+func _free_the_stick() -> void:
 	pad_binds.look = ""
 	if not pad_binds.values().any(func(b: String) -> bool: return b.begins_with("m|")) and pad_binds.modifier == "btn:2":
 		pad_binds.modifier = ""
@@ -115,10 +151,14 @@ func _update_binds(file: ConfigFile) -> void:
 	if Controls.LOOK.all(func(way: String) -> bool: return pad_binds[way] == ""):
 		for way in Controls.LOOK:
 			pad_binds[way] = Controls.LAYOUTS["star citizen"][way]
+	pad_binds.look = _free_button()
+
+
+func _free_button() -> String:
 	for button: String in ["btn:2", "btn:3", "btn:8"]:
 		if button not in pad_binds.values():
-			pad_binds.look = button
-			break
+			return button
+	return ""
 
 
 ## The guns for this ship's slots.

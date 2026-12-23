@@ -1,0 +1,17 @@
+#!/bin/bash
+# Plays networked matches between separate copies of the game on this machine.
+# usage: net_match.sh GODOT PICTURE_FOLDER   (needs xvfb-run)
+cd "$(dirname "$0")/.."
+G=$1; OUT=$2
+QUIET="timeout 110 $G --headless --path . -s tests/play_net.gd --"
+SEEN="timeout 110 xvfb-run -a $G --path . --resolution 1280x720 -s tests/play_net.gd --"
+L=$(mktemp -d)
+python3 tools/bad_network.py 48000 47820 10 10 3 & P=$!
+JOBS=()
+$SEEN host Ana 4 pilot 4 "$OUT" > $L/ana.log 2>&1 & JOBS+=($!)
+$SEEN join Ben 47820 "$OUT" > $L/ben.log 2>&1 & JOBS+=($!)
+$QUIET join Cy 48000 > $L/cy.log 2>&1 & JOBS+=($!)
+$QUIET join Dee 48000 > $L/dee.log 2>&1 & JOBS+=($!)
+wait "${JOBS[@]}"
+kill $P
+grep -hE 'RESULT|BACK|SCRIPT|at:.*gd' $L/*.log

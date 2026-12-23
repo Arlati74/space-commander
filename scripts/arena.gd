@@ -1,12 +1,13 @@
 class_name Arena
 extends RefCounted
-## The solid things in the arena and the course through them. Data only, built
-## from a fixed seed, so every player gets the same map.
+## The solid things on a map and the course through them. Data only, built from a
+## fixed seed, so every player gets the same map. Maps says what goes where.
 
 const RADIUS := 2600.0
 const GATE_RADIUS := 38.0
 const BOUNCE := 0.35
 const SCRAPE := 0.12
+const LINE_UP: Array[Vector3] = [Vector3.ZERO, Vector3(55, 0, 0), Vector3(-55, 0, 0), Vector3(0, 45, 0)]
 
 class Rock:
 	var position: Vector3
@@ -30,10 +31,18 @@ var duel_spawns: Array[Transform3D] = [ ## facing each other
 ]
 
 
-func _init(world_seed := 2026) -> void:
-	_build_gates()
-	_build_station(Vector3(0, 40, -300))
-	_build_rocks(world_seed)
+var map := ""
+var clearings: Array[Vector4] = [] ## centre and radius of places without loose rocks
+
+
+func _init(map_id := "relay") -> void:
+	map = map_id
+	Maps.build(self)
+
+
+## Where a member of a team starts. The first is in the middle of the line.
+func team_spawn(side: int, slot: int) -> Transform3D:
+	return duel_spawns[side].translated_local(LINE_UP[slot % LINE_UP.size()])
 
 
 ## Pushes a ship out of anything solid, bounces it, and returns the impact speed.
@@ -136,45 +145,17 @@ func _bounce(ship: FlightModel, normal: Vector3) -> float:
 	return into
 
 
-func _build_gates() -> void:
-	var points: Array[Vector3] = [
-		Vector3(0, 0, 1050), Vector3(260, 60, 620), Vector3(700, 240, 200),
-		Vector3(820, 80, -420), Vector3(420, -120, -900), Vector3(0, 40, -640),
-		Vector3(0, 40, 60), Vector3(-460, -160, 320), Vector3(-880, 60, -60),
-		Vector3(-760, 260, 560), Vector3(-320, 120, 960),
-	]
+# Building blocks for Maps --------------------------------------------------------
+
+## Gates face along the course unless `facing` names a direction for their number.
+func add_gates(points: Array[Vector3], facing := {}) -> void:
 	for i in points.size():
 		var before := points[posmod(i - 1, points.size())]
 		var after := points[(i + 1) % points.size()]
-		var along := (after - before).normalized()
-		if i == 5 or i == 6: # the pair either side of the station ring
-			along = Vector3(0, 0, 1)
-		gates.append(Transform3D(Basis.looking_at(along), points[i]))
+		gates.append(Transform3D(Basis.looking_at(facing.get(i, (after - before).normalized())), points[i]))
 
 
-func _build_station(center: Vector3) -> void:
-	# A broken relay ring: fly through the middle, or through the gap in it.
-	var segments := 16
-	var ring := 150.0
-	for i in segments:
-		if i == 3 or i == 4:
-			continue
-		var angle := TAU * i / segments
-		var basis := Basis(Vector3.BACK, angle)
-		var out := basis * Vector3.RIGHT
-		_block(center + out * ring, basis, Vector3(26, 56, 60), 0)
-		_block(center + out * (ring - 14.5), basis, Vector3(3, 40, 10), 2)
-		if i % 2 == 0:
-			_block(center + out * (ring + 17), basis, Vector3(8, 30, 84), 1)
-	for side: float in [-1.0, 1.0]:
-		var spine := center + Vector3(side * 235, 0, 0)
-		_block(spine, Basis.IDENTITY, Vector3(34, 34, 230), 0)
-		_block(spine + Vector3(0, 0, 60), Basis.IDENTITY, Vector3(10, 190, 34), 1)
-		_block(spine + Vector3(0, 0, -122), Basis.IDENTITY, Vector3(20, 20, 14), 2)
-		_block(center + Vector3(side * 191, 0, 0), Basis.IDENTITY, Vector3(56, 12, 16), 1)
-
-
-func _block(at: Vector3, basis: Basis, size: Vector3, kind: int) -> void:
+func add_block(at: Vector3, basis: Basis, size: Vector3, kind: int) -> void:
 	var block := Block.new()
 	block.transform = Transform3D(basis, at)
 	block.inverse = block.transform.affine_inverse()
@@ -183,38 +164,44 @@ func _block(at: Vector3, basis: Basis, size: Vector3, kind: int) -> void:
 	blocks.append(block)
 
 
-func _build_rocks(world_seed: int) -> void:
+func add_rock(at: Vector3, radius: float, variant: int, basis := Basis.IDENTITY) -> void:
+	var rock := Rock.new()
+	rock.position = at
+	rock.radius = radius
+	rock.variant = variant
+	rock.basis = basis
+	rocks.append(rock)
+
+
+## Loose rocks between `near` and the edge. `flat` squeezes them toward a disc.
+func scatter_rocks(world_seed: int, count: int, small := 12.0, large := 135.0, flat := 0.55, near := 250.0) -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = world_seed
 	var tries := 0
-	while rocks.size() < 110 and tries < 5000:
+	var goal := rocks.size() + count
+	while rocks.size() < goal and tries < 8000:
 		tries += 1
-		var rock := Rock.new()
-		rock.radius = lerpf(12.0, 135.0, pow(rng.randf(), 2.6))
-		var direction := Vector3(rng.randfn(), rng.randfn() * 0.55, rng.randfn()).normalized()
-		rock.position = direction * lerpf(250.0, RADIUS - 200.0, sqrt(rng.randf()))
-		rock.variant = rng.randi_range(0, 4)
-		rock.basis = Basis.from_euler(Vector3(rng.randf(), rng.randf(), rng.randf()) * TAU)
-		if _is_clear(rock):
-			rocks.append(rock)
+		var radius := lerpf(small, large, pow(rng.randf(), 2.6))
+		var direction := Vector3(rng.randfn(), rng.randfn() * flat, rng.randfn()).normalized()
+		var at := direction * lerpf(near, RADIUS - 200.0, sqrt(rng.randf()))
+		var variant := rng.randi_range(0, 4)
+		var turned := Basis.from_euler(Vector3(rng.randf(), rng.randf(), rng.randf()) * TAU)
+		if _is_clear(at, radius):
+			add_rock(at, radius, variant, turned)
 
 
-func _is_clear(rock: Rock) -> bool:
-	if rock.position.distance_to(spawn.origin) < rock.radius + 160.0:
-		return false
-	var a_side := duel_spawns[0].origin
-	var b_side := duel_spawns[1].origin
-	if Geometry3D.get_closest_point_to_segment(rock.position, a_side, b_side).distance_to(rock.position) < rock.radius + 70.0:
-		return false
-	if rock.position.distance_to(Vector3(0, 40, -300)) < rock.radius + 430.0:
-		return false
+func _is_clear(at: Vector3, radius: float) -> bool:
+	for place in [spawn, duel_spawns[0], duel_spawns[1]] as Array[Transform3D]:
+		if at.distance_to(place.origin) < radius + 160.0:
+			return false
+	for c in clearings:
+		if at.distance_to(Vector3(c.x, c.y, c.z)) < radius + c.w:
+			return false
 	for i in gates.size():
-		var a := gates[i].origin
-		var b := gates[(i + 1) % gates.size()].origin
-		var nearest := Geometry3D.get_closest_point_to_segment(rock.position, a, b)
-		if nearest.distance_to(rock.position) < rock.radius + 55.0:
+		var nearest := Geometry3D.get_closest_point_to_segment(at, gates[i].origin, gates[(i + 1) % gates.size()].origin)
+		if nearest.distance_to(at) < radius + 55.0:
 			return false
 	for other in rocks:
-		if other.position.distance_to(rock.position) < other.radius + rock.radius + 30.0:
+		if other.position.distance_to(at) < other.radius + radius + 30.0:
 			return false
 	return true

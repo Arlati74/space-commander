@@ -1,104 +1,162 @@
 class_name Session
 extends Node3D
-## One match or free flight: runs the rules at 60 Hz and shows the result.
+## One match or free flight: runs the rules at 60 Hz and shows the result. The
+## match may be played here alone, hosted here for others, or hosted elsewhere.
 
 signal finished(won: bool)
 
+const CORRECTION_FADE := 0.86 ## per tick, how much of a network correction still shows
+const WATCH_AWAY := Vector3(0, 6, 26)
+
 var settings: GameSettings
-var arena: Arena
+var world: World
 var camera: Camera3D
 var sounds: Sounds
 var pilot: Pilot
 var controls: Controls
+var net: Net
 var duel: Duel
-var foe_name := ""
+var me := 0 ## the fighter flown here
 var running := false
+var online := false
+var menu_open := false ## online the match goes on behind the menu
 var next_gate := 0
 var lap := -1.0
-var ship_place := Transform3D.IDENTITY ## smoothed, for drawing
-var _old_aims := {} ## shot speed -> aiming mark one step ago
-var foe_place := Transform3D.IDENTITY
+var places: Array[Transform3D] = [] ## every ship, smoothed for drawing
+var watching := -1 ## a team mate to follow after being shot down
 var fly: Callable ## tests put an AI in the player's seat with this
 
-var _space: SpaceView
 var _hud: Hud
-var _ai: AiPilot
+var _ais := {} ## fighter -> AiPilot
+var _ids: Array[int] = [] ## fighter -> the network id of its player, 0 for none
+var _leavers: Array[int] = []
+var _round := 0
 var _models: Array[ShipModel] = []
 var _effects := Effects.new()
-var _old: Array[Transform3D] = [Transform3D.IDENTITY, Transform3D.IDENTITY]
+var _old: Array[Transform3D] = []
+var _old_aims := {} ## shot speed -> aiming mark one step ago
+var _slips: Array[Vector3] = [] ## what is left of network corrections: position
+var _twists: Array[Quaternion] = [] ## and rotation
 var _shake := 0.0
 var _sway := Vector3.ZERO
 var _chase_rotation := Quaternion.IDENTITY
 var _free_look := Vector2.ZERO
 
 
-func _init(game_settings: GameSettings, world: Arena, view: SpaceView, eye: Camera3D, sound: Sounds, game_controls: Controls) -> void:
+func _init(game_settings: GameSettings, maps: World, eye: Camera3D, sound: Sounds, game_controls: Controls, network: Net) -> void:
 	settings = game_settings
-	arena = world
-	_space = view
+	world = maps
 	camera = eye
 	sounds = sound
 	controls = game_controls
+	net = network
 	pilot = Pilot.new(settings, controls)
 	add_child(_effects)
+	net.news.connect(_hear_news)
+	net.player_left.connect(func(id: int) -> void:
+		if duel and online and _ids.has(id):
+			_leavers.append(_ids.find(id)))
 
 
 func set_hud(hud: Hud) -> void:
 	_hud = hud
 
 
-func begin(ship: String, guns: Array[String], foe_ship := "", skill := "") -> void:
+func mine() -> Fighter:
+	return duel.fighters[me]
+
+
+## A duel with the AI, or free flight when `foe_ship` is empty.
+func begin(ship: String, guns: Array[String], foe_ship := "", skill := "", map := "relay") -> void:
 	end()
-	var practice := foe_ship == ""
-	var foe := foe_ship if not practice else "skua"
-	var foe_guns: Array[String] = []
-	for slot in ShipStats.by_id(foe).gun_slots.size():
-		# Paired guns, sometimes with a different one mixed in
-		foe_guns.append("pulse" if slot % 3 == 0 else ["pulse", "repeater", "cannon"].pick_random())
-	duel = Duel.new(arena, Fighter.new(ship, guns), Fighter.new(foe, foe_guns), randi() % 100000, practice)
-	apply_settings()
-	if not practice:
-		_ai = AiPilot.new(skill, randi() % 100000)
-		foe_name = AiPilot.SKILLS[skill].name
-	_models = [ShipModel.new(duel.fighters[0].stats, guns, settings.skin(ship), true),
-		ShipModel.new(duel.fighters[1].stats, foe_guns, Skins.RIVAL)]
-	for m in _models:
-		add_child(m)
-	_space.show_arena(true)
-	_space.show_gates(practice)
-	_space.highlight_gate(0)
+	world.use(map)
+	var everyone: Array[Fighter] = [Fighter.new(ship, guns, 0, settings.username)]
+	everyone[0].skin = settings.skins[ship]
+	if foe_ship != "":
+		var foe_guns: Array[String] = []
+		for slot in ShipStats.by_id(foe_ship).gun_slots.size():
+			# Paired guns, sometimes with a different one mixed in
+			foe_guns.append("pulse" if slot % 3 == 0 else ["pulse", "repeater", "cannon"].pick_random())
+		everyone.append(Fighter.new(foe_ship, foe_guns, 1, AiPilot.SKILLS[skill].name))
+		everyone[1].skin = "rival"
+		_ais[1] = AiPilot.new(skill, randi() % 100000)
+	_start(Duel.new(world.arena, everyone, randi(), foe_ship == ""), 0)
+
+
+## A match from a lobby, hosted here or elsewhere. See Net.start_match for `spec`.
+func begin_online(spec: Dictionary) -> void:
+	end()
+	world.use(spec.map)
+	var everyone: Array[Fighter] = []
+	var seat := 0
+	for i in spec.fighters.size():
+		var who: Dictionary = spec.fighters[i]
+		var guns: Array[String] = []
+		guns.assign(who.guns)
+		everyone.append(Fighter.new(who.ship, guns, who.team, who.name))
+		everyone[i].skin = who.skin
+		_ids.append(who.id)
+		if who.id == net.my_id:
+			seat = i
+		elif who.id == 0 and net.is_host():
+			_ais[i] = AiPilot.new(spec.fill, randi() % 100000)
+	var match_up := Duel.new(world.arena, everyone, spec.seed)
+	match_up.wins = spec.wins
+	online = true
+	if not net.is_host():
+		match_up.predicting = seat
+	_start(match_up, seat)
+
+
+func _start(match_up: Duel, seat: int) -> void:
+	duel = match_up
+	me = seat
+	for i in duel.fighters.size():
+		var f := duel.fighters[i]
+		_models.append(ShipModel.new(f.stats, f.guns, Skins.RIVAL if f.skin == "rival" else Skins.find(f.stats.id, f.skin), i == me))
+		add_child(_models[i])
+	_old.resize(duel.fighters.size())
+	places.resize(duel.fighters.size())
+	_slips.resize(duel.fighters.size())
+	_twists.resize(duel.fighters.size())
+	world.view.show_arena(true)
+	world.view.show_gates(duel.practice)
+	world.view.highlight_gate(0)
 	next_gate = 0
 	lap = -1.0
 	pilot.coupled = true
 	pilot.limiter = 1.0
+	_round = 0
 	_new_round()
 	apply_view()
+	menu_open = false
 	running = true
 
 
 func end() -> void:
 	running = false
+	online = false
+	menu_open = false
 	duel = null
-	_ai = null
+	_ais.clear()
+	_ids.clear()
+	_leavers.clear()
 	for m in _models:
 		m.queue_free()
 	_models.clear()
+	places.clear()
 	_effects.clear()
 	sounds.set_engine(false)
 	_hud.reset()
 
 
-func apply_settings() -> void:
-	apply_view()
-
-
 func apply_view() -> void:
 	if _models:
-		_models[0].set_cockpit_view(settings.cockpit_view)
+		_models[me].set_cockpit_view(settings.cockpit_view)
 
 
 func gate_position() -> Vector3:
-	return arena.gates[next_gate].origin
+	return world.arena.gates[next_gate].origin
 
 
 func look_around(relative: Vector2) -> void:
@@ -110,26 +168,67 @@ func toggle_coupled() -> void:
 	_hud.toast("COUPLED: DRIFT IS CANCELLED" if pilot.coupled else "DECOUPLED: YOU KEEP DRIFTING")
 
 
+## Turns to the enemy nearest the crosshair, or to the next one if that is
+## already the target. Shot down, it changes who the camera follows.
+func next_target() -> void:
+	if duel.practice:
+		return
+	if not mine().is_alive():
+		_watch_next()
+		return
+	var choice := duel.pick_target(me)
+	if choice == mine().target:
+		choice = duel.pick_target(me, choice)
+	if choice >= 0:
+		pilot.target = choice
+
+
 func restart_flight() -> void:
 	if duel.practice:
 		duel.restart_round()
 		next_gate = 0
 		lap = -1.0
-		_space.highlight_gate(0)
+		world.view.highlight_gate(0)
 		_new_round()
 
+
+# Stepping -------------------------------------------------------------------------
 
 func _physics_process(dt: float) -> void:
 	if not running:
 		return
-	for i in 2:
+	if duel.predicting >= 0:
+		net.poll()
+		if not running:
+			return # the connection just closed
+	for i in duel.fighters.size():
+		_slips[i] *= CORRECTION_FADE
+		_twists[i] = _twists[i].slerp(Quaternion.IDENTITY, 1.0 - CORRECTION_FADE)
 		_old[i] = _place(i)
 	_old_aims = _aims()
-	var from := duel.fighters[0].flight.position
-	duel.fighters[0].input = fly.call(duel, dt) if fly.is_valid() else pilot.sample(dt)
-	if _ai:
-		duel.fighters[1].input = _ai.think(duel, 1, dt)
+	if duel.predicting >= 0:
+		_step_copy(dt)
+	else:
+		_step_match(dt)
+
+
+## The match is decided here.
+func _step_match(dt: float) -> void:
+	var from := mine().flight.position
+	for i in duel.fighters.size():
+		if i == me:
+			duel.fighters[i].input = _command(dt)
+		elif _ais.has(i):
+			duel.fighters[i].input = _ais[i].think(duel, i, dt)
+		elif online:
+			duel.fighters[i].input = net.next_input(_ids[i])
 	duel.step(dt)
+	for who in _leavers:
+		_hud.feed("%s LEFT" % duel.fighters[who].title.to_upper(), Ui.DIM)
+		duel.remove(who)
+	_leavers.clear()
+	if online:
+		net.share(duel, _ids)
 	for event in duel.events:
 		_show_event(event)
 		if not running:
@@ -138,30 +237,87 @@ func _physics_process(dt: float) -> void:
 		_step_course(from, dt)
 
 
+## The match is decided by the host. Fly ahead of its news, and slide smoothly to
+## the true places when a guess was off.
+func _step_copy(dt: float) -> void:
+	var shown: Array[Transform3D] = []
+	for i in duel.fighters.size():
+		shown.append(_place(i))
+	if net.correct(duel):
+		if duel.round_index != _round:
+			_round = duel.round_index
+			_new_round()
+		else:
+			for i in duel.fighters.size():
+				var s := duel.fighters[i].flight
+				_slips[i] = shown[i].origin - s.position
+				_twists[i] = (shown[i].basis.get_rotation_quaternion() * s.rotation.inverse()).normalized()
+				if _slips[i].length() > 60.0:
+					_slips[i] = Vector3.ZERO
+					_twists[i] = Quaternion.IDENTITY
+	for e in net.take_shots():
+		if e.who != me and e.who < duel.fighters.size() and e.slot < duel.fighters[e.who].guns.size():
+			duel.add_shots(e.who, e.slot, e.count, e.from, e.aim, e.drift, net.ahead())
+			e.gun = duel.fighters[e.who].guns[e.slot]
+			_show_event(e)
+	var input := Wire.rounded(_command(dt))
+	mine().input = input
+	net.send_input(input)
+	duel.predict(dt)
+	for event in duel.events:
+		_show_event(event)
+
+
+func _command(dt: float) -> ShipInput:
+	if fly.is_valid():
+		return fly.call(duel, dt)
+	var input := pilot.sample(dt)
+	if menu_open:
+		input = ShipInput.new()
+	input.target = pilot.target
+	return input
+
+
+## What the host says happened.
+func _hear_news(events: Array) -> void:
+	if duel == null or duel.predicting < 0 or not running:
+		return
+	for e: Variant in events:
+		if not e is Dictionary or not e.get("type") is String:
+			continue
+		var fits := true
+		for key: String in ["who", "by"]: # numbers of fighters
+			fits = fits and (not e.has(key) or e[key] is int and e[key] >= (0 if key == "who" else -1) and e[key] < duel.fighters.size())
+		if not fits:
+			continue
+		if e.type == "finished":
+			duel.phase = Duel.Phase.FINISHED
+			Net.set_totals(duel, e.get("totals"))
+		_show_event(e)
+		if not running:
+			return
+
+
 func _process(dt: float) -> void:
 	if duel == null:
 		return
 	var live := dt if running else 0.0
 	var t := Engine.get_physics_interpolation_fraction() if running else 1.0
-	var places: Array[Transform3D] = []
-	for i in 2:
-		var now := _place(i)
-		places.append(_old[i].interpolate_with(now, t))
+	for i in duel.fighters.size():
 		var f := duel.fighters[i]
+		places[i] = _old[i].interpolate_with(_place(i), t)
 		_models[i].visible = f.is_alive()
 		_models[i].transform = places[i]
 		_models[i].show_thrust(f.flight, live)
 		_models[i].aim_guns(f.gimbals)
 		_models[i].animate(live)
-	ship_place = places[0]
-	foe_place = places[1]
 	_effects.draw_bolts(duel.shots, (1.0 - t) / Engine.physics_ticks_per_second)
 	_effects.animate(live)
 	if running:
 		_place_camera(dt)
-	_space.follow(camera.position, duel.fighters[0].flight.velocity if duel.fighters[0].is_alive() else Vector3.ZERO)
-	var me := duel.fighters[0].flight
-	sounds.set_engine(running and duel.fighters[0].is_alive(), clampf(me.acceleration.length() / me.stats.accel_forward, 0, 1), me.boosting, dt)
+	var flight := mine().flight
+	world.view.follow(camera.position, flight.velocity if mine().is_alive() else Vector3.ZERO)
+	sounds.set_engine(running and mine().is_alive(), clampf(flight.acceleration.length() / flight.stats.accel_forward, 0, 1), flight.boosting, dt)
 
 
 ## Where the aiming mark for shots of this speed belongs in the picture being
@@ -175,14 +331,17 @@ func aim_point(shot_speed: float, t := Engine.get_physics_interpolation_fraction
 
 
 func _aim(shot_speed: float) -> Variant:
+	var foe := duel.foe_of(me)
+	if foe == null:
+		return null
 	if settings.pip == "lag":
-		return Duel.lag_point(duel.fighters[0], duel.fighters[1], shot_speed)
-	return Duel.lead_point(duel.fighters[0], duel.fighters[1], shot_speed)
+		return Duel.lag_point(mine(), foe, shot_speed)
+	return Duel.lead_point(mine(), foe, shot_speed)
 
 
 func _aims() -> Dictionary:
 	var out := {}
-	for gun in duel.fighters[0].guns:
+	for gun in mine().guns:
 		var speed: float = Blaster.ALL[gun].speed
 		if not out.has(speed):
 			out[speed] = _aim(speed)
@@ -191,19 +350,25 @@ func _aims() -> Dictionary:
 
 func _place(i: int) -> Transform3D:
 	var ship := duel.fighters[i].flight
-	return Transform3D(Basis(ship.rotation), ship.position)
+	return Transform3D(Basis((_twists[i] * ship.rotation).normalized()), ship.position + _slips[i])
 
 
 func _new_round() -> void:
-	for i in 2:
+	_slips.fill(Vector3.ZERO)
+	_twists.fill(Quaternion.IDENTITY)
+	for i in duel.fighters.size():
 		_old[i] = _place(i)
+		places[i] = _old[i]
 	_old_aims.clear()
-	_chase_rotation = duel.fighters[0].flight.rotation
+	_chase_rotation = mine().flight.rotation
+	watching = -1
 	_effects.clear()
 	_hud.reset()
 	_shake = 0.0
 	pilot.reset()
 
+
+# Showing what happened ---------------------------------------------------------------
 
 func _show_event(e: Dictionary) -> void:
 	var ear := camera.position
@@ -218,12 +383,12 @@ func _show_event(e: Dictionary) -> void:
 			sounds.play("go")
 		"shot":
 			_models[e.who].show_shot(e.slot)
-			var away: float = 0.0 if e.who == 0 else maxf(ear.distance_to(foe_place.origin), 120.0)
+			var away: float = 0.0 if e.who == me else maxf(ear.distance_to(places[e.who].origin), 120.0)
 			sounds.play(e.gun, away, randf_range(0.94, 1.06))
 		"hit":
 			_show_hit(e)
 		"lock":
-			if e.who == 0:
+			if e.who == me:
 				_hud.lock_changed(e.on)
 				if e.on:
 					sounds.play("hit_confirm", 0.0, 0.7)
@@ -231,27 +396,39 @@ func _show_event(e: Dictionary) -> void:
 			if ear.distance_to(e.at) < 900.0:
 				_effects.sparks(e.at, Vector3.ZERO, Color(0.8, 0.88, 0.95), 4, 25.0, 0.6, 0.5)
 		"impact":
-			if e.who == 0:
+			if e.who == me:
 				_shake = clampf(e.speed / 90.0, 0.25, 1.0)
 				controls.rumble(0.4, clampf(e.speed / 80.0, 0.2, 1.0), 0.25)
 				if e.speed > Duel.SAFE_IMPACT:
 					sounds.play("impact")
 		"destroyed":
 			var ship := duel.fighters[e.who].flight
+			duel.fighters[e.who].hull = 0.0
 			_effects.explode(ship.position, ship.velocity * 0.4, ship.stats.collision_radius)
-			sounds.play("explosion", 0.0 if e.who == 0 else minf(ear.distance_to(ship.position), 500.0))
-			if e.who == 1:
+			sounds.play("explosion", 0.0 if e.who == me else minf(ear.distance_to(ship.position), 500.0))
+			if e.by == me:
 				_hud.hit_marker(true)
-			else:
+			if e.who == me:
 				controls.rumble(1.0, 1.0, 0.7)
+				_watch_next()
+			_tell_loss(e.who, e.by)
 		"round_over":
-			var text: String = {0: "ROUND WON", 1: "ROUND LOST", -1: "DOUBLE KILL"}[e.winner]
-			_hud.shout(text, {0: Ui.ORANGE, 1: Ui.RED, -1: Ui.WHITE}[e.winner], 2.6)
+			var won: bool = e.winner == mine().team
+			_hud.shout("DOUBLE KILL" if e.winner < 0 else "ROUND WON" if won else "ROUND LOST", Ui.WHITE if e.winner < 0 else Ui.ORANGE if won else Ui.RED, 2.6)
 		"finished":
 			running = false
 			sounds.set_engine(false)
-			sounds.play("win" if e.winner == 0 else "lose")
-			finished.emit(e.winner == 0)
+			sounds.play("win" if e.winner == mine().team else "lose")
+			finished.emit(e.winner == mine().team)
+
+
+## One line in the corner when a match has more than two ships.
+func _tell_loss(who: int, by: int) -> void:
+	if duel.fighters.size() < 3:
+		return
+	var lost := duel.fighters[who]
+	var text := "%s CRASHED" % lost.title if by < 0 else "%s  >  %s" % [duel.fighters[by].title, lost.title]
+	_hud.feed(text.to_upper(), Ui.RED if lost.team == mine().team else Ui.ICE)
 
 
 func _show_hit(e: Dictionary) -> void:
@@ -259,14 +436,14 @@ func _show_hit(e: Dictionary) -> void:
 	var color := Color(0.4, 0.85, 1.0) if e.shielded else Color(1.0, 0.65, 0.2)
 	if e.shielded:
 		_models[e.who].show_shield_hit()
-	if e.who == 0:
+	if e.who == me:
 		_hud.hurt(-e.from)
 		controls.rumble(0.25, 0.35, 0.12)
 		_shake = maxf(_shake, 0.2 + Blaster.ALL[e.gun].damage * 0.013)
 		sounds.play("shield_hit" if e.shielded else "hull_hit", 0.0, randf_range(0.9, 1.1))
 		if settings.cockpit_view:
 			return # sparks at the canopy would only blind the pilot
-	else:
+	elif e.by == me:
 		_hud.hit_marker(false)
 		sounds.play("hit_confirm", 0.0, 1.0 if e.shielded else 1.25)
 	_effects.sparks(e.at, target.velocity, color, 5, 35.0, 0.45, 0.4)
@@ -275,29 +452,53 @@ func _show_hit(e: Dictionary) -> void:
 func _step_course(from: Vector3, dt: float) -> void:
 	if lap >= 0.0:
 		lap += dt
-	if not arena.passed_gate(next_gate, from, duel.fighters[0].flight.position):
+	if not world.arena.passed_gate(next_gate, from, mine().flight.position):
 		return
 	sounds.play("ui_accept")
 	if next_gate == 0:
 		if lap > 0.0:
-			var record := settings.best_lap <= 0.0 or lap < settings.best_lap
+			var record := settings.best_lap(world.arena.map) <= 0.0 or lap < settings.best_lap(world.arena.map)
 			_hud.toast(("NEW BEST  " if record else "LAP  ") + Hud.clock_text(lap), Ui.ORANGE, 3.0)
 			if record:
-				settings.best_lap = lap
+				settings.best_laps[world.arena.map] = lap
 				settings.save_file()
 		lap = 0.0
-	next_gate = (next_gate + 1) % arena.gates.size()
-	_space.highlight_gate(next_gate)
+	next_gate = (next_gate + 1) % world.arena.gates.size()
+	world.view.highlight_gate(next_gate)
+
+
+func _watch_next() -> void:
+	var count := duel.fighters.size()
+	for n in range(1, count + 1):
+		var i := (maxi(watching, me) + n) % count
+		if i != me and duel.fighters[i].team == mine().team and duel.fighters[i].is_alive():
+			watching = i
+			return
+	watching = -1
+
+
+## After being shot down: behind a team mate if one is left, else look at an enemy.
+func _watch(dt: float) -> void:
+	if watching >= 0 and not duel.fighters[watching].is_alive():
+		_watch_next()
+	if watching >= 0:
+		var place := places[watching]
+		_chase_rotation = _chase_rotation.slerp(place.basis.get_rotation_quaternion(), 1.0 - exp(-5.0 * dt)).normalized()
+		var behind := Transform3D(Basis(_chase_rotation), place.origin + _chase_rotation * WATCH_AWAY)
+		camera.transform = camera.transform.interpolate_with(behind, 1.0 - exp(-6.0 * dt)).orthonormalized()
+		return
+	for i in duel.fighters.size():
+		if duel.is_foe(me, i):
+			var turned := camera.transform.looking_at(places[i].origin, camera.basis.y)
+			camera.transform = camera.transform.interpolate_with(turned, 1.0 - exp(-3.0 * dt)).orthonormalized()
+			return
 
 
 func _place_camera(dt: float) -> void:
 	_shake = move_toward(_shake, 0.0, dt * 2.0)
 	var jolt := Vector3(randf_range(-1, 1), randf_range(-1, 1), 0) * _shake * _shake
-	var me := duel.fighters[0]
-	if not me.is_alive(): # watch the winner from where the ship was lost
-		if duel.fighters[1].is_alive():
-			var watch := camera.transform.looking_at(foe_place.origin, camera.basis.y)
-			camera.transform = camera.transform.interpolate_with(watch, 1.0 - exp(-3.0 * dt)).orthonormalized()
+	if not mine().is_alive():
+		_watch(dt)
 		return
 	if not controls.mouse_looking():
 		# The stick holds the view to one side; letting go brings it back.
@@ -307,9 +508,9 @@ func _place_camera(dt: float) -> void:
 	var look := Basis.from_euler(Vector3(-_free_look.y, -_free_look.x, 0))
 	if settings.cockpit_view:
 		# The pilot's head lags a little behind the thrusters.
-		_sway = _sway.lerp(-me.flight.acceleration * 0.0007, 1.0 - exp(-7.0 * dt))
-		camera.transform = ship_place * Transform3D(look, me.stats.eye + _sway + jolt * 0.05)
+		_sway = _sway.lerp(-mine().flight.acceleration * 0.0007, 1.0 - exp(-7.0 * dt))
+		camera.transform = places[me] * Transform3D(look, mine().stats.eye + _sway + jolt * 0.05)
 	else:
-		_chase_rotation = _chase_rotation.slerp(ship_place.basis.get_rotation_quaternion(), 1.0 - exp(-7.0 * dt)).normalized()
+		_chase_rotation = _chase_rotation.slerp(places[me].basis.get_rotation_quaternion(), 1.0 - exp(-7.0 * dt)).normalized()
 		var basis := Basis(_chase_rotation) * look
-		camera.transform = Transform3D(basis, ship_place.origin + basis * (me.stats.chase + jolt * 0.8))
+		camera.transform = Transform3D(basis, places[me].origin + basis * (mine().stats.chase + jolt * 0.8))

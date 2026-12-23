@@ -1,14 +1,16 @@
 class_name Duel
 extends RefCounted
-## The rules of a match between two fighters. No nodes, so it can run on a
-## server or thousands of times in a test. What happened each step is listed in
-## `events` for the picture and sound to use.
+## The rules of a match between two teams of one to four. No nodes, so it can run
+## on a server or thousands of times in a test. What happened each step is listed
+## in `events` for the picture and sound to use.
+##
+## A player who joined someone else's match runs a copy that only predicts: it
+## moves ships and draws shots, while the host decides who was hit.
 
 enum Phase { COUNTDOWN, FIGHT, ROUND_OVER, FINISHED }
 
 const COUNTDOWN := 3.0
 const ROUND_PAUSE := 3.5
-const WINS := 3
 const GIMBAL_LOCK := 4.0 ## degrees off the nose at which guns take hold of a target
 const GIMBAL_HOLD := 5.5 ## and at which they let go
 const GIMBAL_SPEED := 45.0 ## degrees per second
@@ -32,17 +34,21 @@ var events: Array[Dictionary] = []
 var phase := Phase.COUNTDOWN
 var phase_left := COUNTDOWN
 var round_index := 0
-var score: Array[int] = [0, 0]
+var wins := 3 ## rounds that win the match
+var score: Array[int] = [0, 0] ## per team
+var dice_seed := 1
 var clock := 0.0 ## seconds fought this match
 var practice := false ## alone in the arena: no opponent, rounds or damage
+var predicting := -1 ## in a copy of a hosted match: the fighter flown here
+var _silent := false ## replaying the past, so nothing may be shown twice
+var _dice := RandomNumberGenerator.new()
 
 
-func _init(world: Arena, first: Fighter, second: Fighter, seed_value := 1, alone := false) -> void:
+func _init(world: Arena, everyone: Array[Fighter], seed_value := 1, alone := false) -> void:
 	arena = world
 	practice = alone
-	fighters = [first, second]
-	first.rng.seed = seed_value
-	second.rng.seed = seed_value + 7919
+	fighters = everyone
+	dice_seed = seed_value
 	_start_round()
 
 
@@ -58,7 +64,7 @@ func step(dt: float) -> void:
 				events.append({"type": "count", "left": ceili(phase_left)})
 		Phase.ROUND_OVER:
 			if phase_left <= 0.0:
-				if score.max() >= WINS:
+				if score.max() >= wins:
 					phase = Phase.FINISHED
 					events.append({"type": "finished", "winner": 0 if score[0] > score[1] else 1})
 				else:
@@ -68,12 +74,70 @@ func step(dt: float) -> void:
 		return
 	if phase == Phase.FIGHT:
 		clock += dt
-	for i in 2:
-		_step_fighter(i, dt)
-	_step_ship_contact()
-	_step_shots(dt)
+	_step_world(dt)
 	if phase == Phase.FIGHT and not practice:
 		_check_round()
+
+
+## One step of a copy of a hosted match. `again` replays a step that was already
+## shown, after the host's word on how things stood before it.
+func predict(dt: float, again := false) -> void:
+	events.clear()
+	_silent = again
+	phase_left -= dt
+	if phase == Phase.COUNTDOWN and phase_left <= 0.0:
+		phase = Phase.FIGHT
+	if phase == Phase.FIGHT or phase == Phase.ROUND_OVER:
+		_step_world(dt)
+	_silent = false
+
+
+func _step_world(dt: float) -> void:
+	for i in fighters.size():
+		_step_fighter(i, dt)
+	_step_ship_contact()
+	if not _silent:
+		_step_shots(dt)
+
+
+func is_foe(i: int, other: int) -> bool:
+	return other >= 0 and other < fighters.size() and fighters[other].team != fighters[i].team and fighters[other].is_alive()
+
+
+## The fighter whose guns, markers and AI should care about, or null.
+func foe_of(i: int) -> Fighter:
+	return fighters[fighters[i].target] if is_foe(i, fighters[i].target) else null
+
+
+## The enemy nearest the nose, with closer ones preferred. -1 if there is none.
+func pick_target(i: int, skip := -1) -> int:
+	var me := fighters[i].flight
+	var best := -1
+	var least := INF
+	for n in fighters.size():
+		if n == skip or not is_foe(i, n):
+			continue
+		var to := fighters[n].flight.position - me.position
+		var cost := rad_to_deg(to.angle_to(me.forward())) + to.length() / 25.0
+		if cost < least:
+			least = cost
+			best = n
+	return best
+
+
+## Takes a fighter out of the match when its player leaves.
+func remove(i: int) -> void:
+	var f := fighters[i]
+	f.gone = true
+	if f.is_alive() and not practice:
+		f.hull = 0.0
+		events.append({"type": "destroyed", "who": i, "by": -1})
+	var staying := [false, false]
+	for other in fighters:
+		staying[other.team] = staying[other.team] or not other.gone
+	if phase != Phase.FINISHED and staying[0] != staying[1]:
+		phase = Phase.FINISHED
+		events.append({"type": "finished", "winner": 0 if staying[0] else 1})
 
 
 ## Seconds until a shot fired now could reach the target, or -1 if it never can.
@@ -116,15 +180,35 @@ func _start_round() -> void:
 	phase = Phase.COUNTDOWN
 	phase_left = COUNTDOWN
 	shots.clear()
-	for i in 2:
-		fighters[i].reset(arena.duel_spawns[(i + round_index) % 2])
+	place_fighters()
 	events.append({"type": "round"})
 	if practice:
 		fighters[0].reset(arena.spawn)
-		fighters[1].hull = 0.0
 		phase = Phase.FIGHT
 	else:
 		events.append({"type": "count", "left": 3})
+
+
+## Lines the teams up; they swap sides every round.
+func place_fighters() -> void:
+	var filled := [0, 0]
+	for f in fighters:
+		f.reset(arena.team_spawn((f.team + round_index) % 2, filled[f.team]))
+		filled[f.team] += 1
+		if f.gone:
+			f.hull = 0.0
+
+
+func _choose_target(i: int) -> void:
+	var f := fighters[i]
+	var chosen := f.target
+	if is_foe(i, f.input.target):
+		chosen = f.input.target
+	elif not is_foe(i, f.target):
+		chosen = pick_target(i)
+	if chosen != f.target:
+		f.target = chosen
+		f.locked.fill(false)
 
 
 func _step_fighter(i: int, dt: float) -> void:
@@ -134,11 +218,15 @@ func _step_fighter(i: int, dt: float) -> void:
 	f.recover(dt)
 	f.flight.step(f.input, dt)
 	arena.contain(f.flight, dt)
-	var impact := arena.collide(f.flight)
-	if impact > 3.0:
+	# While replaying, only the pilot here can feel the difference.
+	var impact := arena.collide(f.flight) if not _silent or i == predicting else 0.0
+	if impact > 3.0 and not _silent:
 		events.append({"type": "impact", "who": i, "speed": impact})
 		_crash(i, impact)
+	_choose_target(i)
 	_step_gimbals(i, dt)
+	if predicting >= 0 and i != predicting:
+		return # the host tells of other ships' shots
 	if f.input.fire and phase == Phase.FIGHT and f.is_alive():
 		for slot in f.guns.size():
 			_try_fire(i, slot)
@@ -155,30 +243,45 @@ func _try_fire(i: int, slot: int) -> void:
 	f.since_shot = 0.0
 	f.shots += 1
 	var from := f.flight.position + f.flight.rotation * f.stats.gun_slots[slot]
-	var aim := _aim(f, fighters[1 - i], slot, from)
+	if _silent:
+		return
+	var aim := _aim(f, foe_of(i), slot, from)
+	add_shots(i, slot, f.shots, from, aim, f.flight.velocity)
+	events.append({"type": "shot", "who": i, "slot": slot, "gun": f.guns[slot], "count": f.shots, "from": from, "aim": aim, "drift": f.flight.velocity})
+
+
+## Puts the pellets of one shot in the air. The scatter comes from the shot's
+## number, so every copy of the match sees the same one. `late` moves them on by
+## the time it took for the news to arrive.
+func add_shots(i: int, slot: int, count: int, from: Vector3, aim: Vector3, drift: Vector3, late := 0.0) -> void:
+	var gun: Dictionary = Blaster.ALL[fighters[i].guns[slot]]
+	_dice.seed = hash([dice_seed, i, count])
 	for pellet in int(gun.pellets):
 		var side := aim.cross(Vector3.UP if absf(aim.y) < 0.9 else Vector3.RIGHT).normalized()
-		side = side.rotated(aim, f.rng.randf() * TAU)
-		var way := aim.rotated(side, deg_to_rad(gun.spread + GUN_SPREAD) * sqrt(f.rng.randf()))
+		side = side.rotated(aim, _dice.randf() * TAU)
+		var way := aim.rotated(side, deg_to_rad(gun.spread + GUN_SPREAD) * sqrt(_dice.randf()))
 		var shot := Shot.new()
 		shot.owner = i
-		shot.gun = f.guns[slot]
+		shot.gun = fighters[i].guns[slot]
 		shot.position = from
-		shot.velocity = way * gun.speed + f.flight.velocity
+		shot.velocity = way * gun.speed + drift
 		var speed := shot.velocity.length()
 		shot.life = gun.range / gun.speed
 		# Scenery never moves, so where the shot would hit it is worked out once.
 		var wall := arena.ray(from, shot.velocity / speed, speed * shot.life)
 		shot.solid = wall < speed * shot.life
 		shot.life = wall / speed
-		shots.append(shot)
-	events.append({"type": "shot", "who": i, "slot": slot, "gun": f.guns[slot]})
+		if late > 0.0:
+			shot.position += shot.velocity * late
+			shot.life -= late
+		if shot.life > 0.0:
+			shots.append(shot)
 
 
 ## A gun looks along its gimbal, and crosses the nose line at the target's distance.
 func _aim(f: Fighter, target: Fighter, slot: int, muzzle: Vector3) -> Vector3:
 	var distance := 600.0
-	if target.is_alive():
+	if target:
 		distance = clampf(f.flight.position.distance_to(target.flight.position), 80.0, 1500.0)
 	return (f.flight.position + f.flight.rotation * f.gimbals[slot] * distance - muzzle).normalized()
 
@@ -187,14 +290,14 @@ func _aim(f: Fighter, target: Fighter, slot: int, muzzle: Vector3) -> Vector3:
 ## and holds it until it slips too far away.
 func _step_gimbals(i: int, dt: float) -> void:
 	var f := fighters[i]
-	var target := fighters[1 - i]
+	var target := foe_of(i)
 	var inverse := f.flight.rotation.inverse()
-	var distance := f.flight.position.distance_to(target.flight.position)
+	var distance := f.flight.position.distance_to(target.flight.position) if target else INF
 	var had := f.has_lock()
 	for slot in f.guns.size():
 		var gun: Dictionary = Blaster.ALL[f.guns[slot]]
 		var wanted := Vector3.FORWARD
-		var lead: Variant = lead_point(f, target, gun.speed) if target.is_alive() and distance < gun.range else null
+		var lead: Variant = lead_point(f, target, gun.speed) if target and distance < gun.range else null
 		var caught := false
 		if lead != null:
 			var way: Vector3 = inverse * (lead - f.flight.position).normalized()
@@ -205,17 +308,29 @@ func _step_gimbals(i: int, dt: float) -> void:
 		var off := f.gimbals[slot].angle_to(wanted)
 		if off > 0.00001:
 			f.gimbals[slot] = f.gimbals[slot].slerp(wanted, minf(deg_to_rad(GIMBAL_SPEED) * dt / off, 1.0)).normalized()
-	if f.has_lock() != had:
+	if f.has_lock() != had and not _silent:
 		events.append({"type": "lock", "who": i, "on": not had})
 
 
 func _step_shots(dt: float) -> void:
 	var kept: Array[Shot] = []
+	# Most shots are nowhere near a ship, so rule those out with little work.
+	var reach := dt * 1900.0 + 25.0 # further than any shot and ship can close in a step
+	var foes: Array[Array] = [[], []] # per shooting team
+	for i in fighters.size():
+		if fighters[i].is_alive():
+			foes[1 - fighters[i].team].append(i)
 	for shot in shots:
-		var target := fighters[1 - shot.owner]
 		var span := minf(dt, shot.life)
-		if target.is_alive() and _strikes(shot, target, span, dt):
-			_land(shot, 1 - shot.owner)
+		var struck := -1
+		for i: int in foes[fighters[shot.owner].team]:
+			if shot.position.distance_squared_to(fighters[i].flight.position) < reach * reach and fighters[i].is_alive() \
+					and _strikes(shot, fighters[i], span, dt):
+				struck = i
+				break
+		if struck >= 0:
+			if predicting < 0:
+				_land(shot, struck)
 			continue
 		shot.position += shot.velocity * span
 		shot.life -= dt
@@ -255,24 +370,36 @@ func _land(shot: Shot, who: int) -> void:
 	target.take_damage(damage)
 	fighters[shot.owner].hits += 1
 	fighters[shot.owner].damage_dealt += damage
-	events.append({"type": "hit", "who": who, "at": shot.position, "shielded": shielded, "from": shot.velocity.normalized(), "gun": shot.gun})
+	events.append({"type": "hit", "who": who, "at": shot.position, "shielded": shielded, "by": shot.owner, "from": shot.velocity.normalized(), "gun": shot.gun})
 	if not target.is_alive():
-		events.append({"type": "destroyed", "who": who})
+		_destroyed(who, shot.owner)
+
+
+func _destroyed(who: int, by: int) -> void:
+	fighters[who].deaths += 1
+	if by >= 0:
+		fighters[by].kills += 1
+	events.append({"type": "destroyed", "who": who, "by": by})
 
 
 func _crash(who: int, speed: float) -> void:
-	if practice or phase != Phase.FIGHT or speed < SAFE_IMPACT:
+	if practice or predicting >= 0 or phase != Phase.FIGHT or speed < SAFE_IMPACT:
 		return
 	fighters[who].take_damage((speed - SAFE_IMPACT) * IMPACT_DAMAGE)
 	if not fighters[who].is_alive():
-		events.append({"type": "destroyed", "who": who})
+		_destroyed(who, -1)
 
 
 func _step_ship_contact() -> void:
-	var a := fighters[0].flight
-	var b := fighters[1].flight
-	if not (fighters[0].is_alive() and fighters[1].is_alive()):
-		return
+	for i in fighters.size():
+		for k in range(i + 1, fighters.size()):
+			if fighters[i].is_alive() and fighters[k].is_alive():
+				_touch(i, k)
+
+
+func _touch(i: int, k: int) -> void:
+	var a := fighters[i].flight
+	var b := fighters[k].flight
 	var gap := b.position - a.position
 	var reach := (a.stats.collision_radius + b.stats.collision_radius) * 0.85
 	if gap.length_squared() >= reach * reach:
@@ -286,13 +413,16 @@ func _step_ship_contact() -> void:
 		return
 	a.velocity -= normal * closing * 0.7
 	b.velocity += normal * closing * 0.7
-	for i in 2:
-		events.append({"type": "impact", "who": i, "speed": closing})
-		_crash(i, closing * 0.7)
+	for who: int in [i, k]:
+		if not _silent:
+			events.append({"type": "impact", "who": who, "speed": closing})
+		_crash(who, closing * 0.7)
 
 
 func _check_round() -> void:
-	var up := [fighters[0].is_alive(), fighters[1].is_alive()]
+	var up := [false, false]
+	for f in fighters:
+		up[f.team] = up[f.team] or f.is_alive()
 	if up[0] and up[1]:
 		return
 	phase = Phase.ROUND_OVER

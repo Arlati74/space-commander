@@ -22,7 +22,7 @@ const ACTIONS := [ ## id, name, opposite direction on the same stick
 	["look", "LOOK AROUND (HOLD)", ""],
 	["look_left", "LOOK LEFT", "look_right"], ["look_right", "LOOK RIGHT", "look_left"],
 	["look_up", "LOOK UP", "look_down"], ["look_down", "LOOK DOWN", "look_up"],
-	["limit_up", "SPEED LIMIT UP", ""], ["limit_down", "SPEED LIMIT DOWN", ""],
+	["target", "NEXT TARGET", ""], ["limit_up", "SPEED LIMIT UP", ""], ["limit_down", "SPEED LIMIT DOWN", ""],
 	["view", "CHANGE VIEW", ""], ["reset", "RESET (FREE FLIGHT)", ""], ["help", "SHOW CONTROLS", ""],
 	["modifier", "MODIFIER (HOLD)", ""],
 ]
@@ -35,7 +35,7 @@ const LAYOUTS := {
 		"roll_left": "m|axis:0-", "roll_right": "m|axis:0+", "forward": "btn:10", "back": "btn:9",
 		"left": "axis:2-", "right": "axis:2+", "up": "axis:3-", "down": "axis:3+",
 		"look": "btn:2", "look_left": "axis:2-", "look_right": "axis:2+", "look_up": "axis:3-", "look_down": "axis:3+",
-		"fire": "axis:5+", "boost": "btn:1", "brake": "btn:0", "couple": "m|btn:7",
+		"fire": "axis:5+", "boost": "btn:1", "brake": "btn:0", "couple": "m|btn:7", "target": "btn:3",
 		"limit_up": "btn:11", "limit_down": "btn:12", "view": "btn:14", "reset": "btn:4", "help": "btn:13", "modifier": "axis:4+",
 	},
 	"twin stick": {
@@ -43,13 +43,13 @@ const LAYOUTS := {
 		"roll_left": "btn:9", "roll_right": "btn:10", "forward": "axis:1-", "back": "axis:1+",
 		"left": "axis:0-", "right": "axis:0+", "up": "btn:0", "down": "btn:1",
 		"look": "btn:2", "look_left": "axis:2-", "look_right": "axis:2+", "look_up": "axis:3-", "look_down": "axis:3+",
-		"fire": "axis:5+", "boost": "axis:4+", "brake": "btn:7", "couple": "btn:8",
+		"fire": "axis:5+", "boost": "axis:4+", "brake": "btn:7", "couple": "btn:8", "target": "btn:14",
 		"limit_up": "btn:11", "limit_down": "btn:12", "view": "btn:3", "reset": "btn:4", "help": "btn:13", "modifier": "",
 	},
 }
 const KEYBOARD := {
 	"roll_left": "key:81", "roll_right": "key:69", "forward": "key:87", "back": "key:83", "left": "key:65", "right": "key:68",
-	"up": "key:32", "down": "key:4194326", "fire": "mouse:1", "boost": "key:4194325", "brake": "key:88", "couple": "key:67",
+	"up": "key:32", "down": "key:4194326", "fire": "mouse:1", "boost": "key:4194325", "brake": "key:88", "couple": "key:67", "target": "key:84",
 	"limit_up": "mouse:4", "limit_down": "mouse:5", "view": "key:86", "reset": "key:82", "help": "key:72", "look": "key:4194328",
 }
 const XBOX := {"btn:0": "A", "btn:1": "B", "btn:2": "X", "btn:3": "Y", "btn:4": "VIEW", "btn:6": "MENU", "btn:7": "LS CLICK", "btn:8": "RS CLICK",
