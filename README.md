@@ -1,4 +1,4 @@
-# Space Commander 0.9 for Windows
+# Space Commander 0.9.1 for Windows
 
 **[Download SpaceCommander.zip](https://github.com/Arlati74/space-commander/raw/download/SpaceCommander.zip)**, unzip it and run `SpaceCommander.exe`. Nothing to install.
 
