@@ -5,6 +5,8 @@ Low-poly space duels with six degrees of freedom. Godot 4.8, no plugins.
 - Free flight and race courses on five space maps
 - Low flying over endless canyons and mountains on five planets
 
+**Just want to play?** [Download the game for Windows](https://github.com/Arlati74/space-commander/raw/download/SpaceCommander.zip), unzip it and run `SpaceCommander.exe`.
+
 To play from source, open the folder in Godot 4.8 and press F5.
 
 Rules (no nodes, so they can run on a server or in tests):
