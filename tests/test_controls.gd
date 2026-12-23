@@ -144,11 +144,13 @@ func _run() -> void:
 		main.settings.stick_sensitivity = pair[0]
 		main.settings.look_sensitivity = pair[1]
 		push(JOY_AXIS_LEFT_X, 0.6)
+		button(JOY_BUTTON_X, true)
 		push(JOY_AXIS_RIGHT_X, 0.6)
 		await ticks(90)
 		seen.append([absf(ship.turn_velocity.y), absf(main.session._free_look.x)])
 		push(JOY_AXIS_LEFT_X, 0.0)
 		push(JOY_AXIS_RIGHT_X, 0.0)
+		button(JOY_BUTTON_X, false)
 		await ticks(60)
 	check(absf(seen[0][0] - seen[1][0]) < 0.02 and seen[1][1] > seen[0][1] * 1.7, "look sensitivity changes only looking: %s" % [seen])
 	check(seen[2][0] < seen[1][0] * 0.8 and absf(seen[2][1] - seen[1][1]) < 0.05, "turn sensitivity changes only turning")
@@ -175,13 +177,19 @@ func _run() -> void:
 	push(JOY_AXIS_LEFT_X, 0.0)
 	push(JOY_AXIS_RIGHT_X, 1.0)
 	await ticks(20)
-	check(main.session.duel.fighters[0].input.thrust.x > 0.9, "LT + right stick strafes")
+	check(main.session.duel.fighters[0].input.thrust.x > 0.9, "LT + right stick still strafes")
 	check(absf(main.session._free_look.x) < 0.2, "and does not look around")
 	push(JOY_AXIS_TRIGGER_LEFT, 0.0)
 	await ticks(20)
-	check(main.session.duel.fighters[0].input.thrust.x == 0.0, "right stick alone does not strafe")
-	await frames(20)
-	check(main.session._free_look.x > 0.5, "it looks around")
+	check(main.session.duel.fighters[0].input.thrust.x > 0.9, "right stick alone strafes too")
+	button(JOY_BUTTON_X, true)
+	await ticks(40)
+	check(main.session._free_look.x > 0.5, "holding X makes it look around")
+	check(main.session.duel.fighters[0].input.thrust.x == 0.0, "without strafing")
+	await save("q_look")
+	button(JOY_BUTTON_X, false)
+	await ticks(60)
+	check(absf(main.session._free_look.x) < 0.1 and main.session.duel.fighters[0].input.thrust.x > 0.9, "letting go looks ahead and strafes again")
 	push(JOY_AXIS_RIGHT_X, 0.0)
 	push(JOY_AXIS_LEFT_Y, 1.0)
 	await ticks(20)
@@ -266,7 +274,7 @@ func _run() -> void:
 	push(JOY_AXIS_RIGHT_X, 0.9); push(JOY_AXIS_RIGHT_X, 0.0)
 	await frames(3)
 	check(c.pad_binding("yaw_right") == "axis:2+" and c.pad_binding("yaw_left") == "axis:2-", "one push binds both ways")
-	check(c.pad_binding("look_right") == "", "and frees the old use")
+	check(c.pad_binding("right") == "" and c.pad_binding("look_right") == "axis:2+", "and frees the old use, but not looking")
 	c.capture("brake", true)
 	await create_timer(0.3).timeout
 	push(JOY_AXIS_TRIGGER_LEFT, 1.0)
@@ -287,10 +295,52 @@ func _run() -> void:
 	await press(JOY_BUTTON_DPAD_DOWN)
 	c.use_layout("twin stick")
 	check(c.turn_hint() == "RIGHT STICK", "the twin stick layout turns with the right stick")
+	# Settings files from before looking became a hold
+	for layout: String in ["star citizen", "custom"]:
+		var old := ConfigFile.new()
+		old.set_value("game", "pad_layout", layout)
+		old.set_value("game", "pad_binds", {"left": "m|axis:2-", "right": "m|axis:2+", "up": "m|axis:3-", "down": "m|axis:3+", "look_left": "axis:2-",
+			"look_right": "axis:2+", "look_up": "axis:3-", "look_down": "axis:3+", "boost": "btn:2" if layout == "custom" else "btn:1", "modifier": "axis:4+"})
+		old.set_value("game", "key_binds", {"modifier": "key:70"})
+		old.save("user://test_old.cfg")
+		var moved := GameSettings.new()
+		moved.path = "user://test_old.cfg"
+		moved.load_file()
+		check(moved.pad_binds.left == "axis:2-" and moved.pad_binds.look == ("btn:3" if layout == "custom" else "btn:2") and moved.key_binds.look == "key:70",
+			"old %s binds are brought up to date: %s" % [layout, moved.pad_binds])
+	# Frame rate, and an aiming mark that keeps up with it
+	check(Engine.max_fps == 120 and main.settings.frame_rate == 120, "120 frames a second is the default")
+	main.settings.frame_rate = 0
+	main._apply_settings()
+	check(Engine.max_fps == 0, "or it follows the screen")
+	main.settings.frame_rate = 120
+	main._apply_settings()
+	main._play("skua")
+	main.session.fly = func(_d: Duel, _dt: float) -> ShipInput:
+		var turning := ShipInput.new()
+		turning.turn = Vector3(0, 1, 0)
+		return turning
+	main.session.duel.phase = Duel.Phase.FIGHT
+	await ticks(45)
+	var speed: float = Blaster.ALL[main.session.duel.fighters[0].guns[0]].speed
+	var spots := []
+	for t: float in [0.0, 0.5, 1.0]:
+		var place: Transform3D = main.session._old[0].interpolate_with(main.session._place(0), t)
+		spots.append((place.affine_inverse() * main.session.aim_point(speed, t)).normalized())
+	var stray: float = rad_to_deg(spots[1].angle_to((spots[0] + spots[2]).normalized()))
+	var turned: float = rad_to_deg(main.session._old[0].basis.z.angle_to(main.session._place(0).basis.z))
+	check(turned > 0.5 and stray < 0.02, "the mark stays with the ship between steps: %.4f of %.2f degrees" % [stray, turned])
+	main.session.fly = Callable()
+	main._leave()
+	c.use_layout("star citizen")
+	main.menu.show_bindings(main.menu.show_title)
+	await save("s_bindings_new")
 	for id: String in Controls.LAYOUTS:
 		var used := {}
 		for action: Array in Controls.ACTIONS:
 			var b: String = Controls.LAYOUTS[id][action[0]]
+			if action[0] in Controls.LOOK:
+				continue # shares its stick
 			check_quiet(b == "" or not used.has(b), "%s uses %s twice" % [id, b])
 			used[b] = true
 	print("%d failed" % failures)

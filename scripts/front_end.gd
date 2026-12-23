@@ -274,7 +274,10 @@ func show_settings(back: Callable) -> void:
 	add.call(1, 4, "SMOOTH EDGES", func() -> String: return ["OFF", "2X", "4X"][settings.antialias], func(w: int) -> void: settings.antialias = posmod(settings.antialias + w, 3))
 	add.call(1, 5, "GLOW", func() -> String: return on.call(settings.bloom), func(_w: int) -> void: settings.bloom = not settings.bloom)
 	add.call(1, 6, "FULLSCREEN", func() -> String: return on.call(settings.fullscreen), func(_w: int) -> void: settings.fullscreen = not settings.fullscreen)
-	add.call(1, 7, "SHOW FPS", func() -> String: return on.call(settings.show_fps), func(_w: int) -> void: settings.show_fps = not settings.show_fps)
+	add.call(1, 7, "FRAME RATE", func() -> String: return "%d" % settings.frame_rate if settings.frame_rate > 0 else "MATCH SCREEN", func(w: int) -> void:
+		var rates := GameSettings.FRAME_RATES
+		settings.frame_rate = rates[posmod(rates.find(settings.frame_rate) + w, rates.size())])
+	add.call(1, 8, "SHOW FPS", func() -> String: return on.call(settings.show_fps), func(_w: int) -> void: settings.show_fps = not settings.show_fps)
 	rows.append(_button("CHANGE BUTTONS AND KEYS", Vector2(110 - 81, 848), Vector2(560, 76), func() -> void: show_bindings(show_settings.bind(back))))
 	rows.append(_button("DONE", Vector2(110 - 81 + 590, 848), Vector2(300, 76), func() -> void: _back.call()))
 	# Up and down run through the left column, then the right one, then the buttons.
@@ -304,12 +307,13 @@ func show_bindings(back: Callable, stay := "") -> void:
 		_put(Ui.label("KEYBOARD AND MOUSE", 25, Ui.ORANGE, Ui.STRONG), Vector2(x + 575, 124))
 	for i in Controls.ACTIONS.size():
 		var action: String = Controls.ACTIONS[i][0]
-		var at := Vector2(110 + (880 if i >= half else 0), 160 + (i % half) * 64)
+		var at := Vector2(110 + (880 if i >= half else 0), 160 + (i % half) * 60)
 		_put(Ui.label(Controls.ACTIONS[i][1], 28, Ui.WHITE, Ui.STRONG), at + Vector2(0, 10))
 		for pad: bool in [true, false]:
 			var spot := at + Vector2(270 if pad else 555, 0)
-			if not pad and action in Controls.MOUSE_ONLY:
-				_put(Ui.label("MOUSE" if i < 4 else "MODIFIER + MOUSE", 26, Color(Ui.DIM, 0.7), Ui.STRONG), spot + Vector2(28, 11))
+			var by_mouse: String = "MOUSE" if action in Controls.TURN else "LOOK + MOUSE" if action in Controls.LOOK else "NOT NEEDED" if action == "modifier" else ""
+			if not pad and by_mouse != "":
+				_put(Ui.label(by_mouse, 26, Color(Ui.DIM, 0.7), Ui.STRONG), spot + Vector2(28, 11))
 				continue
 			var b := _button("", spot, Vector2(272, 54), Callable(), 27)
 			b.text = controls.describe(controls.pad_binding(action) if pad else controls.key_binding(action))

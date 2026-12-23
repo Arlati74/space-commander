@@ -5,7 +5,9 @@ extends RefCounted
 const PATH := "user://settings.cfg"
 const SAVED: Array[String] = ["sensitivity", "invert_y", "fov", "cockpit_view", "show_fps", "fullscreen",
 	"best_lap", "volume", "render_scale", "antialias", "bloom", "pip", "mouse_deadzone", "stick_deadzone",
-	"stick_sensitivity", "look_sensitivity", "skins", "invert_stick", "set_throttle", "vibration", "pad_layout", "show_help", "ship", "guns", "skill"]
+	"stick_sensitivity", "look_sensitivity", "frame_rate", "skins", "invert_stick", "set_throttle", "vibration", "pad_layout", "show_help", "ship", "guns", "skill"]
+
+const FRAME_RATES: Array[int] = [60, 120, 144, 165, 240, 0]
 
 var sensitivity := 1.0
 var invert_y := false
@@ -17,6 +19,7 @@ var volume := 0.8
 var render_scale := 1.0 ## 3D resolution as a share of the window
 var antialias := 2 ## Viewport.MSAA value
 var bloom := true
+var frame_rate := 120 ## 0 follows the screen
 var pip := "lag" ## or "lead"
 var mouse_deadzone := 0.01
 var stick_deadzone := 0.08
@@ -53,12 +56,15 @@ func load_file() -> void:
 	_load_binds(file, "skins", skins)
 	_load_binds(file, "pad_binds", pad_binds)
 	_load_binds(file, "key_binds", key_binds)
+	_update_binds(file)
 	if pip not in ["lag", "lead"]:
 		pip = "lag"
 	mouse_deadzone = clampf(mouse_deadzone, 0.0, 0.3)
 	stick_deadzone = clampf(stick_deadzone, 0.0, 0.4)
 	stick_sensitivity = clampf(stick_sensitivity, 0.3, 1.5)
 	look_sensitivity = clampf(look_sensitivity, 0.3, 2.0)
+	if frame_rate not in FRAME_RATES:
+		frame_rate = 120
 	if ship not in ShipStats.IDS:
 		ship = "skua"
 	if not AiPilot.SKILLS.has(skill):
@@ -85,6 +91,34 @@ static func _load_binds(file: ConfigFile, key: String, into: Dictionary) -> void
 		for action: String in into:
 			if saved.get(action) is String:
 				into[action] = saved[action]
+
+
+## Brings bindings saved before 0.5 up to date: looking around became a hold.
+func _update_binds(file: ConfigFile) -> void:
+	var old_keys: Variant = file.get_value("game", "key_binds", {})
+	if old_keys is Dictionary and not old_keys.has("look") and old_keys.get("modifier") is String:
+		key_binds.look = old_keys.modifier
+	if Controls.LAYOUTS.has(pad_layout):
+		pad_binds = Controls.LAYOUTS[pad_layout].duplicate()
+		return
+	var old_pad: Variant = file.get_value("game", "pad_binds", {})
+	if not old_pad is Dictionary or old_pad.has("look"):
+		return
+	pad_binds.look = ""
+	if not pad_binds.values().any(func(b: String) -> bool: return b.begins_with("m|")) and pad_binds.modifier == "btn:2":
+		pad_binds.modifier = ""
+	for action: String in ["left", "right", "up", "down"]:
+		var bare: String = pad_binds[action].trim_prefix("m|")
+		for way in Controls.LOOK:
+			if pad_binds[way] == bare: # the stick no longer has to be shared
+				pad_binds[action] = bare
+	if Controls.LOOK.all(func(way: String) -> bool: return pad_binds[way] == ""):
+		for way in Controls.LOOK:
+			pad_binds[way] = Controls.LAYOUTS["star citizen"][way]
+	for button: String in ["btn:2", "btn:3", "btn:8"]:
+		if button not in pad_binds.values():
+			pad_binds.look = button
+			break
 
 
 ## The guns for this ship's slots.

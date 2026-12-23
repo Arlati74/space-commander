@@ -84,7 +84,8 @@ func _draw() -> void:
 		else:
 			_target(mid)
 		_velocity_marker()
-		_stick(mid)
+		if not session.controls.using_pad: # a real stick needs no picture of one
+			_stick(mid)
 		_reticle(mid)
 		_gauges(mid, me)
 		_health(Vector2(64, size.y - 150), me)
@@ -163,7 +164,7 @@ func _reticle(mid: Vector2) -> void:
 func _stick(mid: Vector2) -> void:
 	var cursor := mid + session.pilot.cursor * STICK_RADIUS
 	draw_arc(mid, STICK_RADIUS, 0, TAU, 64, Color(Ui.ICE, 0.13), 2.0, true)
-	var dead := 0.0 if session.controls.using_pad else session.settings.mouse_deadzone
+	var dead := session.settings.mouse_deadzone
 	if dead > 0.03:
 		draw_arc(mid, STICK_RADIUS * dead, 0, TAU, 32, Color(Ui.ICE, 0.2), 2.0, true)
 	if session.pilot.cursor.length() > dead:
@@ -243,7 +244,7 @@ func _target(mid: Vector2) -> void:
 	_bar(p.x - 52, p.y - r - 30, 104, 7, foe.shield / foe.stats.shield, Color("38b6ff"))
 	_bar(p.x - 55, p.y - r - 20, 104, 7, foe.hull / foe.stats.hull, Ui.RED)
 	_lock_mark(p, r)
-	_pips(p, foe, distance)
+	_pips(p, distance)
 
 
 ## Brackets that close onto the target when the guns take hold.
@@ -265,16 +266,15 @@ func _lock_mark(p: Vector2, r: float) -> void:
 ## Aiming marks, one for each bolt speed on board.
 ## Lag: where shots would pass the target. Put the mark on the ship.
 ## Lead: where the target will be. Put the nose on the mark.
-func _pips(p: Vector2, foe: Fighter, distance: float) -> void:
+func _pips(p: Vector2, distance: float) -> void:
 	var me := session.duel.fighters[0]
-	var lag := session.settings.pip == "lag"
 	var seen := {}
 	for slot in me.guns.size():
 		var spec: Dictionary = Blaster.ALL[me.guns[slot]]
 		if seen.has(spec.speed):
 			continue
 		seen[spec.speed] = true
-		var point: Variant = Duel.lag_point(me, foe, spec.speed) if lag else Duel.lead_point(me, foe, spec.speed)
+		var point: Variant = session.aim_point(spec.speed)
 		var at: Variant = _on_screen(point) if point != null else null
 		if at == null:
 			continue
@@ -390,10 +390,8 @@ func _help() -> void:
 		["STRAFE", c.pair_hint("left", "right")], ["UP / DOWN", c.pair_hint("up", "down")], ["ROLL", c.pair_hint("roll_left", "roll_right")],
 		["BOOST", c.hint("boost")], ["BRAKE", c.hint("brake")], ["COUPLED ON / OFF", c.hint("couple")],
 		["SPEED LIMIT", c.pair_hint("limit_up", "limit_down")], ["VIEW", c.hint("view")]]
-	if not c.using_pad:
-		lines.append(["LOOK AROUND", c.hint("modifier") + " + MOUSE"])
-	elif c.pad_binding("look_left") != "":
-		lines.append(["LOOK AROUND", c.pair_hint("look_left", "look_right")])
+	if not c.using_pad or c.pad_binding("look") != "" and c.pad_binding("look_left") != "":
+		lines.append(["LOOK AROUND", c.look_hint()])
 	if session.duel.practice:
 		lines.append(["RESET", c.hint("reset")])
 	lines.append(["HIDE THIS", c.hint("help")])

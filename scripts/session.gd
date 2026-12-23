@@ -16,6 +16,7 @@ var running := false
 var next_gate := 0
 var lap := -1.0
 var ship_place := Transform3D.IDENTITY ## smoothed, for drawing
+var _old_aims := {} ## shot speed -> aiming mark one step ago
 var foe_place := Transform3D.IDENTITY
 var fly: Callable ## tests put an AI in the player's seat with this
 
@@ -123,6 +124,7 @@ func _physics_process(dt: float) -> void:
 		return
 	for i in 2:
 		_old[i] = _place(i)
+	_old_aims = _aims()
 	var from := duel.fighters[0].flight.position
 	duel.fighters[0].input = fly.call(duel, dt) if fly.is_valid() else pilot.sample(dt)
 	if _ai:
@@ -162,6 +164,31 @@ func _process(dt: float) -> void:
 	sounds.set_engine(running and duel.fighters[0].is_alive(), clampf(me.acceleration.length() / me.stats.accel_forward, 0, 1), me.boosting, dt)
 
 
+## Where the aiming mark for shots of this speed belongs in the picture being
+## drawn, between two steps of the rules like the ships are. Null if nowhere.
+func aim_point(shot_speed: float, t := Engine.get_physics_interpolation_fraction()) -> Variant:
+	var now: Variant = _aim(shot_speed)
+	var old: Variant = _old_aims.get(shot_speed)
+	if now == null or old == null or not running:
+		return now
+	return (old as Vector3).lerp(now, t)
+
+
+func _aim(shot_speed: float) -> Variant:
+	if settings.pip == "lag":
+		return Duel.lag_point(duel.fighters[0], duel.fighters[1], shot_speed)
+	return Duel.lead_point(duel.fighters[0], duel.fighters[1], shot_speed)
+
+
+func _aims() -> Dictionary:
+	var out := {}
+	for gun in duel.fighters[0].guns:
+		var speed: float = Blaster.ALL[gun].speed
+		if not out.has(speed):
+			out[speed] = _aim(speed)
+	return out
+
+
 func _place(i: int) -> Transform3D:
 	var ship := duel.fighters[i].flight
 	return Transform3D(Basis(ship.rotation), ship.position)
@@ -170,6 +197,7 @@ func _place(i: int) -> Transform3D:
 func _new_round() -> void:
 	for i in 2:
 		_old[i] = _place(i)
+	_old_aims.clear()
 	_chase_rotation = duel.fighters[0].flight.rotation
 	_effects.clear()
 	_hud.reset()
@@ -271,7 +299,7 @@ func _place_camera(dt: float) -> void:
 			var watch := camera.transform.looking_at(foe_place.origin, camera.basis.y)
 			camera.transform = camera.transform.interpolate_with(watch, 1.0 - exp(-3.0 * dt)).orthonormalized()
 		return
-	if not controls.look_modifier():
+	if not controls.mouse_looking():
 		# The stick holds the view to one side; letting go brings it back.
 		var glance := controls.stick("look_left", "look_right", "look_up", "look_down") * Vector2(2.4, 1.1) * settings.look_sensitivity
 		glance = glance.clamp(Vector2(-2.7, -1.3), Vector2(2.7, 1.3))

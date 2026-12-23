@@ -102,6 +102,8 @@ func _apply_settings() -> void:
 	var mode := Window.MODE_FULLSCREEN if settings.fullscreen else Window.MODE_WINDOWED
 	if window.mode != mode:
 		window.mode = mode
+	Engine.max_fps = settings.frame_rate
+	DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_ENABLED if settings.frame_rate == 0 else DisplayServer.VSYNC_DISABLED)
 	var view := get_viewport()
 	view.scaling_3d_scale = settings.render_scale
 	view.msaa_3d = settings.antialias as Viewport.MSAA
@@ -126,7 +128,7 @@ func _show_pointer() -> void:
 
 func _input(event: InputEvent) -> void:
 	if session.running and event is InputEventMouseMotion:
-		if controls.look_modifier():
+		if controls.mouse_looking():
 			session.look_around(event.screen_relative)
 		else:
 			session.pilot.mouse_moved(event.screen_relative)

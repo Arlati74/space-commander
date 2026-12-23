@@ -3,7 +3,9 @@ extends Node
 ## Bindings for controller and keyboard, and which of the two is in use.
 ##
 ## A binding is a short text: "key:87", "mouse:1", "btn:0", "axis:2+". On the
-## controller, "m|" in front means "while the modifier is held".
+## controller, "m|" in front means "while the modifier is held". The look
+## directions only count while "look" is held, and then nothing else uses that
+## stick, so they may share it with another action.
 
 signal pressed(action: String)
 signal device_changed
@@ -17,6 +19,7 @@ const ACTIONS := [ ## id, name, opposite direction on the same stick
 	["left", "STRAFE LEFT", "right"], ["right", "STRAFE RIGHT", "left"],
 	["up", "STRAFE UP", "down"], ["down", "STRAFE DOWN", "up"],
 	["fire", "FIRE", ""], ["boost", "BOOST", ""], ["brake", "BRAKE", ""], ["couple", "COUPLED ON / OFF", ""],
+	["look", "LOOK AROUND (HOLD)", ""],
 	["look_left", "LOOK LEFT", "look_right"], ["look_right", "LOOK RIGHT", "look_left"],
 	["look_up", "LOOK UP", "look_down"], ["look_down", "LOOK DOWN", "look_up"],
 	["limit_up", "SPEED LIMIT UP", ""], ["limit_down", "SPEED LIMIT DOWN", ""],
@@ -24,13 +27,14 @@ const ACTIONS := [ ## id, name, opposite direction on the same stick
 	["modifier", "MODIFIER (HOLD)", ""],
 ]
 ## Sticks turn the ship on a controller; on keyboard the mouse does.
-const MOUSE_ONLY: Array[String] = ["pitch_up", "pitch_down", "yaw_left", "yaw_right", "look_left", "look_right", "look_up", "look_down"]
+const TURN: Array[String] = ["pitch_up", "pitch_down", "yaw_left", "yaw_right"]
+const LOOK: Array[String] = ["look_left", "look_right", "look_up", "look_down"]
 const LAYOUTS := {
 	"star citizen": {
 		"pitch_up": "axis:1-", "pitch_down": "axis:1+", "yaw_left": "axis:0-", "yaw_right": "axis:0+",
 		"roll_left": "m|axis:0-", "roll_right": "m|axis:0+", "forward": "btn:10", "back": "btn:9",
-		"left": "m|axis:2-", "right": "m|axis:2+", "up": "m|axis:3-", "down": "m|axis:3+",
-		"look_left": "axis:2-", "look_right": "axis:2+", "look_up": "axis:3-", "look_down": "axis:3+",
+		"left": "axis:2-", "right": "axis:2+", "up": "axis:3-", "down": "axis:3+",
+		"look": "btn:2", "look_left": "axis:2-", "look_right": "axis:2+", "look_up": "axis:3-", "look_down": "axis:3+",
 		"fire": "axis:5+", "boost": "btn:1", "brake": "btn:0", "couple": "m|btn:7",
 		"limit_up": "btn:11", "limit_down": "btn:12", "view": "btn:14", "reset": "btn:4", "help": "btn:13", "modifier": "axis:4+",
 	},
@@ -38,15 +42,15 @@ const LAYOUTS := {
 		"pitch_up": "axis:3-", "pitch_down": "axis:3+", "yaw_left": "axis:2-", "yaw_right": "axis:2+",
 		"roll_left": "btn:9", "roll_right": "btn:10", "forward": "axis:1-", "back": "axis:1+",
 		"left": "axis:0-", "right": "axis:0+", "up": "btn:0", "down": "btn:1",
-		"look_left": "", "look_right": "", "look_up": "", "look_down": "",
+		"look": "btn:2", "look_left": "axis:2-", "look_right": "axis:2+", "look_up": "axis:3-", "look_down": "axis:3+",
 		"fire": "axis:5+", "boost": "axis:4+", "brake": "btn:7", "couple": "btn:8",
-		"limit_up": "btn:11", "limit_down": "btn:12", "view": "btn:3", "reset": "btn:4", "help": "btn:13", "modifier": "btn:2",
+		"limit_up": "btn:11", "limit_down": "btn:12", "view": "btn:3", "reset": "btn:4", "help": "btn:13", "modifier": "",
 	},
 }
 const KEYBOARD := {
 	"roll_left": "key:81", "roll_right": "key:69", "forward": "key:87", "back": "key:83", "left": "key:65", "right": "key:68",
 	"up": "key:32", "down": "key:4194326", "fire": "mouse:1", "boost": "key:4194325", "brake": "key:88", "couple": "key:67",
-	"limit_up": "mouse:4", "limit_down": "mouse:5", "view": "key:86", "reset": "key:82", "help": "key:72", "modifier": "key:4194328",
+	"limit_up": "mouse:4", "limit_down": "mouse:5", "view": "key:86", "reset": "key:82", "help": "key:72", "look": "key:4194328",
 }
 const XBOX := {"btn:0": "A", "btn:1": "B", "btn:2": "X", "btn:3": "Y", "btn:4": "VIEW", "btn:6": "MENU", "btn:7": "LS CLICK", "btn:8": "RS CLICK",
 	"btn:9": "LB", "btn:10": "RB", "btn:11": "D-PAD UP", "btn:12": "D-PAD DOWN", "btn:13": "D-PAD LEFT", "btn:14": "D-PAD RIGHT",
@@ -88,7 +92,7 @@ func key_binding(action: String) -> String:
 
 ## How far an action is pressed on either device, 0..1, before any deadzone.
 func value(action: String) -> float:
-	return maxf(_read(pad_binding(action)), _strength.get(key_binding(action), 0.0))
+	return maxf(_pad(action), _strength.get(key_binding(action), 0.0))
 
 
 func held(action: String) -> bool:
@@ -102,15 +106,16 @@ func axis(negative: String, positive: String) -> float:
 
 ## A stick as a vector (x right, y down) with a round deadzone.
 func stick(left: String, right: String, up: String, down: String) -> Vector2:
-	var raw := Vector2(_read(pad_binding(right)) - _read(pad_binding(left)), _read(pad_binding(down)) - _read(pad_binding(up)))
+	var raw := Vector2(_pad(right) - _pad(left), _pad(down) - _pad(up))
 	var reach := raw.length()
 	if reach <= settings.stick_deadzone or reach == 0.0:
 		return Vector2.ZERO
 	return raw / reach * minf((reach - settings.stick_deadzone) / (1.0 - settings.stick_deadzone), 1.0)
 
 
-func look_modifier() -> bool:
-	return _strength.get(key_binding("modifier"), 0.0) > PRESS
+## Whether the mouse is looking around instead of steering.
+func mouse_looking() -> bool:
+	return _strength.get(key_binding("look"), 0.0) > PRESS
 
 
 func release_all() -> void:
@@ -148,6 +153,13 @@ func turn_hint() -> String:
 	if pitch.begins_with("axis:3") and yaw.begins_with("axis:2"):
 		return "RIGHT STICK"
 	return describe(pitch) + " / " + describe(yaw)
+
+
+func look_hint() -> String:
+	if not using_pad:
+		return hint("look") + " + MOUSE"
+	var side := pad_binding("look_left")
+	return hint("look") + " + " + ("RIGHT STICK" if side.begins_with("axis:2") else "LEFT STICK" if side.begins_with("axis:0") else describe(side))
 
 
 func describe(binding: String) -> String:
@@ -208,7 +220,7 @@ func reset_keyboard() -> void:
 
 func _assign(binds: Dictionary, action: String, binding: String) -> void:
 	for other: String in binds:
-		if other != action and binds[other] == binding:
+		if other != action and binds[other] == binding and (other in LOOK) == (action in LOOK):
 			binds[other] = "" # one input does one thing
 	binds[action] = binding
 
@@ -251,7 +263,7 @@ func _feel(input: String, amount: float, pad: bool) -> void:
 		return
 	for row: Array in ACTIONS:
 		var action: String = row[0]
-		if pad and _bare(pad_binding(action)) == input and _read(pad_binding(action)) >= PRESS or not pad and key_binding(action) == input:
+		if pad and _bare(pad_binding(action)) == input and _pad(action) >= PRESS or not pad and key_binding(action) == input:
 			pressed.emit(action)
 	if input == "key:%d" % KEY_ESCAPE or input == "btn:%d" % JOY_BUTTON_START:
 		pressed.emit("pause")
@@ -267,7 +279,10 @@ func _offer(input: String, pad: bool) -> void:
 	if pad != capturing.begins_with("pad"):
 		return
 	var action := capturing.substr(4)
-	if pad and action != "modifier":
+	if pad and action in LOOK:
+		if input == pad_binding("look"):
+			return # being held, as it is in flight
+	elif pad and action != "modifier":
 		if input == pad_binding("modifier"):
 			return # being held for a combination
 		if _strength.get(pad_binding("modifier"), 0.0) >= PRESS:
@@ -279,6 +294,19 @@ func _offer(input: String, pad: bool) -> void:
 
 static func _bare(binding: String) -> String:
 	return binding.trim_prefix("m|")
+
+
+## How far an action is pressed on the controller.
+func _pad(action: String) -> float:
+	var binding := pad_binding(action)
+	var looking := _read(pad_binding("look")) >= PRESS
+	if action in LOOK:
+		return _strength.get(binding, 0.0) if looking else 0.0
+	if looking and action != "look":
+		for way in LOOK:
+			if pad_binding(way) != "" and pad_binding(way) == _bare(binding):
+				return 0.0
+	return _read(binding)
 
 
 func _read(binding: String) -> float:
