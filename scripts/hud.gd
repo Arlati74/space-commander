@@ -280,12 +280,24 @@ func _pips(p: Vector2, foe: Fighter, distance: float) -> void:
 			continue
 		var in_range: bool = distance < spec.range
 		var color := Color(spec.color, 1.0 if in_range else 0.35)
-		if lag and me.locked[slot]:
-			at = (at as Vector2).lerp(p, _lock) # the gimbal has closed the gap
 		draw_line(p, at, Color(color, 0.3), 2.0, true)
+		if me.locked[slot]:
+			_locked_pip(at, color, rad_to_deg(me.gimbals[slot].angle_to(Vector3.FORWARD)) / Duel.GIMBAL_HOLD)
+			continue
 		draw_arc(at, 13.0, 0, TAU, 28, color, 3.0, true)
 		if in_range:
-			draw_circle(at, 4.0 if me.locked[slot] else 2.5, color, true, -1.0, true)
+			draw_circle(at, 2.5, color, true, -1.0, true)
+
+
+## An open X that stays on the pilot's own aim while the guns track the target.
+## `strain` is 0 with the nose dead on and 1 where the lock breaks; near the
+## limit the arms spread and turn red.
+func _locked_pip(at: Vector2, color: Color, strain: float) -> void:
+	var warning := smoothstep(0.55, 0.9, strain)
+	var gap := lerpf(8.0, 14.0, warning)
+	for i in 4:
+		var way := Vector2.from_angle(TAU * (i + 0.5) / 4)
+		_line(at + way * gap, at + way * (gap + 13.0), color.lerp(Ui.RED, warning), 4.0)
 
 
 ## An arrow on a ring around the centre, for things out of view.
