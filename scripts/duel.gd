@@ -39,6 +39,7 @@ var score: Array[int] = [0, 0] ## per team
 var dice_seed := 1
 var clock := 0.0 ## seconds fought this match
 var practice := false ## alone in the arena: no opponent, rounds or damage
+var wreck_speed := 0.0 ## in practice: hitting something this fast ends the flight; 0 for never
 var predicting := -1 ## in a copy of a hosted match: the fighter flown here
 var _silent := false ## replaying the past, so nothing may be shown twice
 var _dice := RandomNumberGenerator.new()
@@ -383,6 +384,10 @@ func _destroyed(who: int, by: int) -> void:
 
 
 func _crash(who: int, speed: float) -> void:
+	if practice and wreck_speed > 0.0 and speed >= wreck_speed:
+		fighters[who].hull = 0.0
+		_destroyed(who, -1)
+		return
 	if practice or predicting >= 0 or phase != Phase.FIGHT or speed < SAFE_IMPACT:
 		return
 	fighters[who].take_damage((speed - SAFE_IMPACT) * IMPACT_DAMAGE)

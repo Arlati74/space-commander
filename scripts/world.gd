@@ -1,9 +1,10 @@
 class_name World
 extends Node3D
-## Holds the map being shown. Maps are built when first needed and then kept.
+## Holds the map being shown. Maps are built when first needed and then kept,
+## except the surface, which is a new one every time.
 
 var arena: Arena
-var view: SpaceView
+var view: MapView
 var glow := true:
 	set(value):
 		glow = value
@@ -17,10 +18,21 @@ func _init() -> void:
 
 
 func use(map: String) -> void:
-	if arena and arena.map == map:
+	if arena and arena.map == map and map != "surface":
 		return
 	if view:
 		remove_child(view)
+		if arena is Surface:
+			view.queue_free()
+	if map == "surface":
+		var land := Surface.new(randi() % 1000000)
+		var drawn := SurfaceView.new(land)
+		arena = land
+		view = drawn
+		add_child(view)
+		drawn.fill(land.spawn.origin)
+		glow = glow
+		return
 	if not _built.has(map):
 		var solid := Arena.new(map)
 		_built[map] = [solid, SpaceView.new(solid)]

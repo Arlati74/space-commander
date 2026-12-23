@@ -46,6 +46,12 @@ func _init(ship_id: String, loadout: Array[String], side := 0, called := "") -> 
 		gimbals.append(Vector3.FORWARD)
 
 
+## Swaps in changed numbers for the same ship.
+func retune(changed: ShipStats) -> void:
+	stats = changed
+	flight.stats = changed
+
+
 func reset(at: Transform3D) -> void:
 	flight.position = at.origin
 	flight.rotation = at.basis.get_rotation_quaternion()

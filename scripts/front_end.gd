@@ -17,7 +17,7 @@ signal slot_marked(slot: int) ## -1 for none
 const SHIP_BARS := ["SPEED", "HANDLING", "TOUGHNESS", "FIREPOWER", "SIZE"]
 const GUN_BARS := ["DAMAGE", "FIRE RATE", "RANGE", "BOLT SPEED"]
 
-var _purpose := "ai" ## what the ship is being chosen for: ai, practice or lobby
+var _purpose := "ai" ## what the ship is being chosen for: ai, practice, low or lobby
 var _slot := 0
 var _foe_ship := "random"
 var _bars: Array[StatBar] = []
@@ -82,8 +82,9 @@ func show_title() -> void:
 	var first := _button("DUEL VS AI", Vector2(110, 420), Vector2(520, 84), func() -> void: choose_ship("ai"))
 	_button("MULTIPLAYER", Vector2(94, 520), Vector2(520, 72), func() -> void: show_lobbies())
 	_button("FREE FLIGHT", Vector2(78, 608), Vector2(520, 72), func() -> void: choose_ship("practice"))
-	_button("SETTINGS", Vector2(62, 696), Vector2(520, 72), func() -> void: show_settings(show_title))
-	_button("QUIT", Vector2(46, 784), Vector2(520, 72), func() -> void: quit.emit())
+	_button("LOW FLYING", Vector2(62, 696), Vector2(520, 72), func() -> void: choose_ship("low"))
+	_button("SETTINGS", Vector2(46, 784), Vector2(520, 72), func() -> void: show_settings(show_title))
+	_button("QUIT", Vector2(30, 872), Vector2(520, 72), func() -> void: quit.emit())
 	preview.emit(settings.ship, settings.loadout(), settings.skin(settings.ship))
 	_footer([["accept", "SELECT"]])
 	_focus(first)
@@ -96,7 +97,7 @@ func choose_ship(purpose: String) -> void:
 
 func show_ships() -> void:
 	_open("ships", false, return_to_lobby if _purpose == "lobby" else show_title)
-	_heading("CHOOSE YOUR SHIP", "BIGGER SHIPS CARRY MORE GUNS, BUT TURN SLOWER AND ARE EASIER TO HIT")
+	_heading("CHOOSE YOUR SHIP", "FOLLOW THE CANYONS. THE LAND NEVER ENDS, AND IT IS NEW EVERY TIME" if _purpose == "low" else "BIGGER SHIPS CARRY MORE GUNS, BUT TURN SLOWER AND ARE EASIER TO HIT")
 	_side_panel(SHIP_BARS)
 	var chosen: Button
 	var tiles: Array[Button] = []
@@ -110,7 +111,11 @@ func show_ships() -> void:
 			skin_row.focus_neighbor_bottom = tile.get_path())
 		tile.pressed.connect(func() -> void:
 			settings.ship = stats.id
-			show_guns())
+			if _purpose == "low": # nothing to shoot at down there
+				settings.save_file()
+				start_practice.emit("surface")
+			else:
+				show_guns())
 		tiles.append(tile)
 		if stats.id == settings.ship:
 			chosen = tile

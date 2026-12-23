@@ -17,9 +17,13 @@ var _big_color := Ui.WHITE
 var _big_left := 0.0
 var _hit_left := 0.0
 var _hit_kill := false
+var _map_spots := PackedVector2Array() ## canyon floor on the little map
 var _lock := 0.0 ## eases to 1 while the guns hold the target
 var _feed: Array[Dictionary] = [] ## who shot down whom, for a few seconds
 var _hurt: Array[Dictionary] = [] ## {"from": world direction, "left": seconds}
+
+
+const MAP_RANGE := 1800.0 ## metres
 
 
 func _init(owner_session: Session) -> void:
@@ -92,7 +96,9 @@ func _draw() -> void:
 	var mid := (size * 0.5).floor()
 	var me := session.mine()
 	if me.is_alive():
-		if session.duel.practice:
+		if session.land:
+			_height(mid)
+		elif session.duel.practice:
 			_gate_marker(mid)
 		else:
 			_others()
@@ -105,7 +111,7 @@ func _draw() -> void:
 		_health(Vector2(64, size.y - 150), me)
 		_radar(Vector2(mid.x, size.y - 118))
 		_damage_arcs(mid)
-		if me.flight.position.length() > Arena.RADIUS and fmod(Time.get_ticks_msec() / 1000.0, 0.6) < 0.4:
+		if not session.land and me.flight.position.length() > Arena.RADIUS and fmod(Time.get_ticks_msec() / 1000.0, 0.6) < 0.4:
 			_text(Vector2(mid.x, 230), "LEAVING ARENA - TURN BACK", 44, Ui.RED, 0.5, Ui.STRONG)
 	elif session.watching >= 0:
 		_text(Vector2(mid.x, size.y - 90), "WATCHING " + session.duel.fighters[session.watching].title.to_upper(), 40, FRIEND, 0.5, Ui.TITLE)
@@ -360,6 +366,39 @@ func _gate_marker(mid: Vector2) -> void:
 	_text(p + Vector2(0, 44), note, 26, Ui.ORANGE, 0.5)
 
 
+## Height above the ground, and a warning when the way ahead is solid.
+func _height(mid: Vector2) -> void:
+	var ship := session.mine().flight
+	var above := maxf(session.land.above_ground(ship.position) - ship.stats.collision_radius, 0.0)
+	var low := above < 25.0
+	_text(Vector2(mid.x, mid.y + 292), "%d M" % roundi(above), 40, Ui.ORANGE if low else Ui.WHITE, 0.5, Ui.TITLE)
+	_text(Vector2(mid.x, mid.y + 318), "ABOVE GROUND", 22, Ui.DIM, 0.5)
+	var speed := ship.velocity.length()
+	if speed > 80.0 and session.land.ray(ship.position, ship.velocity / speed, speed * 0.75) < speed * 0.74 and fmod(Time.get_ticks_msec() / 1000.0, 0.24) < 0.15:
+		_text(Vector2(mid.x, mid.y - 190), "TURN AWAY", 44, Ui.RED, 0.5, Ui.STRONG)
+
+
+## The canyons around the ship, seen from above with the nose pointing up.
+func _canyon_map(at: Vector2, w: float, tilt: float) -> void:
+	const ACROSS := 10
+	var land := session.land
+	var place := session.places[session.me]
+	var ahead := Vector2(-place.basis.z.x, -place.basis.z.z).normalized()
+	var right := Vector2(-ahead.y, ahead.x)
+	var cell := w / (ACROSS + 0.5)
+	if Engine.get_process_frames() % 6 == 0 or _map_spots.is_empty():
+		_map_spots.clear()
+		for y in range(-ACROSS, ACROSS + 1):
+			for x in range(-ACROSS, ACROSS + 1):
+				if x * x + y * y <= ACROSS * ACROSS:
+					var spot := (right * x + ahead * y) * MAP_RANGE / ACROSS
+					if land.is_floor(place.origin.x + spot.x, place.origin.z + spot.y):
+						_map_spots.append(Vector2(x, -y))
+	for spot in _map_spots:
+		draw_rect(Rect2(at + (spot - Vector2(0.5, 0.5)) * Vector2(cell, cell * tilt), Vector2(cell, cell * tilt)), Color(Ui.ORANGE, 0.55))
+	draw_colored_polygon(PackedVector2Array([at + Vector2(0, -8), at + Vector2(7, 6), at + Vector2(-7, 6)]), Ui.WHITE)
+
+
 ## A flat disc seen at an angle. Stalks show how far above or below things are.
 func _radar(at: Vector2) -> void:
 	var w := 128.0
@@ -372,6 +411,9 @@ func _radar(at: Vector2) -> void:
 	draw_line(Vector2.ZERO, Vector2(w * 0.62, -w * 0.78), Color(Ui.ICE, 0.25), 2.0, true)
 	draw_set_transform(Vector2.ZERO)
 	draw_colored_polygon(PackedVector2Array([at + Vector2(0, -6), at + Vector2(6, 5), at + Vector2(-6, 5)]), Ui.WHITE)
+	if session.land:
+		_canyon_map(at, w, tilt)
+		return
 	var inverse := session.places[session.me].affine_inverse()
 	if session.duel.practice:
 		_blip(at, w, tilt, inverse * session.gate_position(), Ui.ORANGE)
@@ -406,6 +448,10 @@ func _damage_arcs(mid: Vector2) -> void:
 
 
 func _scoreboard(mid: Vector2) -> void:
+	if session.land:
+		_text(Vector2(64, 76), "CANYON RUN  %.1f KM" % (session.run / 1000.0), 44, Ui.ORANGE, 0.0, Ui.TITLE)
+		_text(Vector2(64, 116), "BEST  %.1f KM" % (maxf(session.settings.best_run, session.run) / 1000.0), 32, Ui.DIM)
+		return
 	if session.duel.practice:
 		var best := session.settings.best_lap(session.world.arena.map)
 		var gates := session.world.arena.gates.size()

@@ -48,6 +48,7 @@ static func build(a: Arena) -> void:
 		"yard": _yard(a)
 		"moon": _moon(a)
 		"drift": _drift(a)
+		"surface": pass # endless; see Surface
 		_: _relay(a)
 
 

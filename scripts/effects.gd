@@ -29,6 +29,14 @@ func _init() -> void:
 	_bits_mesh = _batch(shard, MAX_BITS)
 
 
+## Everything in flight goes along when the world is moved under the ship.
+func shift(by: Vector3) -> void:
+	for bit in _bits:
+		bit.position += by
+	for b in _blasts:
+		b.node.position += by
+
+
 func clear() -> void:
 	_bits.clear()
 	for b in _blasts:

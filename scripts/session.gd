@@ -6,6 +6,8 @@ extends Node3D
 signal finished(won: bool)
 
 const CORRECTION_FADE := 0.86 ## per tick, how much of a network correction still shows
+const FAR_OUT := 4000.0 ## metres from zero where the endless land is moved back
+const WRECK_SECONDS := 1.5 ## before a new start after hitting the ground
 const WATCH_AWAY := Vector3(0, 6, 26)
 
 var settings: GameSettings
@@ -22,6 +24,8 @@ var online := false
 var menu_open := false ## online the match goes on behind the menu
 var next_gate := 0
 var lap := -1.0
+var land: Surface ## when flying low over a planet, else null
+var run := 0.0 ## metres through canyons since the last crash
 var places: Array[Transform3D] = [] ## every ship, smoothed for drawing
 var watching := -1 ## a team mate to follow after being shot down
 var fly: Callable ## tests put an AI in the player's seat with this
@@ -37,6 +41,7 @@ var _old: Array[Transform3D] = []
 var _old_aims := {} ## shot speed -> aiming mark one step ago
 var _slips: Array[Vector3] = [] ## what is left of network corrections: position
 var _twists: Array[Quaternion] = [] ## and rotation
+var _wreck_left := 0.0
 var _shake := 0.0
 var _sway := Vector3.ZERO
 var _chase_rotation := Quaternion.IDENTITY
@@ -80,7 +85,12 @@ func begin(ship: String, guns: Array[String], foe_ship := "", skill := "", map :
 		everyone.append(Fighter.new(foe_ship, foe_guns, 1, AiPilot.SKILLS[skill].name))
 		everyone[1].skin = "rival"
 		_ais[1] = AiPilot.new(skill, randi() % 100000)
-	_start(Duel.new(world.arena, everyone, randi(), foe_ship == ""), 0)
+	land = world.arena as Surface
+	if land:
+		everyone[0].retune(Surface.tuned(ship))
+	var match_up := Duel.new(world.arena, everyone, randi(), foe_ship == "")
+	match_up.wreck_speed = Surface.CRASH if land else 0.0
+	_start(match_up, 0)
 
 
 ## A match from a lobby, hosted here or elsewhere. See Net.start_match for `spec`.
@@ -124,6 +134,7 @@ func _start(match_up: Duel, seat: int) -> void:
 	world.view.highlight_gate(0)
 	next_gate = 0
 	lap = -1.0
+	run = 0.0
 	pilot.coupled = true
 	pilot.limiter = 1.0
 	_round = 0
@@ -134,6 +145,8 @@ func _start(match_up: Duel, seat: int) -> void:
 
 
 func end() -> void:
+	_keep_run()
+	land = null
 	running = false
 	online = false
 	menu_open = false
@@ -185,6 +198,9 @@ func next_target() -> void:
 
 func restart_flight() -> void:
 	if duel.practice:
+		if land:
+			_keep_run()
+			land.spawn = land.start_near(mine().flight.position)
 		duel.restart_round()
 		next_gate = 0
 		lap = -1.0
@@ -233,7 +249,9 @@ func _step_match(dt: float) -> void:
 		_show_event(event)
 		if not running:
 			return
-	if duel.practice:
+	if land:
+		_step_low(from, dt)
+	elif duel.practice:
 		_step_course(from, dt)
 
 
@@ -354,6 +372,8 @@ func _place(i: int) -> Transform3D:
 
 
 func _new_round() -> void:
+	if land: # already moving, instead of hanging in the air
+		mine().flight.velocity = mine().flight.forward() * mine().stats.cruise_speed * 0.6
 	_slips.fill(Vector3.ZERO)
 	_twists.fill(Quaternion.IDENTITY)
 	for i in duel.fighters.size():
@@ -412,6 +432,10 @@ func _show_event(e: Dictionary) -> void:
 				controls.rumble(1.0, 1.0, 0.7)
 				_watch_next()
 			_tell_loss(e.who, e.by)
+			if land:
+				_wreck_left = WRECK_SECONDS
+				var record := run > settings.best_run and run > 500.0
+				_hud.toast(("NEW BEST RUN  %.1f KM" if record else "CRASHED AFTER %.1f KM") % (run / 1000.0), Ui.ORANGE if record else Ui.RED, WRECK_SECONDS)
 		"round_over":
 			var won: bool = e.winner == mine().team
 			_hud.shout("DOUBLE KILL" if e.winner < 0 else "ROUND WON" if won else "ROUND LOST", Ui.WHITE if e.winner < 0 else Ui.ORANGE if won else Ui.RED, 2.6)
@@ -449,6 +473,34 @@ func _show_hit(e: Dictionary) -> void:
 	_effects.sparks(e.at, target.velocity, color, 5, 35.0, 0.45, 0.4)
 
 
+func _step_low(from: Vector3, dt: float) -> void:
+	if not mine().is_alive():
+		_wreck_left -= dt
+		if _wreck_left <= 0.0:
+			restart_flight()
+		return
+	var ship := mine().flight
+	if land.in_canyon(ship.position):
+		run += Vector2(ship.position.x - from.x, ship.position.z - from.z).length()
+	if Vector2(ship.position.x, ship.position.z).length() > FAR_OUT:
+		var by := -land.recentre(ship.position)
+		ship.position += by
+		_old[me].origin += by
+		places[me].origin += by
+		camera.position += by
+		for shot in duel.shots:
+			shot.position += by
+		_effects.shift(by)
+
+
+## Ends a run through the canyons, and remembers it if it was the longest.
+func _keep_run() -> void:
+	if land and run > settings.best_run:
+		settings.best_run = run
+		settings.save_file()
+	run = 0.0
+
+
 func _step_course(from: Vector3, dt: float) -> void:
 	if lap >= 0.0:
 		lap += dt
@@ -479,6 +531,14 @@ func _watch_next() -> void:
 
 ## After being shot down: behind a team mate if one is left, else look at an enemy.
 func _watch(dt: float) -> void:
+	if land:
+		var wreck := places[me].origin
+		var away := (camera.position - wreck + Vector3(0, 8, 0)).normalized()
+		var stand := wreck + Vector3(away.x, maxf(away.y, 0.45), away.z).normalized() * 75.0
+		stand.y = maxf(stand.y, land.ground(stand.x, stand.z).w + 5.0)
+		var seen := Transform3D(Basis.IDENTITY, stand).looking_at(wreck)
+		camera.transform = camera.transform.interpolate_with(seen, 1.0 - exp(-5.0 * dt)).orthonormalized()
+		return
 	if watching >= 0 and not duel.fighters[watching].is_alive():
 		_watch_next()
 	if watching >= 0:
@@ -496,6 +556,9 @@ func _watch(dt: float) -> void:
 
 func _place_camera(dt: float) -> void:
 	_shake = move_toward(_shake, 0.0, dt * 2.0)
+	if land: # the view widens with speed
+		var rush := clampf(mine().flight.velocity.length() / mine().stats.boost_speed, 0.0, 1.0)
+		camera.fov = lerpf(camera.fov, settings.fov + 12.0 * rush * rush, 1.0 - exp(-3.0 * dt))
 	var jolt := Vector3(randf_range(-1, 1), randf_range(-1, 1), 0) * _shake * _shake
 	if not mine().is_alive():
 		_watch(dt)
@@ -514,3 +577,5 @@ func _place_camera(dt: float) -> void:
 		_chase_rotation = _chase_rotation.slerp(places[me].basis.get_rotation_quaternion(), 1.0 - exp(-7.0 * dt)).normalized()
 		var basis := Basis(_chase_rotation) * look
 		camera.transform = Transform3D(basis, places[me].origin + basis * (mine().stats.chase + jolt * 0.8))
+		if land:
+			camera.position.y = maxf(camera.position.y, land.ground(camera.position.x, camera.position.z).w + 3.0)

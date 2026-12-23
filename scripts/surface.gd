@@ -1,0 +1,301 @@
+class_name Surface
+extends Arena
+## Endless ground for low flying: high plains cut by winding canyons, with rock
+## spires and natural bridges here and there. Everything follows from the seed and
+## the place, so no part of it has to be stored. Reading it is safe from threads.
+##
+## The game's numbers lose precision far from zero, so the world is moved back
+## under the ship now and then. `origin` counts the cells moved so far.
+
+const CELL := 24.0 ## metres between ground points
+const CHUNK := 20 ## cells along the side of a chunk
+const FLOOR := 110.0 ## half the width of a canyon floor
+const WALL := 105.0 ## width of the slope up to the plain
+const DEPTH := 250.0
+const CRASH := 65.0 ## m/s straight into the ground that destroys the ship
+const CEILING := 850.0 ## above the plain; the air gets too thin beyond
+const SPEED_UP := 2.1 ## how much faster ships are here than in space
+const PUSH_UP := 4.6 ## and how much stronger their thrusters
+
+class Obstacle:
+	var at: Vector3 ## foot, in whole-world metres
+	var height: float
+	var radius: float ## at the foot of a spire; 0 for a bridge
+	var basis := Basis.IDENTITY ## bridge: X runs across the canyon
+	var half: Vector3 ## bridge
+
+var origin := Vector2i.ZERO
+var dice := 1
+var _paths := FastNoiseLite.new() ## canyons run where this is zero
+var _forks := FastNoiseLite.new() ## a second, sparser set crossing the first
+var _hills := FastNoiseLite.new()
+var _rough := FastNoiseLite.new()
+var _near := {} ## chunk -> obstacles, for collisions
+
+
+func _init(seed_value := 1) -> void:
+	super("surface")
+	dice = seed_value
+	for pair: Array in [[_paths, 1.0 / 5600.0], [_forks, 1.0 / 8600.0], [_hills, 1.0 / 1500.0], [_rough, 1.0 / 130.0]]:
+		pair[0].seed = hash([seed_value, pair[1]]) % 100000
+		pair[0].frequency = pair[1]
+		pair[0].noise_type = FastNoiseLite.TYPE_SIMPLEX_SMOOTH
+		pair[0].fractal_type = FastNoiseLite.FRACTAL_NONE
+	_hills.fractal_type = FastNoiseLite.FRACTAL_FBM
+	_hills.fractal_octaves = 2
+	spawn = start_near(Vector3.ZERO)
+
+
+## A ship as it flies here: much faster, and gripping the air in turns.
+static func tuned(ship_id: String) -> ShipStats:
+	var s := ShipStats.by_id(ship_id)
+	s.cruise_speed *= SPEED_UP
+	s.boost_speed *= SPEED_UP
+	for key: String in ["accel_forward", "accel_retro", "accel_strafe", "accel_up", "accel_down"]:
+		s.set(key, s.get(key) * PUSH_UP)
+	return s
+
+
+# The shape of the land, in whole-world metres --------------------------------------------
+
+## Metres to the middle of the nearest canyon in one set, about. Dividing by the
+## slope of the noise keeps canyons the same width however fast it changes.
+static func _to_middle(noise: FastNoiseLite, x: float, z: float) -> float:
+	var here := noise.get_noise_2d(x, z)
+	var slope := Vector2(noise.get_noise_2d(x + 8.0, z) - here, noise.get_noise_2d(x, z + 8.0) - here).length() / 8.0
+	return absf(here) / maxf(slope, noise.frequency * 0.45)
+
+
+func height(x: float, z: float) -> float:
+	var hills := _hills.get_noise_2d(x, z)
+	var plain := DEPTH + hills * 90.0
+	var d := minf(_to_middle(_paths, x, z), _to_middle(_forks, x, z))
+	var rough := _rough.get_noise_2d(x, z)
+	if d > FLOOR + WALL * 1.6:
+		return plain + rough * 9.0
+	var rise := clampf((d + rough * 16.0 - FLOOR) / WALL, 0.0, 1.0)
+	# Two steps with a ledge between them, as in layered rock
+	var shape := 0.5 * smoothstep(0.0, 0.42, rise) + 0.5 * smoothstep(0.55, 1.0, rise)
+	return lerpf(hills * 25.0 + rough * 5.0, plain + rough * 9.0, shape)
+
+
+## The spires and bridges that belong to a chunk.
+func obstacles(chunk: Vector2i) -> Array[Obstacle]:
+	var out: Array[Obstacle] = []
+	var rng := RandomNumberGenerator.new()
+	rng.seed = hash([dice, chunk.x, chunk.y])
+	var side := CHUNK * CELL
+	var want_bridge := rng.randf() < 0.30
+	for n in 7:
+		var x := (chunk.x + rng.randf()) * side
+		var z := (chunk.y + rng.randf()) * side
+		var d := minf(_to_middle(_paths, x, z), _to_middle(_forks, x, z))
+		var o := Obstacle.new()
+		if want_bridge and d < 60.0 and _to_middle(_forks, x, z) > 500.0:
+			# Slide onto the middle, and lay the bridge from wall to wall.
+			var spot := _middle(Vector2(x, z))
+			var across := _slope(spot).normalized()
+			o.basis = Basis(Vector3.UP, atan2(-across.y, across.x) + rng.randf_range(-0.2, 0.2))
+			o.half = Vector3(FLOOR + WALL * 0.75, rng.randf_range(10, 15), rng.randf_range(14, 24))
+			o.height = rng.randf_range(118, 165)
+			o.at = Vector3(spot.x, height(spot.x, spot.y), spot.y)
+			out.append(o)
+			return out
+		if d > 55.0 and d < 95.0 and rng.randf() < 0.55: # to one side, so that the other stays open
+			o.radius = rng.randf_range(11, 20)
+			o.height = rng.randf_range(70, 190)
+		elif d > FLOOR + WALL * 2.0 and rng.randf() < 0.16:
+			o.radius = rng.randf_range(14, 30)
+			o.height = rng.randf_range(35, 90)
+		else:
+			continue
+		o.basis = Basis(Vector3.UP, rng.randf() * TAU)
+		o.at = Vector3(x, height(x, z) - 8.0, z)
+		out.append(o)
+		return out
+	return out
+
+
+func _slope(p: Vector2) -> Vector2:
+	var here := _paths.get_noise_2d(p.x, p.y)
+	return Vector2(_paths.get_noise_2d(p.x + 8.0, p.y) - here, _paths.get_noise_2d(p.x, p.y + 8.0) - here) / 8.0
+
+
+## Walks from a place to the middle of the nearest main canyon.
+func _middle(p: Vector2) -> Vector2:
+	for n in 24:
+		var slope := _slope(p)
+		var way := slope / maxf(slope.length_squared(), pow(_paths.frequency * 0.3, 2.0)) * _paths.get_noise_2d(p.x, p.y)
+		p -= way.limit_length(400.0)
+		if way.length() < 1.0:
+			break
+	return p
+
+
+# Around the ship, in moved metres -----------------------------------------------------------
+
+func shift() -> Vector3:
+	return Vector3(origin.x, 0, origin.y) * CELL
+
+
+## The ground exactly as drawn: height, and the normal of the triangle there.
+func ground(x: float, z: float) -> Vector4:
+	var gx := floorf(x / CELL)
+	var gz := floorf(z / CELL)
+	var u := x / CELL - gx
+	var v := z / CELL - gz
+	var h10 := _point(gx + 1, gz)
+	var h01 := _point(gx, gz + 1)
+	var rise: Vector2
+	var y: float
+	if u + v <= 1.0:
+		var h00 := _point(gx, gz)
+		rise = Vector2(h10 - h00, h01 - h00)
+		y = h00 + rise.x * u + rise.y * v
+	else:
+		var h11 := _point(gx + 1, gz + 1)
+		rise = Vector2(h11 - h01, h11 - h10)
+		y = h11 - rise.x * (1.0 - u) - rise.y * (1.0 - v)
+	var normal := Vector3(-rise.x, CELL, -rise.y).normalized()
+	return Vector4(normal.x, normal.y, normal.z, y)
+
+
+func _point(gx: float, gz: float) -> float:
+	return height((gx + origin.x) * CELL, (gz + origin.y) * CELL)
+
+
+func above_ground(at: Vector3) -> float:
+	return at.y - ground(at.x, at.z).w
+
+
+## Is there canyon here? For the little map.
+func is_floor(x: float, z: float) -> bool:
+	x += origin.x * CELL
+	z += origin.y * CELL
+	return minf(_to_middle(_paths, x, z), _to_middle(_forks, x, z)) < FLOOR + WALL * 0.4
+
+
+## Below the rim, where the walls are.
+func in_canyon(at: Vector3) -> bool:
+	var whole := at + shift()
+	return at.y < DEPTH * 0.85 + _hills.get_noise_2d(whole.x, whole.z) * 90.0
+
+
+## Obstacles in the chunks around a place.
+func near(at: Vector3) -> Array[Obstacle]:
+	var side := CHUNK * CELL
+	var whole := at + shift()
+	var middle := Vector2i(floori(whole.x / side), floori(whole.z / side))
+	var out: Array[Obstacle] = []
+	if _near.size() > 200:
+		_near.clear()
+	for x in range(-1, 2):
+		for z in range(-1, 2):
+			var chunk := middle + Vector2i(x, z)
+			if not _near.has(chunk):
+				_near[chunk] = obstacles(chunk)
+			out.append_array(_near[chunk])
+	return out
+
+
+func collide(ship: FlightModel) -> float:
+	var impact := 0.0
+	var radius := ship.stats.collision_radius
+	for way: Vector3 in [Vector3.DOWN, Vector3.RIGHT, Vector3.LEFT, Vector3.FORWARD, Vector3.BACK]:
+		var edge := ship.position + way * radius
+		var g := ground(edge.x, edge.z)
+		if edge.y < g.w:
+			var normal := Vector3(g.x, g.y, g.z)
+			ship.position += normal * (g.w - edge.y) * normal.y
+			impact = maxf(impact, _bounce(ship, normal))
+	var moved := shift()
+	for o in near(ship.position):
+		if o.radius > 0.0:
+			var to := ship.position - (o.at - moved)
+			var reach := o.radius * lerpf(1.0, 0.45, clampf(to.y / o.height, 0.0, 1.0)) + radius
+			var flat := Vector3(to.x, 0, to.z)
+			if to.y < o.height + radius * 0.5 and flat.length_squared() < reach * reach:
+				var out := flat.normalized() if flat.length_squared() > 0.01 else Vector3.RIGHT
+				ship.position += out * (reach - flat.length())
+				impact = maxf(impact, _bounce(ship, out))
+		else:
+			var place := Transform3D(o.basis, o.at - moved + Vector3(0, o.height, 0))
+			var local := place.affine_inverse() * ship.position
+			var nearest := local.clamp(-o.half, o.half)
+			var gap := local - nearest
+			if gap.length_squared() < radius * radius:
+				var out := gap.normalized() if gap.length_squared() > 0.0001 else Vector3(0, signf(local.y + 0.001), 0)
+				if gap.length_squared() <= 0.0001:
+					nearest.y = o.half.y * out.y
+				ship.position = place * (nearest + out * radius)
+				impact = maxf(impact, _bounce(ship, place.basis * out))
+	return impact
+
+
+## There are no sides here, only a ceiling.
+func contain(ship: FlightModel, dt: float) -> void:
+	var over := ship.position.y - DEPTH - CEILING
+	if over > 0.0:
+		ship.velocity.y -= minf(over * 2.0, 500.0) * dt
+
+
+## For shots. Long steps while high above the ground, short ones near it.
+func ray(from: Vector3, direction: Vector3, reach: float, _padding := 0.0) -> float:
+	var along := 0.0
+	while along < reach:
+		var p := from + direction * along
+		var gap := above_ground(p)
+		if gap < 0.0:
+			return along
+		along += clampf(gap * 0.5, 8.0, 80.0)
+	return reach
+
+
+## A place low in a canyon with open air ahead, near `at`.
+func start_near(at: Vector3) -> Transform3D:
+	var best := Transform3D.IDENTITY
+	var most := -1.0
+	var from := Vector2(at.x + origin.x * CELL, at.z + origin.y * CELL)
+	for n in 12:
+		var spot := _middle(from + Vector2.from_angle(n * 2.4) * n * 130.0)
+		if absf(_paths.get_noise_2d(spot.x, spot.y)) > 0.02:
+			continue
+		var along := _slope(spot).normalized().orthogonal()
+		for way: Vector2 in [along, -along]:
+			var y := height(spot.x, spot.y) + 70.0
+			var place := Vector3(spot.x, y, spot.y) - shift()
+			var facing := Vector3(way.x, 0, way.y)
+			var open := ray(place, facing, 900.0)
+			for o in near(place + facing * 250.0) + near(place + facing * 600.0):
+				var to := o.at - shift() - place
+				var ahead := to.dot(facing)
+				if ahead > -60.0 and ahead < 800.0 and Vector2(to.x, to.z).distance_to(Vector2(facing.x, facing.z) * ahead) < 60.0:
+					open = minf(open, maxf(ahead, 0.0))
+			if open > most:
+				most = open
+				best = Transform3D(Basis.looking_at(facing), place)
+		if most >= 700.0:
+			break
+	return best
+
+
+## Moves the world so that `at` is near zero again. Returns by how much.
+func recentre(at: Vector3) -> Vector3:
+	var cells := Vector2i(roundi(at.x / (CELL * CHUNK)), roundi(at.z / (CELL * CHUNK))) * CHUNK
+	origin += cells
+	return Vector3(cells.x, 0, cells.y) * CELL
+
+
+## Main thread or not: the way ahead in the canyon, for the test pilot.
+func canyon_ahead(at: Vector3, heading: Vector3, distance: float) -> Vector3:
+	var p := _middle(Vector2(at.x + origin.x * CELL, at.z + origin.y * CELL))
+	var way := Vector2(heading.x, heading.z).normalized()
+	var left := distance
+	while left > 0.0:
+		var along := _slope(p).normalized().orthogonal()
+		if along.dot(way) < 0.0:
+			along = -along
+		way = along
+		p = _middle(p + along * minf(left, 60.0))
+		left -= 60.0
+	return Vector3(p.x, height(p.x, p.y), p.y) - shift()

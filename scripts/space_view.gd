@@ -1,19 +1,15 @@
 class_name SpaceView
-extends Node3D
+extends MapView
 ## Everything seen outside the ship: light, sky, rocks, station and gates.
 
 const GATE_TINTS: Array[Color] = [Color(1.0, 0.55, 0.12), Color(0.16, 0.62, 0.78), Color(0.10, 0.36, 0.50)] ## next, second, third
 
-var _far := Node3D.new() ## keeps its distance from the camera
-var _dust: ShaderMaterial
-var _dust_node: MeshInstance3D
 var _gate_materials: Array[ShaderMaterial] = []
 var _gate_nodes: Array[MeshInstance3D] = []
 var _gate_tints: Array[Color] = []
 var _next_gate := 0
 var _gates := Node3D.new()
 var _solids := Node3D.new()
-var environment := Environment.new()
 var _sky: Dictionary ## colours from Maps
 
 
@@ -26,13 +22,6 @@ func _init(arena: Arena) -> void:
 	_add_rocks(arena)
 	_add_station(arena)
 	_add_gates(arena)
-
-
-func follow(eye: Vector3, velocity: Vector3) -> void:
-	_far.position = eye
-	_dust.set_shader_parameter("eye", eye)
-	# At least a little length, so that slow specks still cover a pixel.
-	_dust.set_shader_parameter("streak", velocity * 0.028 + Vector3(0.0, 0.12, 0.0))
 
 
 func show_gates(value: bool) -> void:
@@ -62,45 +51,13 @@ func _process(dt: float) -> void:
 		_gate_materials[g].set_shader_parameter("pulse", 1.0 if place == 0 else 0.0)
 
 
-static func _material(shader: Shader, values := {}) -> ShaderMaterial:
-	var m := ShaderMaterial.new()
-	m.shader = shader
-	for key: String in values:
-		m.set_shader_parameter(key, values[key])
-	return m
-
-
-func _show(mesh: Mesh, material: Material, parent: Node3D) -> MeshInstance3D:
-	var node := MeshInstance3D.new()
-	node.mesh = mesh
-	node.material_override = material
-	node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	parent.add_child(node)
-	return node
-
-
 func _add_sky() -> void:
 	environment.background_mode = Environment.BG_COLOR
 	environment.background_color = (_sky.base as Color) * 0.45
 	environment.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 	environment.ambient_light_color = Color(0.55, 0.63, 0.80)
 	environment.ambient_light_energy = 0.42
-	environment.reflected_light_source = Environment.REFLECTION_SOURCE_DISABLED
-	environment.tonemap_mode = Environment.TONE_MAPPER_LINEAR
-	environment.glow_intensity = 0.55
-	environment.glow_bloom = 0.0
-	environment.glow_hdr_threshold = 0.95
-	var world := WorldEnvironment.new()
-	world.environment = environment
-	add_child(world)
-
-	var sun := DirectionalLight3D.new()
-	sun.basis = Basis.looking_at(-_sky.sun)
-	sun.light_color = _sky.light
-	sun.light_energy = 1.05
-	add_child(sun)
-
-	add_child(_far)
+	_add_sun(_sky.sun, _sky.light)
 	_add_nebula()
 	_add_stars()
 
@@ -211,30 +168,6 @@ func _add_planet() -> void:
 	var ring := _show(bands.commit(), material, _far)
 	ring.position = planet.position
 	ring.rotation = Vector3(0.42, 0.0, 0.38)
-
-
-static func _hull_material(rim: float, tint := Color.WHITE) -> ShaderMaterial:
-	return _material(preload("res://shaders/hull.gdshader"), {"rim": rim, "tint": tint})
-
-
-func _add_dust() -> void:
-	var rng := RandomNumberGenerator.new()
-	rng.seed = 3
-	var points := PackedVector3Array()
-	var ends := PackedVector2Array()
-	for i in 260:
-		var p := Vector3(rng.randf(), rng.randf(), rng.randf()) * 160.0
-		points.append_array([p, p])
-		ends.append_array([Vector2.ZERO, Vector2.RIGHT])
-	var arrays := []
-	arrays.resize(Mesh.ARRAY_MAX)
-	arrays[Mesh.ARRAY_VERTEX] = points
-	arrays[Mesh.ARRAY_TEX_UV] = ends
-	var mesh := ArrayMesh.new()
-	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_LINES, arrays)
-	mesh.custom_aabb = AABB(Vector3.ONE * -20000.0, Vector3.ONE * 40000.0)
-	_dust = _material(preload("res://shaders/dust.gdshader"))
-	_dust_node = _show(mesh, _dust, self)
 
 
 func _add_rocks(arena: Arena) -> void:

@@ -73,7 +73,7 @@ func _play(foe_ship: String, map: String) -> void:
 	_foe_ship = foe_ship
 	_map = map
 	_enter_arena()
-	session.begin(settings.ship, settings.loadout(), ShipStats.IDS.pick_random() if foe_ship == "random" else foe_ship, settings.skill, Maps.resolve(map))
+	session.begin(settings.ship, settings.loadout(), ShipStats.IDS.pick_random() if foe_ship == "random" else foe_ship, settings.skill, map if map == "surface" else Maps.resolve(map))
 
 
 func _enter_arena() -> void:
