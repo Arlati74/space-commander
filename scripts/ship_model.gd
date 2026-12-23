@@ -10,6 +10,17 @@ const GLASS := Color(0.05, 0.30, 0.42)
 const FIRE := Color(0.45, 0.88, 1.0)
 const ORANGE := Color(1.0, 0.47, 0.12)
 
+## The glass over the seat, as rings from front to back: z, y, width, height.
+const CANOPY := {
+	"skua": [[-4.4, 0.55, 0.4, 0.2], [-3.4, 0.8, 1.05, 0.85], [-1.8, 0.95, 1.15, 1.05], [-0.4, 0.9, 0.8, 0.5]],
+	"kestrel": [[-6.0, 0.6, 0.7, 0.3], [-4.6, 1.05, 1.5, 1.1], [-2.6, 1.35, 1.65, 1.4], [-0.8, 1.3, 1.2, 0.8]],
+	"condor": [[-9.4, 0.8, 1.2, 0.4], [-7.8, 1.6, 2.2, 1.4], [-5.4, 2.1, 2.3, 1.7], [-3.8, 2.0, 2.0, 1.3]],
+}
+## Height of the hull's back under each of those rings.
+const DECKING := {"skua": [0.61, 0.69, 0.78, 0.86], "kestrel": [0.70, 0.88, 1.09, 1.27], "condor": [1.02, 1.38, 1.79, 1.87]}
+const FRAME_HINGE := 0.6 ## behind the pilot's eye
+const CANOPY_SWING := 1.05 ## radians when fully open
+
 static var _meshes := {}
 
 var hull := MeshInstance3D.new()
@@ -25,6 +36,10 @@ var _bubble_material := ShaderMaterial.new()
 var _bubble_left := 0.0
 var _outside := Node3D.new()
 var _material := Style.hull(0.35)
+var _canopy: MeshInstance3D ## only while boarding
+var _seat: MeshInstance3D
+var _frame := MeshInstance3D.new() ## the canopy seen from the seat
+var _skin := {}
 var _plumes := {} ## local thrust direction -> material
 var _levels := {}
 
@@ -34,14 +49,9 @@ func _init(stats: ShipStats, loadout: Array[String], skin := {}, with_cockpit :=
 	add_child(_outside)
 	if skin.is_empty():
 		skin = Skins.BY_SHIP[stats.id][0]
+	_skin = skin
 	_flame = skin.get("fire", FIRE)
-	hull.mesh = _cached("%s %s" % [stats.id, skin.id], func() -> ArrayMesh:
-		var kit := MeshKit.new()
-		Skins.dress(kit, skin, stats.hit_boxes[0].size.z)
-		match stats.id:
-			"kestrel": return _build_kestrel(kit)
-			"condor": return _build_condor(kit)
-		return _build_skua(kit))
+	hull.mesh = _hull_mesh(false)
 	hull.material_override = _material
 	_outside.add_child(hull)
 	_outside.add_child(_guns)
@@ -68,6 +78,13 @@ func _init(stats: ShipStats, loadout: Array[String], skin := {}, with_cockpit :=
 		cockpit.position = stats.eye
 		cockpit.visible = false
 		add_child(cockpit)
+		_frame.mesh = _cached("frame %s %s" % [stats.id, skin.id], func() -> ArrayMesh:
+			var kit := MeshKit.new()
+			Skins.dress(kit, skin, 10.0)
+			return _build_frame(kit))
+		_frame.material_override = _material
+		_frame.position.z = FRAME_HINGE
+		cockpit.add_child(_frame)
 	var bubble := SphereMesh.new()
 	bubble.radial_segments = 20
 	bubble.rings = 10
@@ -125,6 +142,13 @@ func show_thrust(ship: FlightModel, dt: float) -> void:
 		_plumes[direction].set_shader_parameter("power", _levels[direction])
 
 
+## The main engines waking up, 0 to 1, before the ship can fly.
+func warm_engines(heat: float) -> void:
+	for direction: Vector3 in _plumes:
+		_levels[direction] = 0.14 * heat if direction == Vector3.FORWARD else 0.0
+		_plumes[direction].set_shader_parameter("power", _levels[direction])
+
+
 func idle_flames() -> void:
 	_plumes[Vector3.FORWARD].set_shader_parameter("power", 0.2)
 
@@ -132,6 +156,72 @@ func idle_flames() -> void:
 func set_cockpit_view(inside: bool) -> void:
 	_outside.visible = not inside
 	cockpit.visible = inside
+
+
+## Swings the canopy, 0 shut to 1 open, with a seat to see underneath.
+func open_canopy(open: float) -> void:
+	if _canopy == null:
+		hull.mesh = _hull_mesh(true)
+		_canopy = MeshInstance3D.new()
+		_canopy.mesh = _cached("canopy %s %s" % [_stats.id, _skin.id], func() -> ArrayMesh:
+			var kit := MeshKit.new()
+			Skins.dress(kit, _skin, 10.0)
+			return _build_canopy(kit, _stats.id))
+		_canopy.material_override = _material
+		_canopy.position = canopy_hinge(_stats.id)
+		_outside.add_child(_canopy)
+		_seat = MeshInstance3D.new()
+		_seat.mesh = _cached("seat %s %s" % [_stats.id, _skin.id], func() -> ArrayMesh:
+			var kit := MeshKit.new()
+			Skins.dress(kit, _skin, 10.0)
+			_add_seat(kit, _stats)
+			return kit.commit())
+		_seat.material_override = _material
+		_outside.add_child(_seat)
+	_canopy.rotation.x = open * CANOPY_SWING
+	_frame.rotation.x = open * CANOPY_SWING
+
+
+## Back to one solid hull, as it flies.
+func seal_canopy() -> void:
+	_frame.rotation.x = 0.0
+	if _canopy:
+		_canopy.queue_free()
+		_seat.queue_free()
+		_canopy = null
+		hull.mesh = _hull_mesh(false)
+
+
+static func canopy_hinge(id: String) -> Vector3:
+	return Vector3(0, DECKING[id][3], CANOPY[id][3][0])
+
+
+## How high the hull's back is under the glass.
+static func decking(id: String, z: float) -> float:
+	for r in 3:
+		if z <= CANOPY[id][r + 1][0]:
+			return remap(z, CANOPY[id][r][0], CANOPY[id][r + 1][0], DECKING[id][r], DECKING[id][r + 1])
+	return DECKING[id][3]
+
+
+## Width of the glass, and the height of its top.
+static func canopy_size(id: String, z: float) -> Vector2:
+	var rings: Array = CANOPY[id]
+	for r in 3:
+		if z <= rings[r + 1][0]:
+			var t := inverse_lerp(rings[r][0], rings[r + 1][0], z)
+			return Vector2(lerpf(rings[r][2], rings[r + 1][2], t), lerpf(rings[r][1] + rings[r][3] * 0.5, rings[r + 1][1] + rings[r + 1][3] * 0.5, t))
+	return Vector2.ZERO
+
+
+func _hull_mesh(open: bool) -> ArrayMesh:
+	return _cached("%s %s%s" % [_stats.id, _skin.id, " open" if open else ""], func() -> ArrayMesh:
+		var kit := MeshKit.new()
+		Skins.dress(kit, _skin, _stats.hit_boxes[0].size.z)
+		match _stats.id:
+			"kestrel": return _build_kestrel(kit, open)
+			"condor": return _build_condor(kit, open)
+		return _build_skua(kit, open))
 
 
 static func glow_material(color: Color) -> StandardMaterial3D:
@@ -233,14 +323,75 @@ static func _quad(a: Vector3, b: Vector3, c: Vector3, d: Vector3) -> PackedVecto
 	return PackedVector3Array([a, b, c, d])
 
 
-static func _build_skua(k: MeshKit) -> ArrayMesh:
+static func _add_glass(k: MeshKit, id: String) -> void:
+	k.loft(CANOPY[id].map(func(r: Array) -> PackedVector3Array: return MeshKit.ring(r[0], 0, r[1], r[2], r[3])), GLASS)
+
+
+## The glass as a shell that shows its inside, with the hinge at zero.
+static func _build_canopy(k: MeshKit, id: String) -> ArrayMesh:
+	var hinge := canopy_hinge(id)
+	var rings: Array[PackedVector3Array] = []
+	for r: Array in CANOPY[id]:
+		var ring := MeshKit.ring(r[0], 0, r[1], r[2], r[3])
+		for i in ring.size():
+			ring[i] -= hinge
+		rings.append(ring)
+	var lining := Color(0.10, 0.36, 0.48)
+	for r in 3:
+		var a := rings[r]
+		var b := rings[r + 1]
+		var middle := Vector3.ZERO
+		for i in 8:
+			middle += (a[i] + b[i]) / 16.0
+		for i: int in [0, 1, 5, 6, 7]: # not the bottom
+			var j := (i + 1) % 8
+			var pane := PackedVector3Array([a[i], a[j], b[j], b[i]])
+			var center := (a[i] + a[j] + b[i] + b[j]) / 4.0
+			k.face(pane, middle, GLASS)
+			for n in 4:
+				pane[n] = middle + (pane[n] - middle) * 0.95
+			k.face(pane, center * 2.0 - middle, lining)
+		for i: int in [1, 2, 5, 6]:
+			k.beam(a[i], b[i], 0.07 if i in [2, 5] else 0.045, SHADE)
+	for r in [1, 2]:
+		for i: int in [0, 1, 5, 6, 7]:
+			k.beam(rings[r][i], rings[r][(i + 1) % 8], 0.06, SHADE)
+	return k.commit()
+
+
+## What shows once the glass is up: a dark well with a seat and a lit panel.
+static func _add_seat(k: MeshKit, stats: ShipStats) -> void:
+	var id := stats.id
+	var well := Color(0.07, 0.08, 0.11)
+	var rings: Array = CANOPY[id]
+	for r in 3:
+		var a: float = rings[r][0]
+		var b: float = rings[r + 1][0]
+		var wa: float = rings[r][2] * 0.46
+		var wb: float = rings[r + 1][2] * 0.46
+		var ya := decking(id, a) + 0.02
+		var yb := decking(id, b) + 0.02
+		k.slab(_quad(Vector3(-wa, ya, a), Vector3(wa, ya, a), Vector3(wb, yb, b), Vector3(-wb, yb, b)), Vector3.UP, 0.06, well)
+		for side: float in [-1.0, 1.0]:
+			k.beam(Vector3(side * wa, ya + 0.05, a), Vector3(side * wb, yb + 0.05, b), 0.1, SHADE)
+	var z := stats.eye.z
+	var y := decking(id, z)
+	k.box(Transform3D(Basis(Vector3.RIGHT, 0.12), Vector3(0, y + 0.18, z + 0.36)), Vector3(0.46, 0.62, 0.12), DARK)
+	k.box(Transform3D(Basis(Vector3.RIGHT, 0.12), Vector3(0, y + 0.45, z + 0.36)), Vector3(0.26, 0.16, 0.13), ORANGE)
+	k.box(Transform3D(Basis.IDENTITY, Vector3(0, y + 0.10, z - 0.95)), Vector3(0.62, 0.22, 0.30), DARK)
+	k.box(Transform3D(Basis(Vector3.RIGHT, -0.3), Vector3(0, y + 0.13, z - 0.79)), Vector3(0.50, 0.12, 0.02), FIRE, true)
+
+
+static func _build_skua(k: MeshKit, open := false) -> ArrayMesh:
 	var accent := ORANGE
 	var R := MeshKit.ring
 	# Spine
 	k.loft([R.call(-9.0, 0, -0.15, 0.25, 0.2), R.call(-7.2, 0, -0.1, 0.9, 0.6), R.call(-4.6, 0, 0, 1.6, 1.15)], HULL)
 	k.loft([R.call(-4.6, 0, 0, 1.6, 1.15), R.call(-4.2, 0, 0, 1.75, 1.25)], accent)
 	k.loft([R.call(-4.2, 0, 0, 1.75, 1.25), R.call(-0.5, 0, 0.05, 2.1, 1.6), R.call(3.0, 0, 0.1, 2.0, 1.5), R.call(6.0, 0, 0.15, 1.1, 0.8)], HULL)
-	k.loft([R.call(-4.4, 0, 0.55, 0.4, 0.2), R.call(-3.4, 0, 0.8, 1.05, 0.85), R.call(-1.8, 0, 0.95, 1.15, 1.05), R.call(-0.4, 0, 0.9, 0.8, 0.5)], GLASS)
+	k.silent = open
+	_add_glass(k, "skua")
+	k.silent = false
 	k.loft([R.call(-0.6, 0, 0.9, 0.9, 0.7), R.call(4.6, 0, 0.7, 0.4, 0.4)], SHADE)
 	k.loft([R.call(-5.6, 0, -0.75, 0.35, 0.3), R.call(-1.0, 0, -0.9, 0.7, 0.6)], DARK)
 	k.mirror = true
@@ -262,7 +413,7 @@ static func _build_skua(k: MeshKit) -> ArrayMesh:
 
 
 ## Swept delta around one large engine, with drooping wingtips.
-static func _build_kestrel(k: MeshKit) -> ArrayMesh:
+static func _build_kestrel(k: MeshKit, open := false) -> ArrayMesh:
 	var accent := ORANGE
 	var R := MeshKit.ring
 	k.loft([R.call(-10.4, 0, -0.35, 0.5, 0.35), R.call(-8.2, 0, -0.25, 1.6, 0.95), R.call(-5.4, 0, -0.1, 2.5, 1.7)], HULL)
@@ -270,7 +421,9 @@ static func _build_kestrel(k: MeshKit) -> ArrayMesh:
 	k.loft([R.call(-5.4, 0, -0.1, 2.5, 1.7), R.call(-1.0, 0, 0.1, 3.2, 2.3), R.call(4.0, 0, 0.3, 3.0, 2.5), R.call(7.0, 0, 0.3, 2.3, 2.1)], HULL)
 	k.loft([R.call(7.0, 0, 0.3, 2.1, 1.9), R.call(8.0, 0, 0.3, 2.4, 2.2)], DARK)
 	k.loft([R.call(8.01, 0, 0.3, 1.8, 1.6), R.call(8.05, 0, 0.3, 1.8, 1.6)], FIRE, true, true, true)
-	k.loft([R.call(-6.0, 0, 0.6, 0.7, 0.3), R.call(-4.6, 0, 1.05, 1.5, 1.1), R.call(-2.6, 0, 1.35, 1.65, 1.4), R.call(-0.8, 0, 1.3, 1.2, 0.8)], GLASS)
+	k.silent = open
+	_add_glass(k, "kestrel")
+	k.silent = false
 	k.loft([R.call(-1.2, 0, 1.3, 1.4, 1.0), R.call(5.8, 0, 1.4, 0.5, 0.5)], SHADE)
 	k.loft([R.call(-8.6, 0, -1.2, 0.9, 0.5), R.call(-4.0, 0, -1.3, 1.5, 0.9)], SHADE) # chin mount
 	# One tall fin
@@ -291,13 +444,15 @@ static func _build_kestrel(k: MeshKit) -> ArrayMesh:
 
 
 ## A broad armoured slab between two pairs of stacked engines.
-static func _build_condor(k: MeshKit) -> ArrayMesh:
+static func _build_condor(k: MeshKit, open := false) -> ArrayMesh:
 	var accent := ORANGE
 	var R := MeshKit.ring
 	k.loft([R.call(-12.4, 0, -0.5, 1.8, 0.9), R.call(-10.4, 0, -0.3, 3.4, 2.1), R.call(-6.0, 0, 0, 4.6, 3.4)], HULL)
 	k.loft([R.call(-10.45, 0, -0.3, 3.46, 2.16), R.call(-9.6, 0, -0.25, 3.72, 2.4)], accent)
 	k.loft([R.call(-6.0, 0, 0, 4.6, 3.4), R.call(1.0, 0, 0.1, 5.4, 4.0), R.call(7.5, 0, 0.1, 4.6, 3.6), R.call(9.4, 0, 0.1, 3.0, 2.4)], HULL)
-	k.loft([R.call(-9.4, 0, 0.8, 1.2, 0.4), R.call(-7.8, 0, 1.6, 2.2, 1.4), R.call(-5.4, 0, 2.1, 2.3, 1.7), R.call(-3.8, 0, 2.0, 2.0, 1.3)], GLASS)
+	k.silent = open
+	_add_glass(k, "condor")
+	k.silent = false
 	k.loft([R.call(-4.0, 0, 2.0, 2.4, 1.6), R.call(3.0, 0, 2.2, 2.2, 1.4), R.call(8.0, 0, 1.8, 1.0, 0.8)], SHADE)
 	k.loft([R.call(-9.0, 0, -1.6, 1.6, 0.8), R.call(4.0, 0, -2.0, 2.6, 1.0)], DARK)
 	k.loft([R.call(-1.4, 0, 0.1, 5.42, 3.98), R.call(-0.4, 0, 0.1, 5.5, 4.08)], accent)
@@ -335,9 +490,18 @@ static func _build_cockpit(k: MeshKit) -> ArrayMesh:
 	k.box(Transform3D(Basis(Vector3.UP, -0.3) * Basis(Vector3.RIGHT, -0.25), Vector3(0.62, -0.68, -0.90)), Vector3(0.3, 0.13, 0.01), screen, true)
 	k.box(X.translated(Vector3(0.92, -0.64, -0.2)), Vector3(0.22, 0.16, 1.7), SHADE)
 	k.box(X.translated(Vector3(0.86, -0.55, -0.3)), Vector3(0.04, 0.02, 1.2), accent)
-	k.beam(Vector3(0.88, -0.58, -1.05), Vector3(0.52, 0.78, -0.62), 0.04, SHADE)
-	k.beam(Vector3(0.52, 0.78, -0.62), Vector3(0.46, 0.82, 0.5), 0.04, SHADE)
 	k.mirror = false
-	k.beam(Vector3(-0.54, 0.78, -0.62), Vector3(0.54, 0.78, -0.62), 0.04, SHADE)
 	k.loft([MeshKit.ring(-6.4, 0, -1.8, 0.25, 0.2), MeshKit.ring(-4.6, 0, -1.65, 0.85, 0.5), MeshKit.ring(-1.6, 0, -1.35, 1.3, 0.7)], HULL)
+	return k.commit()
+
+
+## The canopy's frame as the pilot sees it, with the hinge at zero.
+static func _build_frame(k: MeshKit) -> ArrayMesh:
+	var hinge := Vector3(0, 0, FRAME_HINGE)
+	var corner := Vector3(0.52, 0.78, -0.62) - hinge
+	k.mirror = true
+	k.beam(Vector3(0.88, -0.58, -1.05) - hinge, corner, 0.04, SHADE)
+	k.beam(corner, Vector3(0.46, 0.82, 0.5) - hinge, 0.04, SHADE)
+	k.mirror = false
+	k.beam(corner + Vector3(0.02, 0, 0), Vector3(-0.54, 0.78, -0.62) - hinge, 0.04, SHADE)
 	return k.commit()

@@ -54,6 +54,7 @@ func _run() -> void:
 	main.settings.path = "user://test.cfg"
 	DirAccess.remove_absolute(ProjectSettings.globalize_path("user://test.cfg"))
 	main.settings.fullscreen = false
+	main.settings.launch_scene = false
 	root.add_child(main)
 	await frames(8)
 	check(main.menu.page == "ask", "a new player is asked for a name")

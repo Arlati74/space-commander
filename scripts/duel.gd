@@ -61,7 +61,7 @@ func step(dt: float) -> void:
 			if phase_left <= 0.0:
 				phase = Phase.FIGHT
 				events.append({"type": "go"})
-			elif ceili(phase_left) != ceili(phase_left + dt):
+			elif phase_left <= COUNTDOWN and ceili(phase_left) != ceili(phase_left + dt):
 				events.append({"type": "count", "left": ceili(phase_left)})
 		Phase.ROUND_OVER:
 			if phase_left <= 0.0:

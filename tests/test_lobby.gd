@@ -67,6 +67,7 @@ func _run() -> void:
 	main.settings.path = "user://test_lobby.cfg"
 	DirAccess.remove_absolute(ProjectSettings.globalize_path("user://test_lobby.cfg"))
 	main.settings.fullscreen = false
+	main.settings.launch_scene = false
 	main.settings.username = "Nova"
 	root.add_child(main)
 	await frames(6)

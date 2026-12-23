@@ -319,7 +319,46 @@ def lose():
     return finish(jingle(1.6, notes), fout=0.15)
 
 
-SOUNDS = [engine_loop, boost_loop, pulse, repeater, cannon, scatter, shield_hit, hull_hit,
+# ---------- getting into the ship ----------
+
+def step():
+    r = rng("step")
+    t = times(0.16)
+    y = partial_bank(t, [(140, 1.0, 0.03), (310, 0.5, 0.02), (880, 0.22, 0.012)])
+    y += 0.7 * noise(r, len(t), 200, 2500, 2) * np.exp(-t / 0.012)
+    y *= np.minimum(1, t / 0.0015)
+    return finish(y, -8.0, fout=0.04)
+
+
+def canopy():
+    r = rng("canopy")
+    t = times(1.0)
+    n = len(t)
+    hiss = noise(r, n, 1500, 7000, 2) * env(t, 0.03, 0.22)
+    motor = tone(sweep(t, 90, 170, 0.35), (1, 0.6, 0.35, 0.2)) * np.minimum(1, t / 0.08) * np.minimum(1, (1.0 - t) / 0.1)
+    return finish(0.6 * hiss + 0.5 * motor, -6.0, fout=0.05)
+
+
+def latch():
+    r = rng("latch")
+    t = times(0.45)
+    y = 1.3 * tone(sweep(t, 130, 55, 0.04), (1, 0.4)) * env(t, 0.002, 0.08)
+    y += partial_bank(t, [(420, 0.5, 0.05), (910, 0.35, 0.03), (1530, 0.2, 0.02)])
+    y += 0.8 * noise(r, len(t), 200, 4000, 2) * np.exp(-t / 0.015)
+    y += 0.3 * noise(r, len(t), 2500, 7000, 2) * env(t, 0.05, 0.1)
+    return finish(soft(y, 1.6), fout=0.1)
+
+
+def power():
+    t = times(1.2)
+    rise = 110 + 330 * (1 - np.exp(-t / 0.4))
+    y = tone(rise, (1, 0.4, 0.2)) * np.minimum(1, t / 0.1) * np.exp(-np.maximum(0, t - 0.7) / 0.15)
+    for at, f in [(0.25, 880.0), (0.45, 1174.7), (0.65, 1760.0)]:
+        place(y, 0.45 * note(0.14, f, (1, 0.25), decay=0.06, release=0.04), at)
+    return finish(y, -4.0, fout=0.1)
+
+
+SOUNDS = [step, canopy, latch, power, engine_loop, boost_loop, pulse, repeater, cannon, scatter, shield_hit, hull_hit,
           hit_confirm, impact, explosion, lock_warning, count, go, ui_move, ui_accept,
           ui_back, win, lose]
 

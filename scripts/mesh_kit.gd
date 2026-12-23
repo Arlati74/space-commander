@@ -3,6 +3,7 @@ extends RefCounted
 ## Builds flat-shaded low-poly meshes from convex parts, in code.
 
 var mirror := false ## also add each part reflected across x = 0
+var silent := false ## parts are left out, but later faces keep their brightness
 var shade_variation := 0.05 ## each face gets a slightly different brightness
 var _vertices := PackedVector3Array()
 var _normals := PackedVector3Array()
@@ -241,6 +242,8 @@ func _brightness() -> float:
 
 
 func _triangle(a: Vector3, b: Vector3, c: Vector3, n: Vector3, color: Color, lit: bool, bright: float) -> void:
+	if silent:
+		return
 	var paint := Color(color.r * bright, color.g * bright, color.b * bright, 0.0 if lit else 1.0)
 	for q: Vector3 in [a, b, c]:
 		_vertices.append(q)

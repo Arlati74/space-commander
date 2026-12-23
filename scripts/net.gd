@@ -35,6 +35,7 @@ const SHOTS := 3
 var role := Role.NONE
 var lobby := {} ## name, size, wins, map, fill, locked, playing, members
 var my_id := 0
+var opening := 0.0 ## host: seconds before the first countdown, for the opening scene
 var found: Array[Dictionary] = [] ## lobbies seen lately
 var ping := 0.0 ## seconds to the host and back
 
@@ -53,6 +54,7 @@ var _heard := {} ## host: member id -> last number used
 var _last_input := {}
 var _calm := {} ## host: member id -> [ticks watched, shortest queue seen]
 var _sent: Array = [] ## guest: own inputs the host has not answered, as [number, ShipInput]
+var _ready_ids := {} ## host: members whose pilots are seated
 var _count := 0
 var _state: PackedByteArray ## guest: newest state not yet used
 var _state_tick := -1
@@ -312,7 +314,7 @@ func start_match() -> void:
 					guns.append("pulse" if slot % 3 == 0 else ["pulse", "repeater", "cannon"].pick_random())
 				fighters.append({"id": 0, "name": "%s %d" % [AiPilot.SKILLS[lobby.fill].name, n + 1], "team": side, "ship": ship, "guns": guns,
 					"skin": Skins.BY_SHIP[ship].pick_random().id})
-	var spec := {"seed": randi(), "map": Maps.resolve(lobby.map), "wins": lobby.wins, "fill": lobby.fill, "fighters": fighters}
+	var spec := {"seed": randi(), "map": Maps.resolve(lobby.map), "wins": lobby.wins, "fill": lobby.fill, "fighters": fighters, "opening": opening}
 	lobby.playing = true
 	_end_match()
 	_share_lobby()
@@ -340,6 +342,7 @@ func _end_match() -> void:
 	_last_input.clear()
 	_sent.clear()
 	_shots.clear()
+	_ready_ids.clear()
 	_count = 0
 	_state = PackedByteArray()
 
@@ -465,6 +468,8 @@ func _hear_guest(id: int, said: Dictionary) -> void:
 	if not lobby.members.any(func(m: Dictionary) -> bool: return m.id == id):
 		return
 	match said.say:
+		"ready":
+			_ready_ids[id] = true
 		"player":
 			var player: Variant = check_player(said.get("player"))
 			if player != null:
@@ -545,6 +550,19 @@ static func check_spec(s: Dictionary) -> bool:
 # During a match: guest ------------------------------------------------------------------------
 
 ## Sends this tick's command, along with the last few in case those got lost.
+## Tells the host that this pilot is seated, so nobody waits longer than needed.
+func say_ready() -> void:
+	if role == Role.HOST:
+		_ready_ids[1] = true
+	else:
+		_say(1, {"say": "ready"})
+
+
+## Host: whether every player is seated.
+func all_ready() -> bool:
+	return _ready_ids.has(1) and _queues.keys().all(func(id: int) -> bool: return _ready_ids.has(id))
+
+
 func send_input(input: ShipInput) -> void:
 	_count += 1
 	_sent.append([_count, input])

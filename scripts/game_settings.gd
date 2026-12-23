@@ -5,7 +5,7 @@ extends RefCounted
 const PATH := "user://settings.cfg"
 const SAVED: Array[String] = ["sensitivity", "invert_y", "fov", "cockpit_view", "show_fps", "fullscreen",
 	"volume", "render_scale", "antialias", "bloom", "pip", "mouse_deadzone", "stick_deadzone",
-	"stick_sensitivity", "look_sensitivity", "frame_rate", "skins", "invert_stick", "set_throttle", "vibration", "pad_layout", "show_help", "ship", "guns", "skill", "username", "best_run", "realistic"]
+	"stick_sensitivity", "look_sensitivity", "frame_rate", "skins", "invert_stick", "set_throttle", "vibration", "pad_layout", "show_help", "ship", "guns", "skill", "username", "best_run", "realistic", "launch_scene"]
 
 const FRAME_RATES: Array[int] = [60, 120, 144, 165, 240, 0]
 
@@ -20,6 +20,7 @@ var render_scale := 1.0 ## 3D resolution as a share of the window
 var antialias := 2 ## Viewport.MSAA value
 var bloom := true
 var realistic := false ## textures and shadows instead of the clean low-poly look
+var launch_scene := true ## the pilot climbs aboard before a match
 var frame_rate := 120 ## 0 follows the screen
 var pip := "lag" ## or "lead"
 var mouse_deadzone := 0.01

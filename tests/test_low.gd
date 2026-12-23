@@ -39,6 +39,7 @@ func _run() -> void:
 	DirAccess.remove_absolute(ProjectSettings.globalize_path("user://test_low.cfg"))
 	main.settings.username = "NOVA"
 	main.settings.fullscreen = false
+	main.settings.launch_scene = false
 	main.settings.cockpit_view = false
 	main.settings.save_file()
 	root.add_child(main)

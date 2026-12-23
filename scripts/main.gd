@@ -42,7 +42,7 @@ func _ready() -> void:
 	menu.start_duel.connect(_play)
 	menu.start_practice.connect(func(map: String) -> void: _play("", map))
 	menu.resume.connect(_resume)
-	menu.restart.connect(func() -> void: _play(_foe_ship, _map))
+	menu.restart.connect(func() -> void: _play(_foe_ship, _map, false))
 	menu.leave.connect(func() -> void:
 		net.leave()
 		_leave())
@@ -69,11 +69,12 @@ func _ready() -> void:
 	_leave()
 
 
-func _play(foe_ship: String, map: String) -> void:
+## `scene`: a new match opens with the pilot climbing aboard; a rematch does not.
+func _play(foe_ship: String, map: String, scene := true) -> void:
 	_foe_ship = foe_ship
 	_map = map
 	_enter_arena()
-	session.begin(settings.ship, settings.loadout(), ShipStats.IDS.pick_random() if foe_ship == "random" else foe_ship, settings.skill, Planets.resolve(map) if Planets.knows(map) else Maps.resolve(map))
+	session.begin(settings.ship, settings.loadout(), ShipStats.IDS.pick_random() if foe_ship == "random" else foe_ship, settings.skill, Planets.resolve(map) if Planets.knows(map) else Maps.resolve(map), scene and settings.launch_scene)
 
 
 func _enter_arena() -> void:
@@ -146,8 +147,9 @@ func _apply_settings() -> void:
 		world.view.highlight_gate(session.next_gate)
 		menu.take_pictures()
 	world.glow = settings.bloom
+	net.opening = Boarding.SECONDS if settings.launch_scene else 0.0
 	Sounds.set_volume(settings.volume)
-	if session.duel:
+	if session.duel and session.boarding == null:
 		camera.fov = settings.fov
 	session.apply_view()
 
@@ -174,6 +176,9 @@ func _input(event: InputEvent) -> void:
 
 func _command(action: String) -> void:
 	if not session.running or session.menu_open:
+		return
+	if session.boarding and action != "pause":
+		session.skip_boarding()
 		return
 	match action:
 		"pause":

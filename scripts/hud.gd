@@ -77,7 +77,7 @@ func _process(dt: float) -> void:
 	_toast_left -= dt
 	_big_left -= dt
 	_hit_left -= dt
-	var holding := session.duel != null and session.duel.fighters[0].has_lock()
+	var holding := session.duel != null and session.mine().has_lock()
 	_lock = move_toward(_lock, 1.0 if holding else 0.0, dt * 7.0)
 	for h: Dictionary in _hurt.duplicate():
 		h.left -= dt
@@ -95,6 +95,11 @@ func _draw() -> void:
 		return
 	var mid := (size * 0.5).floor()
 	var me := session.mine()
+	var scene := session.boarding
+	if scene:
+		_film(scene)
+		if scene.power <= 0.0 or not _start_up(mid, me, scene.power):
+			return
 	if me.is_alive():
 		if session.land:
 			_height(mid)
@@ -116,6 +121,8 @@ func _draw() -> void:
 	elif session.watching >= 0:
 		_text(Vector2(mid.x, size.y - 90), "WATCHING " + session.duel.fighters[session.watching].title.to_upper(), 40, FRIEND, 0.5, Ui.TITLE)
 		_text(Vector2(mid.x, size.y - 54), "%s  NEXT" % session.controls.hint("target"), 26, Ui.DIM, 0.5)
+	if session.online and scene == null and session.duel.phase == Duel.Phase.COUNTDOWN and session.duel.phase_left > Duel.COUNTDOWN + 0.3:
+		_text(Vector2(mid.x, mid.y - 200), "WAITING FOR THE OTHER PILOTS", 34, Ui.ICE, 0.5)
 	_scoreboard(mid)
 	for i in _feed.size():
 		_text(Vector2(size.x - 40, 86 + i * 34), _feed[i].text, 28, Color(_feed[i].color, minf(_feed[i].left, 1.0)), 1.0)
@@ -128,6 +135,43 @@ func _draw() -> void:
 		_text(Vector2(size.x - 24, 40), "%d FPS%s" % [Engine.get_frames_per_second(), lag], 26, Ui.DIM, 1.0)
 	if session.settings.show_help:
 		_help()
+
+
+## Black bars, the blink into the helmet, and how to skip.
+func _film(scene: Boarding) -> void:
+	if scene.dark > 0.0:
+		draw_rect(Rect2(Vector2.ZERO, size), Color(0.0, 0.01, 0.02, scene.dark))
+	var bar := 84.0 * smoothstep(0.0, 0.4, scene.time) * (1.0 - smoothstep(Boarding.INSIDE, Boarding.INSIDE + 0.7, scene.time))
+	if bar > 0.5:
+		draw_rect(Rect2(0, 0, size.x, bar), Color.BLACK)
+		draw_rect(Rect2(0, size.y - bar, size.x, bar), Color.BLACK)
+		_text(Vector2(size.x - 48, size.y - bar + 54), "%s  SKIP" % session.controls.hint("fire"), 28, Color(Ui.WHITE, 0.75 * bar / 84.0), 1.0)
+
+
+## The instruments come on one after another. True once they all work as usual.
+func _start_up(mid: Vector2, me: Fighter, power: float) -> bool:
+	if power >= 0.92:
+		return true
+	var on := func(from: float) -> bool: # each part flickers for a moment
+		return power > from and (power > from + 0.1 or fmod(power * 47.0, 1.0) < 0.55)
+	var sweep := smoothstep(0.05, 0.5, power)
+	for side: float in [180.0, 0.0]:
+		draw_arc(mid, RING, deg_to_rad(side - 35.0 * sweep), deg_to_rad(side + 35.0 * sweep), 40, Color(Ui.ICE, 0.8), 3.0, true)
+	if on.call(0.2):
+		_health(Vector2(64, size.y - 150), me)
+	if on.call(0.35):
+		_radar(Vector2(mid.x, size.y - 118))
+	if on.call(0.5):
+		_gauges(mid, me)
+	if on.call(0.62):
+		_reticle(mid)
+	var checks := ["ENGINES", "SHIELD", "WEAPONS"]
+	for i in checks.size():
+		if power > 0.12 + i * 0.16:
+			var good := power > 0.24 + i * 0.16
+			_text(Vector2(mid.x - 110, mid.y - 210 + i * 34), checks[i], 28, Color(Ui.WHITE, 0.85))
+			_text(Vector2(mid.x + 110, mid.y - 210 + i * 34), "READY" if good else "...", 28, Ui.ICE if good else Ui.DIM, 1.0)
+	return false
 
 
 ## Text on a baseline at `at`; align is 0 left, 0.5 centred, 1 right.

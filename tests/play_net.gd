@@ -51,6 +51,18 @@ func _run() -> void:
 	var session: Session = main.session
 	while session.duel == null:
 		await process_frame
+	var opened := Time.get_ticks_msec()
+	print("SCENE %s %s" % [args[1], session.boarding != null])
+	if args[1] in ["Ana", "Cy"]: # these two are in a hurry
+		await create_timer(1.0).timeout
+		session.skip_boarding()
+	if pictures:
+		while session.boarding and session.boarding.time < 4.0 and not session.boarding.inside:
+			await process_frame
+		await _save(pictures, "net_%s_boarding" % args[0])
+	while session.duel and session.duel.phase == Duel.Phase.COUNTDOWN:
+		await process_frame
+	print("FIGHT %s after %.1f s, seated %s" % [args[1], (Time.get_ticks_msec() - opened) / 1000.0, session.boarding == null])
 	var ai := AiPilot.new("ace", hash(args[1]))
 	session.fly = func(duel: Duel, dt: float) -> ShipInput: return ai.think(duel, session.me, dt)
 	var slips: Array[float] = []

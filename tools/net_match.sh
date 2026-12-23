@@ -14,4 +14,4 @@ $QUIET join Cy 48000 > $L/cy.log 2>&1 & JOBS+=($!)
 $QUIET join Dee 48000 > $L/dee.log 2>&1 & JOBS+=($!)
 wait "${JOBS[@]}"
 kill $P
-grep -hE 'RESULT|BACK|SCRIPT|at:.*gd' $L/*.log
+grep -hE 'SCENE|FIGHT|RESULT|BACK|SCRIPT|at:.*gd' $L/*.log

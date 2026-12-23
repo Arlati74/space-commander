@@ -29,6 +29,7 @@ var land: Surface ## when flying low over a planet, else null
 var run := 0.0 ## metres flown low since the last crash
 var places: Array[Transform3D] = [] ## every ship, smoothed for drawing
 var watching := -1 ## a team mate to follow after being shot down
+var boarding: Boarding ## the opening scene, while it lasts
 var fly: Callable ## tests put an AI in the player's seat with this
 
 var _hud: Hud
@@ -73,7 +74,7 @@ func mine() -> Fighter:
 
 
 ## A duel with the AI, or free flight when `foe_ship` is empty.
-func begin(ship: String, guns: Array[String], foe_ship := "", skill := "", map := "relay") -> void:
+func begin(ship: String, guns: Array[String], foe_ship := "", skill := "", map := "relay", scene := false) -> void:
 	end()
 	world.use(map)
 	var everyone: Array[Fighter] = [Fighter.new(ship, guns, 0, settings.username)]
@@ -91,8 +92,8 @@ func begin(ship: String, guns: Array[String], foe_ship := "", skill := "", map :
 		everyone[0].retune(Surface.tuned(ship))
 	var match_up := Duel.new(world.arena, everyone, randi(), foe_ship == "")
 	match_up.wreck_speed = Surface.CRASH if land else 0.0
-	_start(match_up, 0)
-	if land:
+	_start(match_up, 0, scene)
+	if land and not scene:
 		_hud.toast(Planets.title(land.planet), Ui.WHITE, 3.0)
 
 
@@ -118,10 +119,15 @@ func begin_online(spec: Dictionary) -> void:
 	online = true
 	if not net.is_host():
 		match_up.predicting = seat
-	_start(match_up, seat)
+	# The host leaves time for the opening scene, or not.
+	var opening: Variant = spec.get("opening")
+	var scene: bool = opening is float and opening >= Boarding.SECONDS
+	if scene:
+		match_up.phase_left += minf(opening, 20.0)
+	_start(match_up, seat, scene)
 
 
-func _start(match_up: Duel, seat: int) -> void:
+func _start(match_up: Duel, seat: int, scene: bool) -> void:
 	duel = match_up
 	me = seat
 	for i in duel.fighters.size():
@@ -143,6 +149,11 @@ func _start(match_up: Duel, seat: int) -> void:
 	_round = 0
 	_new_round()
 	apply_view()
+	if scene:
+		var f := mine()
+		boarding = Boarding.new(f.stats, Skins.find(f.stats.id, f.skin), _models[me], sounds, settings)
+		boarding.transform = places[me]
+		add_child(boarding)
 	menu_open = false
 	running = true
 
@@ -154,6 +165,10 @@ func end() -> void:
 	online = false
 	menu_open = false
 	duel = null
+	boarding = null
+	for scene in get_children():
+		if scene is Boarding: # also a deck still falling
+			scene.queue_free()
 	_ais.clear()
 	_ids.clear()
 	_leavers.clear()
@@ -167,8 +182,31 @@ func end() -> void:
 
 
 func apply_view() -> void:
-	if _models:
+	if _models and boarding == null:
 		_models[me].set_cockpit_view(settings.cockpit_view)
+
+
+## Straight to the seat.
+func skip_boarding() -> void:
+	if boarding and boarding.time > 0.5: # not with the press that started the match
+		boarding.skip()
+
+
+func _finish_boarding() -> void:
+	boarding.release()
+	boarding = null
+	camera.fov = settings.fov
+	_chase_rotation = places[me].basis.get_rotation_quaternion()
+	_free_look = Vector2.ZERO
+	_sway = Vector3.ZERO
+	pilot.reset()
+	apply_view()
+	if online:
+		net.say_ready()
+	if land: # thrown off the deck
+		_shake = 0.5
+		_hud.toast(Planets.title(land.planet), Ui.WHITE, 3.0)
+		sounds.play("impact", 0.0, 0.7)
 
 
 func gate_position() -> Vector3:
@@ -220,6 +258,8 @@ func _physics_process(dt: float) -> void:
 		net.poll()
 		if not running:
 			return # the connection just closed
+	if boarding and not online:
+		return # the match waits
 	for i in duel.fighters.size():
 		_slips[i] *= CORRECTION_FADE
 		_twists[i] = _twists[i].slerp(Quaternion.IDENTITY, 1.0 - CORRECTION_FADE)
@@ -241,6 +281,8 @@ func _step_match(dt: float) -> void:
 			duel.fighters[i].input = _ais[i].think(duel, i, dt)
 		elif online:
 			duel.fighters[i].input = net.next_input(_ids[i])
+	if online and boarding == null and duel.phase == Duel.Phase.COUNTDOWN and duel.phase_left > Duel.COUNTDOWN and net.all_ready():
+		duel.phase_left = Duel.COUNTDOWN + dt
 	duel.step(dt)
 	for who in _leavers:
 		_hud.feed("%s LEFT" % duel.fighters[who].title.to_upper(), Ui.DIM)
@@ -293,7 +335,7 @@ func _command(dt: float) -> ShipInput:
 	if fly.is_valid():
 		return fly.call(duel, dt)
 	var input := pilot.sample(dt)
-	if menu_open:
+	if menu_open or boarding:
 		input = ShipInput.new()
 	input.target = pilot.target
 	return input
@@ -329,16 +371,26 @@ func _process(dt: float) -> void:
 		places[i] = _old[i].interpolate_with(_place(i), t)
 		_models[i].visible = f.is_alive()
 		_models[i].transform = places[i]
-		_models[i].show_thrust(f.flight, live)
+		if i != me or boarding == null:
+			_models[i].show_thrust(f.flight, live)
 		_models[i].aim_guns(f.gimbals)
 		_models[i].animate(live)
 	_effects.draw_bolts(duel.shots, (1.0 - t) / Engine.physics_ticks_per_second)
 	_effects.animate(live)
-	if running:
+	if boarding:
+		var late := duel.phase != Duel.Phase.COUNTDOWN or duel.phase_left < 1.0
+		if running and (not boarding.advance(dt) or online and late):
+			_finish_boarding()
+	if boarding:
+		if running:
+			camera.transform = places[me] * boarding.view
+			camera.fov = boarding.lens
+	elif running:
 		_place_camera(dt)
 	var flight := mine().flight
-	world.view.follow(camera.position, flight.velocity if mine().is_alive() else Vector3.ZERO)
-	sounds.set_engine(running and mine().is_alive(), clampf(flight.acceleration.length() / flight.stats.accel_forward, 0, 1), flight.boosting, dt)
+	world.view.follow(camera.position, flight.velocity if mine().is_alive() and boarding == null else Vector3.ZERO)
+	var engines := boarding == null or boarding.power > 0.0
+	sounds.set_engine(running and mine().is_alive() and engines, clampf(flight.acceleration.length() / flight.stats.accel_forward, 0, 1), flight.boosting, dt)
 
 
 ## Where the aiming mark for shots of this speed belongs in the picture being
