@@ -28,8 +28,8 @@ var look_sensitivity := 1.0 ## looking around
 var invert_stick := true ## pull back to climb, as Star Citizen does on a controller
 var set_throttle := false ## controller throttle stays where it is put
 var vibration := true
-var pad_layout := "star citizen"
-var pad_binds: Dictionary = Controls.LAYOUTS["star citizen"].duplicate()
+var pad_layout := "standard"
+var pad_binds: Dictionary = Controls.LAYOUTS["standard"].duplicate()
 var key_binds: Dictionary = Controls.KEYBOARD.duplicate()
 var show_help := true
 var best_laps := {} ## map -> seconds
@@ -57,9 +57,17 @@ func load_file() -> void:
 		if saved_guns[i] in Blaster.IDS:
 			guns[i] = saved_guns[i]
 	_load_binds(file, "skins", skins)
+	# Until 0.8.1 the left stick turned the ship.
+	var old_sticks: bool = not file.has_section_key("game", "right_stick_turns")
+	if old_sticks:
+		pad_binds = Controls.mirrored(Controls.LAYOUTS["standard"])
+		if pad_layout == "star citizen":
+			pad_layout = "standard"
 	_load_binds(file, "pad_binds", pad_binds)
 	_load_binds(file, "key_binds", key_binds)
 	_update_binds(file)
+	if old_sticks and pad_layout == "custom" and pad_binds.yaw_left.begins_with("axis:0"):
+		pad_binds = Controls.mirrored(pad_binds)
 	var laps: Variant = file.get_value("game", "best_laps", {"relay": file.get_value("game", "best_lap", 0.0)})
 	if laps is Dictionary:
 		for id in Maps.IDS:
@@ -110,6 +118,7 @@ func save_file() -> void:
 		file.set_value("game", key, get(key))
 	file.set_value("game", "best_laps", best_laps)
 	file.set_value("game", "pad_binds", pad_binds)
+	file.set_value("game", "right_stick_turns", true)
 	file.set_value("game", "key_binds", key_binds)
 	file.save(path)
 
@@ -152,7 +161,7 @@ func _free_the_stick() -> void:
 				pad_binds[action] = bare
 	if Controls.LOOK.all(func(way: String) -> bool: return pad_binds[way] == ""):
 		for way in Controls.LOOK:
-			pad_binds[way] = Controls.LAYOUTS["star citizen"][way]
+			pad_binds[way] = Controls.mirrored(Controls.LAYOUTS["standard"])[way]
 	pad_binds.look = _free_button()
 
 

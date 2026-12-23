@@ -29,20 +29,22 @@ const ACTIONS := [ ## id, name, opposite direction on the same stick
 ## Sticks turn the ship on a controller; on keyboard the mouse does.
 const TURN: Array[String] = ["pitch_up", "pitch_down", "yaw_left", "yaw_right"]
 const LOOK: Array[String] = ["look_left", "look_right", "look_up", "look_down"]
+## Both point the ship with the right stick; the left one moves it, and looks
+## around while "look" is held.
 const LAYOUTS := {
-	"star citizen": {
-		"pitch_up": "axis:1-", "pitch_down": "axis:1+", "yaw_left": "axis:0-", "yaw_right": "axis:0+",
-		"roll_left": "m|axis:0-", "roll_right": "m|axis:0+", "forward": "btn:10", "back": "btn:9",
-		"left": "axis:2-", "right": "axis:2+", "up": "axis:3-", "down": "axis:3+",
-		"look": "btn:2", "look_left": "axis:2-", "look_right": "axis:2+", "look_up": "axis:3-", "look_down": "axis:3+",
-		"fire": "axis:5+", "boost": "btn:1", "brake": "btn:0", "couple": "m|btn:7", "target": "btn:3",
+	"standard": {
+		"pitch_up": "axis:3-", "pitch_down": "axis:3+", "yaw_left": "axis:2-", "yaw_right": "axis:2+",
+		"roll_left": "m|axis:2-", "roll_right": "m|axis:2+", "forward": "btn:10", "back": "btn:9",
+		"left": "axis:0-", "right": "axis:0+", "up": "axis:1-", "down": "axis:1+",
+		"look": "btn:2", "look_left": "axis:0-", "look_right": "axis:0+", "look_up": "axis:1-", "look_down": "axis:1+",
+		"fire": "axis:5+", "boost": "btn:1", "brake": "btn:0", "couple": "m|btn:8", "target": "btn:3",
 		"limit_up": "btn:11", "limit_down": "btn:12", "view": "btn:14", "reset": "btn:4", "help": "btn:13", "modifier": "axis:4+",
 	},
 	"twin stick": {
 		"pitch_up": "axis:3-", "pitch_down": "axis:3+", "yaw_left": "axis:2-", "yaw_right": "axis:2+",
 		"roll_left": "btn:9", "roll_right": "btn:10", "forward": "axis:1-", "back": "axis:1+",
 		"left": "axis:0-", "right": "axis:0+", "up": "btn:0", "down": "btn:1",
-		"look": "btn:2", "look_left": "axis:2-", "look_right": "axis:2+", "look_up": "axis:3-", "look_down": "axis:3+",
+		"look": "btn:2", "look_left": "axis:0-", "look_right": "axis:0+", "look_up": "axis:1-", "look_down": "axis:1+",
 		"fire": "axis:5+", "boost": "axis:4+", "brake": "btn:7", "couple": "btn:8", "target": "btn:14",
 		"limit_up": "btn:11", "limit_down": "btn:12", "view": "btn:3", "reset": "btn:4", "help": "btn:13", "modifier": "",
 	},
@@ -290,6 +292,17 @@ func _offer(input: String, pad: bool) -> void:
 	capturing = ""
 	bind(action, pad, input)
 	captured.emit(input)
+
+
+## The same bindings with the left and right stick changing places.
+static func mirrored(binds: Dictionary) -> Dictionary:
+	const OTHER := {"axis:0": "axis:2", "axis:1": "axis:3", "axis:2": "axis:0", "axis:3": "axis:1", "btn:7": "btn:8", "btn:8": "btn:7"}
+	var out := {}
+	for action: String in binds:
+		var bare := _bare(binds[action])
+		var input := bare.rstrip("+-")
+		out[action] = binds[action].replace(input, OTHER[input]) if OTHER.has(input) else binds[action]
+	return out
 
 
 static func _bare(binding: String) -> String:
