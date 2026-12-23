@@ -8,10 +8,16 @@ const IDLE_TINT := Color(0.05, 0.28, 0.34)
 
 var _far := Node3D.new() ## keeps its distance from the camera
 var _dust: ShaderMaterial
+var _dust_node: MeshInstance3D
 var _gate_materials: Array[ShaderMaterial] = []
+var _gates := Node3D.new()
+var _solids := Node3D.new()
+var environment := Environment.new()
 
 
 func _init(arena: Arena) -> void:
+	add_child(_gates)
+	add_child(_solids)
 	_add_sky()
 	_add_dust()
 	_add_rocks(arena)
@@ -24,6 +30,16 @@ func follow(eye: Vector3, velocity: Vector3) -> void:
 	_dust.set_shader_parameter("eye", eye)
 	# At least a little length, so that slow specks still cover a pixel.
 	_dust.set_shader_parameter("streak", velocity * 0.028 + Vector3(0.0, 0.12, 0.0))
+
+
+func show_gates(value: bool) -> void:
+	_gates.visible = value
+
+
+## Rocks and station are hidden behind the menus.
+func show_arena(value: bool) -> void:
+	_solids.visible = value
+	_dust_node.visible = value
 
 
 func highlight_gate(index: int) -> void:
@@ -50,19 +66,16 @@ func _show(mesh: Mesh, material: Material, parent: Node3D) -> MeshInstance3D:
 
 
 func _add_sky() -> void:
-	var sky_material := PanoramaSkyMaterial.new()
-	sky_material.panorama = preload("res://art/nebula.png")
-	sky_material.filter = false
-	var sky := Sky.new()
-	sky.sky_material = sky_material
-	sky.radiance_size = Sky.RADIANCE_SIZE_32
-	var environment := Environment.new()
-	environment.background_mode = Environment.BG_SKY
-	environment.sky = sky
+	environment.background_mode = Environment.BG_COLOR
+	environment.background_color = Color(0.012, 0.018, 0.045)
 	environment.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	environment.ambient_light_color = Color(0.36, 0.47, 0.72)
-	environment.ambient_light_energy = 0.55
+	environment.ambient_light_color = Color(0.55, 0.63, 0.80)
+	environment.ambient_light_energy = 0.42
 	environment.reflected_light_source = Environment.REFLECTION_SOURCE_DISABLED
+	environment.tonemap_mode = Environment.TONE_MAPPER_LINEAR
+	environment.glow_intensity = 0.55
+	environment.glow_bloom = 0.0
+	environment.glow_hdr_threshold = 0.95
 	var world := WorldEnvironment.new()
 	world.environment = environment
 	add_child(world)
@@ -70,59 +83,120 @@ func _add_sky() -> void:
 	var sun := DirectionalLight3D.new()
 	sun.basis = Basis.looking_at(-SUN)
 	sun.light_color = Color(1.0, 0.95, 0.86)
-	sun.light_energy = 1.25
+	sun.light_energy = 1.05
 	add_child(sun)
 
 	add_child(_far)
-	var rng := RandomNumberGenerator.new()
-	rng.seed = 11
-	var points := PackedVector3Array()
+	_add_nebula()
+	_add_stars()
+
+	var disc := SphereMesh.new()
+	disc.radius = 110.0
+	disc.height = 220.0
+	disc.radial_segments = 24
+	disc.rings = 12
+	var glare := StandardMaterial3D.new()
+	glare.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	glare.albedo_color = Color(1.0, 0.97, 0.88)
+	_show(disc, glare, _far).position = SUN.normalized() * 8000.0
+	_add_planet()
+
+
+## A dome with a colour at every corner, blended across the faces.
+func _add_nebula() -> void:
+	var noise := FastNoiseLite.new()
+	noise.seed = 8
+	noise.frequency = 0.75
+	noise.fractal_octaves = 4
+	noise.domain_warp_enabled = true
+	noise.domain_warp_amplitude = 0.9
+	noise.domain_warp_frequency = 0.8
+	var points := MeshKit.ico(5)
 	var colors := PackedColorArray()
-	for i in 1700:
-		points.append(Vector3(rng.randfn(), rng.randfn(), rng.randfn()).normalized() * 9000.0)
-		var tint: Color = [Color(0.75, 0.88, 1.0), Color(1.0, 0.85, 0.65), Color(0.9, 0.95, 1.0)][rng.randi() % 3]
-		colors.append(tint * lerpf(0.22, 1.0, pow(rng.randf(), 2.5)))
+	var axis := Vector3(0.25, 0.9, 0.35).normalized()
+	for p in points:
+		var band := exp(-pow(p.dot(axis) / 0.45, 2.0))
+		var cloud := clampf((noise.get_noise_3dv(p * 1.6) + 0.12) * 1.9, 0.0, 1.0) * (0.25 + 0.75 * band)
+		var hue := smoothstep(-0.22, 0.22, noise.get_noise_3dv(p * 0.8 + Vector3(7, 3, 1)))
+		var tint := Color(0.44, 0.22, 0.62).lerp(Color(0.08, 0.50, 0.58), hue)
+		colors.append(Color(0.030, 0.042, 0.095).lerp(tint, cloud * 0.95))
 	var arrays := []
 	arrays.resize(Mesh.ARRAY_MAX)
 	arrays[Mesh.ARRAY_VERTEX] = points
 	arrays[Mesh.ARRAY_COLOR] = colors
-	var stars := ArrayMesh.new()
-	stars.add_surface_from_arrays(Mesh.PRIMITIVE_POINTS, arrays)
-	var star_material := StandardMaterial3D.new()
-	star_material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	star_material.vertex_color_use_as_albedo = true
-	star_material.use_point_size = true
-	star_material.point_size = 1.0
-	_show(stars, star_material, _far)
+	var dome := ArrayMesh.new()
+	dome.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+	var material := StandardMaterial3D.new()
+	material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	material.vertex_color_use_as_albedo = true
+	material.vertex_color_is_srgb = true
+	material.cull_mode = BaseMaterial3D.CULL_DISABLED
+	material.disable_receive_shadows = true
+	_show(dome, material, _far).scale = Vector3.ONE * 10500.0
 
-	var disc := SphereMesh.new()
-	disc.radius = 90.0
-	disc.height = 180.0
-	disc.radial_segments = 16
-	disc.rings = 8
-	var glare := StandardMaterial3D.new()
-	glare.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	glare.albedo_color = Color(1.0, 0.97, 0.85)
-	_show(disc, glare, _far).position = SUN.normalized() * 8000.0
 
-	var globe := SphereMesh.new()
-	globe.radius = 1750.0
-	globe.height = 3500.0
-	globe.radial_segments = 48
-	globe.rings = 24
-	var planet := _show(globe, _material(preload("res://shaders/planet.gdshader"),
-		{"surface": preload("res://art/planet.png"), "sun": SUN.normalized()}), _far)
+func _add_stars() -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 11
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for i in 1500:
+		var at := Vector3(rng.randfn(), rng.randfn(), rng.randfn()).normalized()
+		var tint: Color = [Color(0.75, 0.88, 1.0), Color(1.0, 0.85, 0.65), Color(0.9, 0.95, 1.0)][rng.randi() % 3]
+		var light := pow(rng.randf(), 3.0)
+		var side := at.cross(Vector3.UP if absf(at.y) < 0.9 else Vector3.RIGHT).normalized() * lerpf(7.0, 17.0, light)
+		var up := at.cross(side)
+		st.set_color(tint * lerpf(0.25, 1.0, light))
+		for corner: Vector3 in [side, up, -side, side, -side, -up]: # a small diamond
+			st.add_vertex(at * 9000.0 + corner)
+	var material := StandardMaterial3D.new()
+	material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	material.vertex_color_use_as_albedo = true
+	material.vertex_color_is_srgb = true
+	material.cull_mode = BaseMaterial3D.CULL_DISABLED
+	_show(st.commit(), material, _far)
+
+
+func _add_planet() -> void:
+	var noise := FastNoiseLite.new()
+	noise.seed = 21
+	noise.frequency = 1.1
+	noise.fractal_octaves = 3
+	var snow := Gradient.new()
+	snow.offsets = PackedFloat32Array([0.0, 0.35, 0.55, 0.75, 1.0])
+	snow.colors = PackedColorArray([Color("1f3a63"), Color("3b6592"), Color("6f9cc0"), Color("b3d0e2"), Color("f2f9fb")])
+	var paint := func(d: Vector3) -> Color:
+		var land := 0.5 + noise.get_noise_3dv(d * Vector3(1.2, 2.6, 1.2)) * 1.1
+		return snow.sample(clampf(land + maxf(absf(d.y) - 0.72, 0.0) * 3.0, 0.0, 1.0))
+	var planet := _show(MeshKit.globe(1750.0, 4, paint), _hull_material(1.6), _far)
 	planet.position = Vector3(-3300, -900, -6000)
 	planet.rotation = Vector3(0.35, 0.8, 0.3)
-	var rings := SurfaceTool.new()
-	rings.begin(Mesh.PRIMITIVE_TRIANGLE_STRIP)
-	for i in 97:
-		var a := TAU * i / 96
-		rings.set_uv(Vector2(0, 0)); rings.add_vertex(Vector3(cos(a), 0, sin(a)) * 2200.0)
-		rings.set_uv(Vector2(1, 0)); rings.add_vertex(Vector3(cos(a), 0, sin(a)) * 3300.0)
-	var ring := _show(rings.commit(), _material(preload("res://shaders/ring.gdshader")), _far)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 4
+	var bands := SurfaceTool.new()
+	bands.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var inner := 2200.0
+	while inner < 3400.0:
+		var outer := inner + rng.randf_range(35.0, 170.0)
+		bands.set_color(Color(0.16, 0.24, 0.38).lerp(Color(0.66, 0.76, 0.86), rng.randf()))
+		for i in 96:
+			var a := Vector3(cos(TAU * i / 96), 0, sin(TAU * i / 96))
+			var b := Vector3(cos(TAU * (i + 1) / 96), 0, sin(TAU * (i + 1) / 96))
+			for p: Vector3 in [a * inner, b * inner, b * outer, a * inner, b * outer, a * outer]:
+				bands.add_vertex(p)
+		inner = outer + rng.randf_range(12.0, 60.0)
+	var material := StandardMaterial3D.new()
+	material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	material.vertex_color_use_as_albedo = true
+	material.vertex_color_is_srgb = true
+	material.cull_mode = BaseMaterial3D.CULL_DISABLED
+	var ring := _show(bands.commit(), material, _far)
 	ring.position = planet.position
 	ring.rotation = Vector3(0.42, 0.0, 0.38)
+
+
+static func _hull_material(rim: float) -> ShaderMaterial:
+	return _material(preload("res://shaders/hull.gdshader"), {"rim": rim})
 
 
 func _add_dust() -> void:
@@ -142,12 +216,11 @@ func _add_dust() -> void:
 	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_LINES, arrays)
 	mesh.custom_aabb = AABB(Vector3.ONE * -20000.0, Vector3.ONE * 40000.0)
 	_dust = _material(preload("res://shaders/dust.gdshader"))
-	_show(mesh, _dust, self)
+	_dust_node = _show(mesh, _dust, self)
 
 
 func _add_rocks(arena: Arena) -> void:
-	var material := _material(preload("res://shaders/hull.gdshader"),
-		{"detail": preload("res://art/rock.png"), "steps": 4.0, "rim": 0.5})
+	var material := _hull_material(0.5)
 	for variant in 5:
 		var group := arena.rocks.filter(func(r: Arena.Rock) -> bool: return r.variant == variant)
 		var multi := MultiMesh.new()
@@ -159,30 +232,36 @@ func _add_rocks(arena: Arena) -> void:
 		var node := MultiMeshInstance3D.new()
 		node.multimesh = multi
 		node.material_override = material
-		add_child(node)
+		_solids.add_child(node)
 
 
 func _add_station(arena: Arena) -> void:
 	var kit := MeshKit.new()
-	kit.tile = 48.0
 	for b in arena.blocks:
+		if b.kind == 0: # raised bands break up the large plain walls
+			var longest := b.half.max_axis_index()
+			for step: float in [-0.6, 0.0, 0.6]:
+				var size := b.half * 2.0 + Vector3.ONE * 1.6
+				size[longest] = 5.0
+				var shift := Vector3.ZERO
+				shift[longest] = b.half[longest] * step
+				kit.box(b.transform.translated_local(shift), size, Color(0.36, 0.42, 0.52))
 		var paint: Color = [Color(0.50, 0.57, 0.66), Color(0.78, 0.42, 0.18), Color(1.0, 0.70, 0.30)][b.kind]
 		kit.box(b.transform, b.half * 2.0, paint, b.kind == 2)
-	_show(kit.commit(), _material(preload("res://shaders/hull.gdshader"),
-		{"detail": preload("res://art/panel.png"), "rim": 0.5}), self)
+	_show(kit.commit(), _hull_material(0.4), _solids)
 
 
 func _add_gates(arena: Arena) -> void:
 	var kit := MeshKit.new()
-	var sides := 12
+	var sides := 24
 	for i in sides:
-		if i % 3 == 0:
+		if i % 6 == 0:
 			continue # leave gaps, so that it reads as a hologram
 		var a := Vector3(cos(TAU * i / sides), sin(TAU * i / sides), 0) * Arena.GATE_RADIUS
 		var b := Vector3(cos(TAU * (i + 1) / sides), sin(TAU * (i + 1) / sides), 0) * Arena.GATE_RADIUS
-		kit.beam(a, b, 1.8, Color.WHITE)
+		kit.beam(a, b, 1.3, Color.WHITE)
 	var mesh := kit.commit()
 	for g in arena.gates:
 		var material := _material(preload("res://shaders/gate.gdshader"), {"tint": IDLE_TINT})
 		_gate_materials.append(material)
-		_show(mesh, material, self).transform = g
+		_show(mesh, material, _gates).transform = g

@@ -40,6 +40,7 @@ func sample() -> ShipInput:
 	input.boost = Input.is_physical_key_pressed(KEY_SHIFT)
 	input.brake = Input.is_physical_key_pressed(KEY_X)
 	input.coupled = coupled
+	input.fire = Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT)
 	input.limiter = limiter
 	return input
 

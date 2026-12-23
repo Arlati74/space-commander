@@ -1,11 +1,20 @@
 # Winter Game
-Six-degrees-of-freedom space duels in low-resolution, limited-palette 3D. Godot 4.8, no plugins.
+Low-poly space duels with six degrees of freedom. Godot 4.8, no plugins.
 
-- `scripts/flight_model.gd` flight physics; `scripts/ship_stats.gd` every tuning number
-- `scripts/arena.gd` solid objects and course; `scripts/space_view.gd` how they look
-- `scripts/ship_model.gd` ship and cockpit meshes, built in code by `mesh_kit.gd`
-- `scripts/main.gd` 60 Hz loop, camera, picture scaling; `hud.gd`, `menu.gd`
-- `tools/make_art.py` regenerates `art/`
+Rules (no nodes, so they can run on a server or in tests):
+- `flight_model.gd` flight; `ship_stats.gd` the three ships; `blaster.gd` the four guns
+- `fighter.gd` shield, hull, energy; `duel.gd` shots, damage, rounds; `ai_pilot.gd` the opponent
+- `arena.gd` solid objects, gates and spawn points
 
-Tests: `godot --headless --path . -s tests/test_flight.gd`, and with a display `-s tests/test_controls.gd`.
+Picture and sound:
+- `main.gd` joins menus and matches; `session.gd` runs one match and shows it
+- `front_end.gd` every menu page; `stage.gd` the turntable; `hud.gd`; `ui.gd` shared style
+- `ship_model.gd`, `mesh_kit.gd` meshes built in code; `space_view.gd` scenery; `effects.gd`; `sounds.gd`
+
+Tests: `godot --headless --path . -s tests/test_flight.gd` and `tests/test_duel.gd`. With a display:
+`-s tests/test_play.gd -- PICTURE_FOLDER` plays from the title page to the results.
+Balance: `-s tests/balance.gd -- ships 1` (or `guns`, `skill`) lets the AI fight itself.
+Sounds come from `tools/make_sounds.py`.
 Build: `godot --headless --path . --export-release Windows build/WinterGame.exe`
+
+Font: Barlow Condensed, SIL Open Font License (`fonts/LICENSE`).

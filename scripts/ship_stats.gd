@@ -1,28 +1,93 @@
 class_name ShipStats
 extends Resource
-## Every number that decides how a ship flies. Speeds in m/s, accelerations in
-## m/s^2, turn values in degrees per second (squared).
+## Every number that sets one ship apart. Speeds in m/s, accelerations in m/s^2,
+## turn values in degrees per second (squared). Positions are in ship space: -Z is ahead.
 
-@export var display_name := "SKUA"
-@export var collision_radius := 5.5
+const IDS: Array[String] = ["skua", "kestrel", "condor"]
 
-@export_group("Speed")
-@export var cruise_speed := 160.0
-@export var boost_speed := 320.0
+var id := "skua"
+var display_name := "SKUA"
+var role := "LIGHT DUELIST"
+var blurb := "Tiny, quick and hard to hit. Two guns, so make every shot count."
+var collision_radius := 5.5
 
-@export_group("Thrusters")
-@export var accel_forward := 62.0
-@export var accel_retro := 44.0
-@export var accel_strafe := 42.0
-@export var accel_up := 48.0
-@export var accel_down := 38.0
-@export var boost_accel_scale := 1.8
+var cruise_speed := 160.0
+var boost_speed := 320.0
 
-@export_group("Turning")
-@export var turn_rate := Vector3(72.0, 58.0, 150.0) ## pitch, yaw, roll
-@export var turn_accel := Vector3(230.0, 190.0, 480.0)
+var accel_forward := 62.0
+var accel_retro := 44.0
+var accel_strafe := 42.0
+var accel_up := 48.0
+var accel_down := 38.0
+var boost_accel_scale := 1.8
 
-@export_group("Boost tank")
-@export var boost_seconds := 7.0
-@export var boost_refill_seconds := 11.0
-@export var boost_restart_level := 0.2 ## an emptied tank must refill to this level first
+var turn_rate := Vector3(72.0, 58.0, 150.0) ## pitch, yaw, roll
+var turn_accel := Vector3(230.0, 190.0, 480.0)
+
+var boost_seconds := 7.0
+var boost_refill_seconds := 11.0
+var boost_restart_level := 0.2 ## an emptied tank must refill to this level first
+
+var hull := 100.0
+var shield := 70.0
+var gun_slots: Array[Vector3] = [Vector3(-5.0, -0.5, -4.4), Vector3(5.0, -0.5, -4.4)] ## muzzles
+var hit_boxes: Array[AABB] = [ ## what a shot can strike
+	AABB(Vector3(-1.1, -1.1, -8.5), Vector3(2.2, 2.6, 14.5)),
+	AABB(Vector3(-6.8, -0.8, -2.0), Vector3(13.6, 1.6, 7.5)),
+]
+var eye := Vector3(0, 1.25, -2.6) ## pilot's head
+var chase := Vector3(0, 5.2, 21.0) ## chase camera, behind and above
+
+
+static func by_id(ship_id: String) -> ShipStats:
+	var s := ShipStats.new()
+	match ship_id:
+		"kestrel":
+			s.id = "kestrel"
+			s.display_name = "KESTREL"
+			s.role = "MULTIROLE FIGHTER"
+			s.blurb = "The all-rounder. Three guns, and still nimble enough to hold a turn."
+			s.collision_radius = 7.0
+			s.cruise_speed = 150.0
+			s.boost_speed = 300.0
+			s.accel_forward = 56.0
+			s.accel_retro = 40.0
+			s.accel_strafe = 36.0
+			s.accel_up = 42.0
+			s.accel_down = 33.0
+			s.turn_rate = Vector3(60.0, 48.0, 125.0)
+			s.turn_accel = Vector3(180.0, 150.0, 380.0)
+			s.hull = 140.0
+			s.shield = 92.0
+			s.gun_slots = [Vector3(-6.6, -0.9, -5.2), Vector3(0, -1.55, -9.4), Vector3(6.6, -0.9, -5.2)]
+			s.hit_boxes = [
+				AABB(Vector3(-1.7, -1.6, -10.0), Vector3(3.4, 3.6, 18.0)),
+				AABB(Vector3(-9.0, -1.4, -3.5), Vector3(18.0, 2.4, 11.0)),
+			]
+			s.eye = Vector3(0, 1.7, -3.6)
+			s.chase = Vector3(0, 6.6, 27.0)
+		"condor":
+			s.id = "condor"
+			s.display_name = "CONDOR"
+			s.role = "HEAVY GUNSHIP"
+			s.blurb = "Four guns and thick armour. Slow to turn, and nobody will miss you."
+			s.collision_radius = 9.0
+			s.cruise_speed = 138.0
+			s.boost_speed = 280.0
+			s.accel_forward = 48.0
+			s.accel_retro = 35.0
+			s.accel_strafe = 30.0
+			s.accel_up = 34.0
+			s.accel_down = 28.0
+			s.turn_rate = Vector3(48.0, 39.0, 95.0)
+			s.turn_accel = Vector3(130.0, 110.0, 260.0)
+			s.hull = 270.0
+			s.shield = 150.0
+			s.gun_slots = [Vector3(-9.4, -0.7, -6.0), Vector3(-6.2, -1.3, -6.6), Vector3(6.2, -1.3, -6.6), Vector3(9.4, -0.7, -6.0)]
+			s.hit_boxes = [
+				AABB(Vector3(-2.8, -2.2, -12.0), Vector3(5.6, 5.0, 22.0)),
+				AABB(Vector3(-11.5, -2.2, -4.0), Vector3(23.0, 4.4, 13.0)),
+			]
+			s.eye = Vector3(0, 2.7, -6.6)
+			s.chase = Vector3(0, 8.6, 35.0)
+	return s

@@ -2,14 +2,12 @@ class_name MeshKit
 extends RefCounted
 ## Builds flat-shaded low-poly meshes from convex parts, in code.
 
-const TILE := 6.0 ## metres covered by one repeat of the detail texture
-
 var mirror := false ## also add each part reflected across x = 0
-var tile := TILE
+var shade_variation := 0.05 ## each face gets a slightly different brightness
 var _vertices := PackedVector3Array()
 var _normals := PackedVector3Array()
 var _colors := PackedColorArray()
-var _uvs := PackedVector2Array()
+var _rng := RandomNumberGenerator.new()
 
 
 ## A convex shape given as faces; each face is turned to point away from the middle.
@@ -22,7 +20,7 @@ func part(faces: Array, color: Color, lit := false) -> void:
 			count += 1
 	middle /= count
 	for f: PackedVector3Array in faces:
-		_face(f, middle, color, lit)
+		face(f, middle, color, lit)
 
 
 ## Skins a row of rings that all have the same number of points.
@@ -83,17 +81,13 @@ func commit() -> ArrayMesh:
 	arrays[Mesh.ARRAY_VERTEX] = _vertices
 	arrays[Mesh.ARRAY_NORMAL] = _normals
 	arrays[Mesh.ARRAY_COLOR] = _colors
-	arrays[Mesh.ARRAY_TEX_UV] = _uvs
 	var mesh := ArrayMesh.new()
 	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
 	return mesh
 
 
-## An icosphere pushed in and out by noise, radius about 1.
-static func rock(noise_seed: int) -> ArrayMesh:
-	var noise := FastNoiseLite.new()
-	noise.seed = noise_seed
-	noise.frequency = 0.9
+## The corners of an icosphere of radius 1, three per triangle.
+static func ico(subdivisions: int) -> PackedVector3Array:
 	var t := (1.0 + sqrt(5.0)) / 2.0
 	var v: Array[Vector3] = []
 	for p: Vector3 in [Vector3(-1, t, 0), Vector3(1, t, 0), Vector3(-1, -t, 0), Vector3(1, -t, 0),
@@ -105,15 +99,23 @@ static func rock(noise_seed: int) -> ArrayMesh:
 	var list := PackedVector3Array()
 	for i: int in tris:
 		list.append(v[i])
-	for pass_index in 2:
+	for pass_index in subdivisions:
 		var finer := PackedVector3Array()
 		for i in range(0, list.size(), 3):
 			var a := list[i]; var b := list[i + 1]; var c := list[i + 2]
 			var ab := (a + b).normalized(); var bc := (b + c).normalized(); var ca := (c + a).normalized()
 			finer.append_array([a, ab, ca, ab, b, bc, ca, bc, c, ab, bc, ca])
 		list = finer
+	return list
+
+
+## An icosphere pushed in and out by noise, radius about 1.
+static func rock(noise_seed: int) -> ArrayMesh:
+	var noise := FastNoiseLite.new()
+	noise.seed = noise_seed
+	noise.frequency = 0.9
+	var list := ico(2)
 	var kit := MeshKit.new()
-	kit.tile = 0.8
 	for i in range(0, list.size(), 3):
 		var face := PackedVector3Array()
 		var height := 0.0
@@ -121,12 +123,24 @@ static func rock(noise_seed: int) -> ArrayMesh:
 			var n := noise.get_noise_3dv(list[i + k])
 			height += n / 3.0
 			face.append(list[i + k] * (1.0 + clampf(n * 0.35, -0.16, 0.1)))
-		var ice := Color(0.80, 0.90, 0.95) if height > 0.12 else Color(0.40, 0.47, 0.56)
-		kit._face(face, Vector3.ZERO, ice if height > -0.18 else Color(0.27, 0.29, 0.36), false)
+		var ice := Color(0.80, 0.90, 0.97) if height > 0.12 else Color(0.47, 0.55, 0.66)
+		kit.face(face, Vector3.ZERO, ice if height > -0.18 else Color(0.33, 0.36, 0.46))
 	return kit.commit()
 
 
-func _face(f: PackedVector3Array, middle: Vector3, color: Color, lit: bool) -> void:
+## A ball of flat faces coloured by a function of direction.
+static func globe(radius: float, subdivisions: int, paint: Callable) -> ArrayMesh:
+	var kit := MeshKit.new()
+	kit.shade_variation = 0.03
+	var list := ico(subdivisions)
+	for i in range(0, list.size(), 3):
+		var middle := (list[i] + list[i + 1] + list[i + 2]).normalized()
+		kit.face(PackedVector3Array([list[i] * radius, list[i + 1] * radius, list[i + 2] * radius]), Vector3.ZERO, paint.call(middle))
+	return kit.commit()
+
+
+## One flat face, turned to point away from `middle`.
+func face(f: PackedVector3Array, middle: Vector3, color: Color, lit := false) -> void:
 	var n := Vector3.ZERO # Newell's method copes with repeated corners
 	var center := Vector3.ZERO
 	for i in f.size():
@@ -150,11 +164,10 @@ func _face(f: PackedVector3Array, middle: Vector3, color: Color, lit: bool) -> v
 
 
 func _emit(p: PackedVector3Array, n: Vector3, color: Color, lit: bool) -> void:
-	var paint := Color(color, 0.0 if lit else 1.0)
-	var axis := n.abs().max_axis_index()
+	var bright := 1.0 + (_rng.randf() - 0.5) * 2.0 * shade_variation
+	var paint := Color(color.r * bright, color.g * bright, color.b * bright, 0.0 if lit else 1.0)
 	for i in range(1, p.size() - 1):
 		for q: Vector3 in [p[0], p[i], p[i + 1]]:
 			_vertices.append(q)
 			_normals.append(n)
 			_colors.append(paint)
-			_uvs.append((Vector2(q.z, q.y) if axis == 0 else Vector2(q.x, q.z) if axis == 1 else Vector2(q.x, q.y)) / tile)

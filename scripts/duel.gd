@@ -1,0 +1,268 @@
+class_name Duel
+extends RefCounted
+## The rules of a match between two fighters. No nodes, so it can run on a
+## server or thousands of times in a test. What happened each step is listed in
+## `events` for the picture and sound to use.
+
+enum Phase { COUNTDOWN, FIGHT, ROUND_OVER, FINISHED }
+
+const COUNTDOWN := 3.0
+const ROUND_PAUSE := 3.5
+const WINS := 3
+const SHOT_RADIUS := 0.7
+const SAFE_IMPACT := 25.0 ## m/s of collision that does no harm
+const IMPACT_DAMAGE := 0.55 ## per m/s above that
+
+class Shot:
+	var owner: int
+	var gun: String
+	var position: Vector3
+	var velocity: Vector3
+	var life: float ## seconds left before it fades or meets something solid
+	var solid: bool ## ends on a rock instead of fading
+
+var arena: Arena
+var fighters: Array[Fighter] = []
+var shots: Array[Shot] = []
+var events: Array[Dictionary] = []
+var phase := Phase.COUNTDOWN
+var phase_left := COUNTDOWN
+var round_index := 0
+var score: Array[int] = [0, 0]
+var clock := 0.0 ## seconds fought this match
+var practice := false ## alone in the arena: no opponent, rounds or damage
+
+
+func _init(world: Arena, first: Fighter, second: Fighter, seed_value := 1, alone := false) -> void:
+	arena = world
+	practice = alone
+	fighters = [first, second]
+	first.rng.seed = seed_value
+	second.rng.seed = seed_value + 7919
+	_start_round()
+
+
+func step(dt: float) -> void:
+	events.clear()
+	phase_left -= dt
+	match phase:
+		Phase.COUNTDOWN:
+			if phase_left <= 0.0:
+				phase = Phase.FIGHT
+				events.append({"type": "go"})
+			elif ceili(phase_left) != ceili(phase_left + dt):
+				events.append({"type": "count", "left": ceili(phase_left)})
+		Phase.ROUND_OVER:
+			if phase_left <= 0.0:
+				if score.max() >= WINS:
+					phase = Phase.FINISHED
+					events.append({"type": "finished", "winner": 0 if score[0] > score[1] else 1})
+				else:
+					round_index += 1
+					_start_round()
+	if phase == Phase.COUNTDOWN or phase == Phase.FINISHED:
+		return
+	if phase == Phase.FIGHT:
+		clock += dt
+	for i in 2:
+		_step_fighter(i, dt)
+	_step_ship_contact()
+	_step_shots(dt)
+	if phase == Phase.FIGHT and not practice:
+		_check_round()
+
+
+## Where to point so that a shot fired now meets the target, or null if it can't.
+static func lead_point(shooter: Fighter, target: Fighter, shot_speed: float) -> Variant:
+	var to := target.flight.position - shooter.flight.position
+	var drift := target.flight.velocity - shooter.flight.velocity
+	var a := drift.length_squared() - shot_speed * shot_speed
+	var b := 2.0 * to.dot(drift)
+	var c := to.length_squared()
+	var root := b * b - 4.0 * a * c
+	if absf(a) < 0.001 or root < 0.0:
+		return null
+	var t := (-b - sqrt(root)) / (2.0 * a)
+	if t < 0.0:
+		t = (-b + sqrt(root)) / (2.0 * a)
+	return target.flight.position + drift * t if t >= 0.0 else null
+
+
+func restart_round() -> void:
+	events.clear()
+	_start_round()
+
+
+func _start_round() -> void:
+	phase = Phase.COUNTDOWN
+	phase_left = COUNTDOWN
+	shots.clear()
+	for i in 2:
+		fighters[i].reset(arena.duel_spawns[(i + round_index) % 2])
+	events.append({"type": "round"})
+	if practice:
+		fighters[0].reset(arena.spawn)
+		fighters[1].hull = 0.0
+		phase = Phase.FIGHT
+	else:
+		events.append({"type": "count", "left": 3})
+
+
+func _step_fighter(i: int, dt: float) -> void:
+	var f := fighters[i]
+	if not f.is_alive():
+		return
+	f.recover(dt)
+	f.flight.step(f.input, dt)
+	arena.contain(f.flight, dt)
+	var impact := arena.collide(f.flight)
+	if impact > 3.0:
+		events.append({"type": "impact", "who": i, "speed": impact})
+		_crash(i, impact)
+	if f.input.fire and phase == Phase.FIGHT and f.is_alive():
+		for slot in f.guns.size():
+			_try_fire(i, slot)
+
+
+func _try_fire(i: int, slot: int) -> void:
+	var f := fighters[i]
+	var gun: Dictionary = Blaster.ALL[f.guns[slot]]
+	var cost: float = 1.0 / (gun.drain * gun.rate * f.guns.size())
+	if f.cooldowns[slot] > 0.0 or f.energy < cost:
+		return
+	f.cooldowns[slot] = 1.0 / gun.rate
+	f.energy -= cost
+	f.since_shot = 0.0
+	f.shots += 1
+	var from := f.flight.position + f.flight.rotation * f.stats.gun_slots[slot]
+	var aim := _aim(f, fighters[1 - i], gun.speed, from)
+	for pellet in int(gun.pellets):
+		var way := aim
+		if gun.spread > 0.0:
+			var side := aim.cross(Vector3.UP if absf(aim.y) < 0.9 else Vector3.RIGHT).normalized()
+			side = side.rotated(aim, f.rng.randf() * TAU)
+			way = aim.rotated(side, deg_to_rad(gun.spread) * sqrt(f.rng.randf()))
+		var shot := Shot.new()
+		shot.owner = i
+		shot.gun = f.guns[slot]
+		shot.position = from
+		shot.velocity = way * gun.speed + f.flight.velocity
+		var speed := shot.velocity.length()
+		shot.life = gun.range / gun.speed
+		# Scenery never moves, so where the shot would hit it is worked out once.
+		var wall := arena.ray(from, shot.velocity / speed, speed * shot.life)
+		shot.solid = wall < speed * shot.life
+		shot.life = wall / speed
+		shots.append(shot)
+	events.append({"type": "shot", "who": i, "slot": slot, "gun": f.guns[slot]})
+
+
+## Guns point where the nose does and cross at the target's distance. Aim assist
+## swivels them the last little way onto the lead point.
+func _aim(f: Fighter, target: Fighter, shot_speed: float, muzzle: Vector3) -> Vector3:
+	var nose := f.flight.forward()
+	var distance := 600.0
+	var way := nose
+	if target.is_alive():
+		distance = clampf(f.flight.position.distance_to(target.flight.position), 80.0, 1500.0)
+		var lead: Variant = lead_point(f, target, shot_speed) if f.aim_assist > 0.0 else null
+		if lead != null:
+			var exact: Vector3 = (lead - f.flight.position).normalized()
+			if rad_to_deg(nose.angle_to(exact)) < f.aim_assist:
+				way = exact
+	return (f.flight.position + way * distance - muzzle).normalized()
+
+
+func _step_shots(dt: float) -> void:
+	var kept: Array[Shot] = []
+	for shot in shots:
+		var target := fighters[1 - shot.owner]
+		var span := minf(dt, shot.life)
+		if target.is_alive() and _strikes(shot, target, span, dt):
+			_land(shot, 1 - shot.owner)
+			continue
+		shot.position += shot.velocity * span
+		shot.life -= dt
+		if shot.life > 0.0:
+			kept.append(shot)
+		elif shot.solid:
+			events.append({"type": "spark", "at": shot.position})
+	shots = kept
+
+
+## Sweeps the shot across the step in the target's own moving frame, so fast
+## shots cannot skip through a ship.
+func _strikes(shot: Shot, target: Fighter, span: float, dt: float) -> bool:
+	var before := target.flight.position - target.flight.velocity * dt
+	var relative := shot.velocity - target.flight.velocity
+	var length := relative.length() * span
+	var to := before - shot.position
+	var reach := target.stats.collision_radius * 1.6 + length
+	if length < 0.0001 or to.length_squared() > reach * reach:
+		return false
+	var inverse := target.flight.rotation.inverse()
+	var from := inverse * -to
+	var way := inverse * relative.normalized()
+	var pad := Vector3.ONE * SHOT_RADIUS
+	for box in target.stats.hit_boxes:
+		var hit := Arena.ray_box(from, way, box.position - pad, box.end + pad)
+		if hit >= 0.0 and hit <= length:
+			shot.position = target.flight.position + target.flight.rotation * (from + way * hit)
+			return true
+	return false
+
+
+func _land(shot: Shot, who: int) -> void:
+	var target := fighters[who]
+	var damage: float = Blaster.ALL[shot.gun].damage
+	var shielded := target.shield > 0.0
+	target.take_damage(damage)
+	fighters[shot.owner].hits += 1
+	fighters[shot.owner].damage_dealt += damage
+	events.append({"type": "hit", "who": who, "at": shot.position, "shielded": shielded, "from": shot.velocity.normalized(), "gun": shot.gun})
+	if not target.is_alive():
+		events.append({"type": "destroyed", "who": who})
+
+
+func _crash(who: int, speed: float) -> void:
+	if practice or phase != Phase.FIGHT or speed < SAFE_IMPACT:
+		return
+	fighters[who].take_damage((speed - SAFE_IMPACT) * IMPACT_DAMAGE)
+	if not fighters[who].is_alive():
+		events.append({"type": "destroyed", "who": who})
+
+
+func _step_ship_contact() -> void:
+	var a := fighters[0].flight
+	var b := fighters[1].flight
+	if not (fighters[0].is_alive() and fighters[1].is_alive()):
+		return
+	var gap := b.position - a.position
+	var reach := (a.stats.collision_radius + b.stats.collision_radius) * 0.85
+	if gap.length_squared() >= reach * reach:
+		return
+	var normal := gap.normalized() if gap.length_squared() > 0.001 else Vector3.UP
+	var overlap := reach - gap.length()
+	a.position -= normal * overlap * 0.5
+	b.position += normal * overlap * 0.5
+	var closing := (a.velocity - b.velocity).dot(normal)
+	if closing <= 0.0:
+		return
+	a.velocity -= normal * closing * 0.7
+	b.velocity += normal * closing * 0.7
+	for i in 2:
+		events.append({"type": "impact", "who": i, "speed": closing})
+		_crash(i, closing * 0.7)
+
+
+func _check_round() -> void:
+	var up := [fighters[0].is_alive(), fighters[1].is_alive()]
+	if up[0] and up[1]:
+		return
+	phase = Phase.ROUND_OVER
+	phase_left = ROUND_PAUSE
+	var winner := -1
+	if up[0] != up[1]:
+		winner = 0 if up[0] else 1
+		score[winner] += 1
+	events.append({"type": "round_over", "winner": winner})

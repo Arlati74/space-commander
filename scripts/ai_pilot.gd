@@ -1,0 +1,144 @@
+class_name AiPilot
+extends RefCounted
+## A simple opponent. It flies through ShipInput like a person does, with the
+## same ship, guns and limits. Skill only changes how well it aims and reacts.
+
+const SKILLS := {
+	"rookie": {"name": "ROOKIE", "blurb": "Shoots wide and turns late. Good for finding your feet.",
+		"wobble": 3.4, "lag": 0.7, "turning": 0.62, "trigger": 3.0, "dodge": 0.3},
+	"pilot": {"name": "PILOT", "blurb": "Flies well and punishes straight lines.",
+		"wobble": 1.9, "lag": 0.35, "turning": 0.85, "trigger": 2.2, "dodge": 0.7},
+	"ace": {"name": "ACE", "blurb": "Dodges, leads its shots and rarely lets go.",
+		"wobble": 0.8, "lag": 0.15, "turning": 1.0, "trigger": 1.8, "dodge": 1.0},
+}
+const THINK_EVERY := 4 ## ticks between the slower decisions
+
+var skill: Dictionary
+var rng := RandomNumberGenerator.new()
+
+var _time := 0.0
+var _tick := 0
+var _phase := Vector2.ZERO
+var _seen_velocity := Vector3.ZERO
+var _dodge := Vector3.ZERO
+var _dodge_left := 0.0
+var _extend_left := 0.0
+var _avoid := Vector3.ZERO
+var _clear := true
+var _saving := false
+
+
+func _init(skill_id := "pilot", seed_value := 1) -> void:
+	skill = SKILLS[skill_id]
+	rng.seed = seed_value
+	_phase = Vector2(rng.randf(), rng.randf()) * TAU
+
+
+func think(duel: Duel, who: int, dt: float) -> ShipInput:
+	var me := duel.fighters[who]
+	var foe := duel.fighters[1 - who]
+	var ship := me.flight
+	var input := ShipInput.new()
+	_time += dt
+	_tick += 1
+	_seen_velocity = _seen_velocity.lerp(foe.flight.velocity, 1.0 - exp(-dt / skill.lag))
+	if not foe.is_alive():
+		return input
+
+	var to := foe.flight.position - ship.position
+	var distance := to.length()
+	if _tick % THINK_EVERY == 0:
+		_avoid = _find_danger(duel.arena, ship)
+		_clear = duel.arena.ray(ship.position, to / distance, distance) >= distance - 1.0
+
+	# Aim ahead of the target by the flight time of the main gun, a little off.
+	var shot_speed: float = Blaster.ALL[me.guns[0]].speed
+	var travel := distance / shot_speed
+	var aim := to + (_seen_velocity - ship.velocity) * travel
+	var local := ship.rotation.inverse() * aim.normalized()
+	var wobble := deg_to_rad(skill.wobble)
+	var error := Vector2(sin(_time * 1.3 + _phase.x) + 0.5 * sin(_time * 2.9 + _phase.y),
+		cos(_time * 1.1 + _phase.y) + 0.5 * sin(_time * 3.3 + _phase.x)) * wobble * 0.65
+
+	if distance < 110.0 and _extend_left <= 0.0:
+		_extend_left = rng.randf_range(0.8, 1.6) # too close: slide past, then come round
+	_extend_left -= dt
+
+	# How fast the target is sliding across the view, so the nose can keep pace.
+	var sliding := to.cross(_seen_velocity - ship.velocity) / (distance * distance)
+	_steer(input, ship, local, error, ship.rotation.inverse() * sliding)
+
+	# Keep a fighting distance, and slide around the target while doing so.
+	_dodge_left -= dt
+	if _dodge_left <= 0.0:
+		_dodge_left = rng.randf_range(0.6, 1.7)
+		_dodge = Vector3(rng.randf_range(-1, 1), rng.randf_range(-1, 1), 0).normalized()
+	var threatened := foe.flight.forward().dot(-to / distance) > 0.97 or me.since_hit < 1.0
+	var best := 220.0 if me.guns[0] == "scatter" else 380.0
+	input.thrust = Vector3(0, 0, clampf((distance - best) / 120.0, -0.7, 1.0))
+	input.thrust += _dodge * (1.0 if threatened else 0.45) * float(skill.dodge)
+	if _extend_left > 0.0:
+		input.thrust = Vector3(_dodge.x, _dodge.y, 0.4)
+	input.boost = distance > 900.0 and ship.boost_level > 0.3 or (me.since_hit < 0.5 and skill.dodge > 0.9)
+	if _avoid != Vector3.ZERO:
+		var away := ship.rotation.inverse() * _avoid
+		input.thrust = Vector3(away.x, away.y, -away.z)
+		input.boost = false
+
+	# Fire in bursts, and save energy for shots that can land.
+	if me.energy < 0.08:
+		_saving = true
+	elif me.energy > 0.55:
+		_saving = false
+	var gun_range := minf(float(Blaster.ALL[me.guns[0]].range) * 0.9, 750.0)
+	var off := rad_to_deg(Vector3.FORWARD.angle_to(local))
+	var target_size := rad_to_deg(atan(foe.stats.collision_radius / distance))
+	input.fire = _clear and not _saving and distance < gun_range and off < float(skill.trigger) * 0.5 + target_size
+	return input
+
+
+## Turns so that `local` (a direction in ship space) ends up on the nose.
+func _steer(input: ShipInput, ship: FlightModel, local: Vector3, error: Vector2, sliding: Vector3) -> void:
+	var yaw := atan2(local.x, -local.z) + error.x
+	var pitch := atan2(local.y, Vector2(local.x, local.z).length()) + error.y
+	var limit: float = skill.turning
+	input.turn.x = _ease(pitch, ship.stats.turn_rate.x, ship.stats.turn_accel.x) * limit + rad_to_deg(sliding.x) / ship.stats.turn_rate.x
+	input.turn.y = _ease(yaw, ship.stats.turn_rate.y, ship.stats.turn_accel.y) * limit - rad_to_deg(sliding.y) / ship.stats.turn_rate.y
+	input.turn = input.turn.clamp(Vector3.ONE * -limit, Vector3.ONE * limit)
+	# Roll the target toward the top of the canopy, because pitch is the fastest turn.
+	if absf(yaw) > 0.35:
+		input.turn.z = clampf(atan2(local.x, maxf(local.y, 0.0) + 0.2) * 0.8, -1.0, 1.0) * limit
+
+
+## The fastest turn that can still stop on the mark, as -1..1.
+static func _ease(angle: float, rate: float, accel: float) -> float:
+	var degrees := rad_to_deg(absf(angle))
+	return signf(angle) * minf(minf(sqrt(2.0 * accel * degrees) * 0.75, degrees * 6.0) / rate, 1.0)
+
+
+## A push away from the nearest thing this course would hit, or zero.
+static func _find_danger(arena: Arena, ship: FlightModel) -> Vector3:
+	if ship.position.length() > Arena.RADIUS - 150.0:
+		return -ship.position.normalized()
+	var speed := ship.velocity.length()
+	if speed < 5.0:
+		return Vector3.ZERO
+	var way := ship.velocity / speed
+	var margin := ship.stats.collision_radius + 14.0
+	var look := speed * 1.2 + speed * speed / (2.0 * ship.stats.accel_retro)
+	var worst := INF
+	var push := Vector3.ZERO
+	for rock in arena.rocks:
+		var to := rock.position - ship.position
+		var along := to.dot(way)
+		var reach := rock.radius + margin
+		if along < -reach or along - reach > look:
+			continue
+		var side := to - way * along
+		if side.length() < reach and along < worst:
+			worst = along
+			push = (-side.normalized() if side.length() > 1.0 else way.cross(Vector3.UP).normalized()) - way * 0.35
+	var hit := arena.ray(ship.position, way, look, margin) if worst == INF else INF
+	if hit < look:
+		push = -way + way.cross(Vector3.UP) * 0.5
+	return push.normalized()

@@ -24,6 +24,10 @@ var rocks: Array[Rock] = []
 var blocks: Array[Block] = []
 var gates: Array[Transform3D] = []
 var spawn := Transform3D(Basis.IDENTITY, Vector3(0, 0, 1500))
+var duel_spawns: Array[Transform3D] = [ ## facing each other
+	Transform3D(Basis.looking_at(Vector3(1300, 150, -100)), Vector3(0, 0, 1500)),
+	Transform3D(Basis.looking_at(Vector3(-1300, -150, 100)), Vector3(1300, 150, 1400)),
+]
 
 
 func _init(world_seed := 2026) -> void:
@@ -71,6 +75,46 @@ func contain(ship: FlightModel, dt: float) -> void:
 	if distance > RADIUS:
 		var inward := -ship.position / distance
 		ship.velocity += inward * minf((distance - RADIUS) * 0.6, 260.0) * dt
+
+
+## Metres along the ray until something solid, or `reach` if the way is clear.
+func ray(from: Vector3, direction: Vector3, reach: float, padding := 0.0) -> float:
+	var nearest := reach
+	for rock in rocks:
+		var to := rock.position - from
+		var along := to.dot(direction)
+		var radius := rock.radius + padding
+		if along < -radius or along - radius > nearest:
+			continue
+		var miss := to.length_squared() - along * along
+		if miss < radius * radius:
+			var hit := along - sqrt(radius * radius - miss)
+			if hit > 0.0:
+				nearest = minf(nearest, hit)
+			elif along > 0.0:
+				return 0.0
+	for block in blocks:
+		var half := block.half + Vector3.ONE * padding
+		var hit := ray_box(block.inverse * from, block.inverse.basis * direction, -half, half)
+		if hit >= 0.0:
+			nearest = minf(nearest, hit)
+	return nearest
+
+
+## Distance along a ray to a box, 0 from inside it, -1 for a miss.
+static func ray_box(from: Vector3, direction: Vector3, low: Vector3, high: Vector3) -> float:
+	var enter := 0.0
+	var leave := INF
+	for axis in 3:
+		if absf(direction[axis]) < 0.0000001:
+			if from[axis] < low[axis] or from[axis] > high[axis]:
+				return -1.0
+			continue
+		var a := (low[axis] - from[axis]) / direction[axis]
+		var b := (high[axis] - from[axis]) / direction[axis]
+		enter = maxf(enter, minf(a, b))
+		leave = minf(leave, maxf(a, b))
+	return enter if enter <= leave else -1.0
 
 
 func passed_gate(index: int, from: Vector3, to: Vector3) -> bool:
@@ -157,6 +201,10 @@ func _build_rocks(world_seed: int) -> void:
 
 func _is_clear(rock: Rock) -> bool:
 	if rock.position.distance_to(spawn.origin) < rock.radius + 160.0:
+		return false
+	var a_side := duel_spawns[0].origin
+	var b_side := duel_spawns[1].origin
+	if Geometry3D.get_closest_point_to_segment(rock.position, a_side, b_side).distance_to(rock.position) < rock.radius + 70.0:
 		return false
 	if rock.position.distance_to(Vector3(0, 40, -300)) < rock.radius + 430.0:
 		return false

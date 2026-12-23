@@ -1,212 +1,342 @@
 class_name Hud
 extends Control
-## Flight instruments, drawn pixel by pixel at the game's own resolution.
+## Flight instruments, drawn on a canvas that is always 1080 units tall or more.
 
-const ICE := Color("8ff0dc")
-const DIM := Color("2a8f94")
-const WARN := Color("ff8a2b")
-const WHITE := Color("f2f9fb")
-const BACK := Color(0.02, 0.05, 0.09, 0.6)
-const STICK_RADIUS := 62.0
+const RING := 330.0 ## radius of the curved gauges
+const STICK_RADIUS := 170.0
+const RADAR_RANGE := 1600.0
+const LINE := 3.0
 
-var ship: FlightModel
-var input := ShipInput.new()
-var pilot: Pilot
-var camera: Camera3D
-var inside := true
-var ship_transform := Transform3D.IDENTITY
-var gate_position := Vector3.ZERO
-var gate_index := 0
-var gate_count := 0
-var lap_time := -1.0
-var best_lap := 0.0
-var show_fps := false
-var show_help := true
-
+var session: Session
 var _toast := ""
+var _toast_color := Ui.WHITE
 var _toast_left := 0.0
+var _big := ""
+var _big_color := Ui.WHITE
+var _big_left := 0.0
+var _hit_left := 0.0
+var _hit_kill := false
+var _hurt: Array[Dictionary] = [] ## {"from": world direction, "left": seconds}
 
 
-func toast(text: String, seconds := 1.6) -> void:
+func _init(owner_session: Session) -> void:
+	session = owner_session
+	set_anchors_preset(PRESET_FULL_RECT)
+	mouse_filter = MOUSE_FILTER_IGNORE
+
+
+func toast(text: String, color := Ui.WHITE, seconds := 1.8) -> void:
 	_toast = text
+	_toast_color = color
 	_toast_left = seconds
 
 
-func _process(delta: float) -> void:
-	_toast_left -= delta
+func shout(text: String, color := Ui.WHITE, seconds := 0.9) -> void:
+	_big = text
+	_big_color = color
+	_big_left = seconds
+
+
+func hit_marker(kill: bool) -> void:
+	_hit_left = 0.5 if kill else 0.14
+	_hit_kill = kill
+
+
+func hurt(toward_source: Vector3) -> void:
+	_hurt.append({"from": toward_source, "left": 0.8})
+
+
+func reset() -> void:
+	_hurt.clear()
+	_toast_left = 0.0
+	_big_left = 0.0
+	_hit_left = 0.0
+
+
+func _process(dt: float) -> void:
+	_toast_left -= dt
+	_big_left -= dt
+	_hit_left -= dt
+	for h: Dictionary in _hurt.duplicate():
+		h.left -= dt
+		if h.left <= 0.0:
+			_hurt.erase(h)
 	queue_redraw()
 
 
 func _draw() -> void:
-	if ship == null or camera == null:
+	if session.duel == null:
 		return
 	var mid := (size * 0.5).floor()
-	_gate_marker()
-	_velocity_marker()
-	_reticle(mid)
-	_speed(Vector2(mid.x - 150, mid.y))
-	_boost(Vector2(mid.x + 150, mid.y))
-	_status(Vector2(mid.x, size.y - 36))
-	_lap()
-	if ship.position.length() > Arena.RADIUS and fmod(Time.get_ticks_msec() / 1000.0, 0.6) < 0.4:
-		_text(Vector2(mid.x, 44), "LEAVING ARENA - TURN BACK", WARN, 0.5)
+	var me := session.duel.fighters[0]
+	if me.is_alive():
+		if session.duel.practice:
+			_gate_marker(mid)
+		else:
+			_target(mid)
+		_velocity_marker()
+		_stick(mid)
+		_reticle(mid)
+		_gauges(mid, me)
+		_health(Vector2(64, size.y - 150), me)
+		_radar(Vector2(mid.x, size.y - 118))
+		_damage_arcs(mid)
+		if me.flight.position.length() > Arena.RADIUS and fmod(Time.get_ticks_msec() / 1000.0, 0.6) < 0.4:
+			_text(Vector2(mid.x, 230), "LEAVING ARENA - TURN BACK", 44, Ui.RED, 0.5, Ui.STRONG)
+	_scoreboard(mid)
 	if _toast_left > 0.0:
-		_text(Vector2(mid.x, mid.y - 86), _toast, WHITE, 0.5)
-	if show_fps:
-		_text(Vector2(size.x - 6, 6), "%d FPS" % Engine.get_frames_per_second(), DIM, 1.0)
-	if show_help:
+		_text(Vector2(mid.x, mid.y - 260), _toast, 38, Color(_toast_color, minf(_toast_left * 3.0, 1.0)), 0.5, Ui.STRONG)
+	if _big_left > 0.0:
+		_text(Vector2(mid.x, mid.y - 130), _big, 150, Color(_big_color, minf(_big_left * 3.0, 1.0)), 0.5, Ui.TITLE)
+	if session.settings.show_fps:
+		_text(Vector2(size.x - 24, 40), "%d FPS" % Engine.get_frames_per_second(), 26, Ui.DIM, 1.0)
+	if session.settings.show_help:
 		_help()
 
 
-func _text(at: Vector2, text: String, color: Color, align := 0.0, big := 1) -> void:
-	PixelFont.draw(self, at + Vector2.ONE * big, text, Color(0.01, 0.02, 0.05, 0.85), align, big)
-	PixelFont.draw(self, at, text, color, align, big)
+## Text on a baseline at `at`; align is 0 left, 0.5 centred, 1 right.
+func _text(at: Vector2, text: String, font_size: int, color: Color, align := 0.0, font: Font = Ui.STRONG) -> void:
+	var w := font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x
+	var p := Vector2(at.x - w * align, at.y)
+	draw_string_outline(font, p, text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, 6, Color(0.01, 0.02, 0.06, 0.55 * color.a))
+	draw_string(font, p, text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, color)
 
 
-func _bar(x: float, y: float, w: float, h: float, color: Color) -> void:
-	draw_rect(Rect2(roundf(x), roundf(y), roundf(w), roundf(h)), color)
+func _line(a: Vector2, b: Vector2, color: Color, width := LINE) -> void:
+	draw_line(a, b, Color(0.01, 0.02, 0.06, 0.45 * color.a), width + 2.5, true)
+	draw_line(a, b, color, width, true)
 
 
-func _dots(from: Vector2, to: Vector2, color: Color, gap := 4.0) -> void:
-	var length := from.distance_to(to)
-	var d := gap
-	while d < length:
-		var p := from.lerp(to, d / length).round()
-		_bar(p.x, p.y, 1, 1, color)
-		d += gap
+## A gauge along part of a circle. Angles in degrees, clockwise from the right.
+func _arc_gauge(mid: Vector2, radius: float, from: float, to: float, value: float, color: Color, width := 9.0) -> void:
+	draw_arc(mid, radius, deg_to_rad(from), deg_to_rad(to), 40, Color(0.03, 0.06, 0.13, 0.55), width + 5.0, true)
+	draw_arc(mid, radius, deg_to_rad(from), deg_to_rad(to), 40, Color(0.5, 0.7, 0.9, 0.16), width, true)
+	if value > 0.005:
+		draw_arc(mid, radius, deg_to_rad(from), deg_to_rad(lerpf(from, to, clampf(value, 0, 1))), 40, color, width, true)
+
+
+func _slab(x: float, y: float, w: float, h: float, color: Color) -> void:
+	var lean := h * 0.3
+	draw_colored_polygon(PackedVector2Array([Vector2(x + lean, y), Vector2(x + w + lean, y), Vector2(x + w, y + h), Vector2(x, y + h)]), color)
+
+
+func _bar(x: float, y: float, w: float, h: float, value: float, color: Color) -> void:
+	_slab(x, y, w, h, Color(0.03, 0.06, 0.13, 0.7))
+	if value > 0.004:
+		_slab(x, y, w * clampf(value, 0, 1), h, color)
+
+
+func _on_screen(world: Vector3) -> Variant:
+	var camera := session.camera
+	if (camera.global_transform.affine_inverse() * world).z > -1.0:
+		return null
+	return camera.unproject_position(world)
 
 
 func _reticle(mid: Vector2) -> void:
-	# Where the nose points. In chase view that is not the screen centre.
-	var nose := mid
-	if not inside:
-		var ahead := ship_transform.origin - ship_transform.basis.z * 700.0
-		if camera.is_position_behind(ahead):
+	var nose: Variant = mid
+	if not session.settings.cockpit_view:
+		nose = _on_screen(session.ship_place.origin - session.ship_place.basis.z * 700.0)
+		if nose == null:
 			return
-		nose = camera.unproject_position(ahead).round()
-	for s: float in [-1.0, 1.0]:
-		_bar(nose.x + s * 7 - (3 if s < 0 else 0), nose.y, 4, 1, ICE)
-		_bar(nose.x, nose.y + s * 7 - (3 if s < 0 else 0), 1, 4, ICE)
-	_bar(nose.x, nose.y, 1, 1, WHITE)
-	# The mouse cursor and its circle
-	var cursor := (mid + pilot.cursor * STICK_RADIUS).round()
-	for i in 24:
-		var p := (mid + Vector2.from_angle(TAU * i / 24) * STICK_RADIUS).round()
-		_bar(p.x, p.y, 1, 1, DIM)
-	if pilot.cursor.length() > Pilot.DEADZONE:
-		_dots(mid, cursor, DIM)
-	_bar(cursor.x - 2, cursor.y - 2, 5, 1, WHITE)
-	_bar(cursor.x - 2, cursor.y + 2, 5, 1, WHITE)
-	_bar(cursor.x - 2, cursor.y - 1, 1, 3, WHITE)
-	_bar(cursor.x + 2, cursor.y - 1, 1, 3, WHITE)
+	draw_circle(nose, 3.0, Ui.WHITE, true, -1.0, true)
+	for angle: float in [0.0, 90.0, 180.0, 270.0]:
+		var d := Vector2.from_angle(deg_to_rad(angle))
+		_line(nose + d * 14, nose + d * 27, Ui.ICE)
+	if _hit_left > 0.0:
+		var color := Ui.RED if _hit_kill else Ui.ORANGE
+		for angle: float in [45.0, 135.0, 225.0, 315.0]:
+			var d := Vector2.from_angle(deg_to_rad(angle))
+			_line(nose + d * 14, nose + d * (34 if _hit_kill else 27), color, 4.0)
 
 
-## Shows which way the ship is really moving, or the way back when it is behind.
+func _stick(mid: Vector2) -> void:
+	var cursor := mid + session.pilot.cursor * STICK_RADIUS
+	draw_arc(mid, STICK_RADIUS, 0, TAU, 64, Color(Ui.ICE, 0.13), 2.0, true)
+	if session.pilot.cursor.length() > Pilot.DEADZONE:
+		draw_line(mid, cursor, Color(Ui.ICE, 0.22), 2.0, true)
+	draw_arc(cursor, 8.0, 0, TAU, 20, Color(Ui.WHITE, 0.9), 2.5, true)
+
+
+## Which way the ship is really moving, or the way back when that is behind.
 func _velocity_marker() -> void:
-	if ship.velocity.length() < 4.0:
+	var velocity := session.duel.fighters[0].flight.velocity
+	if velocity.length() < 4.0:
 		return
-	var way := ship.velocity.normalized()
+	var way := velocity.normalized()
+	var camera := session.camera
 	var ahead := way.dot(-camera.global_basis.z) > 0.0
-	var p := camera.unproject_position(camera.global_position + (way if ahead else -way) * 1000.0).round()
+	var p := camera.unproject_position(camera.global_position + (way if ahead else -way) * 1000.0)
 	if not Rect2(Vector2.ZERO, size).has_point(p):
 		return
-	var color := ICE if ahead else WARN
 	if ahead:
-		for q: Vector2 in [Vector2(-1, -4), Vector2(-1, 4), Vector2(-4, -1), Vector2(4, -1)]:
-			_bar(p.x + q.x, p.y + q.y, 3 if absf(q.x) == 1 else 1, 3 if absf(q.x) == 4 else 1, color)
-		for q: Vector2 in [Vector2(-3, -3), Vector2(2, -3), Vector2(-3, 3), Vector2(3, 3), Vector2(3, -3)]:
-			_bar(p.x + q.x, p.y + q.y, 1, 1, color)
-		_bar(p.x, p.y, 1, 1, color)
-		_bar(p.x - 8, p.y, 4, 1, color)
-		_bar(p.x + 5, p.y, 4, 1, color)
-		_bar(p.x, p.y - 8, 1, 4, color)
+		draw_arc(p, 10.0, 0, TAU, 24, Ui.ICE, 2.5, true)
+		for d: Vector2 in [Vector2.LEFT, Vector2.RIGHT, Vector2.UP]:
+			_line(p + d * 10, p + d * 20, Ui.ICE, 2.5)
 	else:
-		for i in range(-4, 5):
-			_bar(p.x + i, p.y + i, 1, 1, color)
-			_bar(p.x + i, p.y - i, 1, 1, color)
+		_line(p + Vector2(-9, -9), p + Vector2(9, 9), Color(Ui.ORANGE, 0.8), 2.5)
+		_line(p + Vector2(-9, 9), p + Vector2(9, -9), Color(Ui.ORANGE, 0.8), 2.5)
 
 
-func _speed(at: Vector2) -> void:
+func _gauges(mid: Vector2, me: Fighter) -> void:
+	var ship := me.flight
 	var speed := ship.velocity.length()
-	var tall := 96.0
-	var top := at.y - tall * 0.5
-	_bar(at.x - 1, top - 1, 6, tall + 2, BACK)
-	_bar(at.x - 60, at.y - 11, 54, 42, BACK)
-	var full := ship.stats.boost_speed
-	var fill := clampf(speed / full, 0, 1) * tall
-	_bar(at.x, top + tall - fill, 4, fill, WARN if speed > ship.stats.cruise_speed + 1.0 else ICE)
-	# Tick where the limiter holds the ship
-	var mark := top + tall - pilot.limiter * ship.stats.cruise_speed / full * tall
-	_bar(at.x - 4, mark, 12, 1, WHITE)
-	_text(Vector2(at.x - 8, at.y - 7), "%d" % roundi(speed), WHITE, 1.0, 2)
-	_text(Vector2(at.x - 8, at.y + 11), "M/S", DIM, 1.0)
-	_text(Vector2(at.x - 8, at.y + 21), "MAX %d" % roundi(pilot.limiter * ship.stats.cruise_speed), DIM, 1.0)
+	# Left: speed
+	var full := me.stats.boost_speed
+	_arc_gauge(mid, RING, 215, 145, 0, Ui.ICE)
+	_arc_gauge(mid, RING, 145, 215, speed / full, Ui.ORANGE if speed > me.stats.cruise_speed + 1.0 else Ui.ICE)
+	var limit := deg_to_rad(lerpf(145, 215, session.pilot.limiter * me.stats.cruise_speed / full))
+	_line(mid + Vector2.from_angle(limit) * (RING - 12), mid + Vector2.from_angle(limit) * (RING + 12), Ui.WHITE, 3.0)
+	_text(Vector2(mid.x - RING - 26, mid.y + 12), "%d" % roundi(speed), 60, Ui.WHITE, 1.0, Ui.TITLE)
+	_text(Vector2(mid.x - RING - 26, mid.y + 40), "M/S", 24, Ui.DIM, 1.0)
+	var mode := "BRAKING" if me.input.brake else "COUPLED" if session.pilot.coupled else "DECOUPLED"
+	_text(Vector2(mid.x - RING - 26, mid.y + 72), mode, 28, Ui.WHITE if me.input.brake else Ui.ICE if session.pilot.coupled else Ui.ORANGE, 1.0)
+	# Right: weapon energy inside, boost outside
+	_arc_gauge(mid, RING, 35, -35, me.energy, Ui.RED if me.energy < 0.15 else Ui.ORANGE)
+	_arc_gauge(mid, RING + 20, 35, -35, ship.boost_level, Ui.RED if ship.boost_locked else Ui.WHITE if ship.boosting else Ui.ICE, 6.0)
+	_text(Vector2(mid.x + RING + 40, mid.y - 8), "ENERGY", 24, Ui.ORANGE)
+	_text(Vector2(mid.x + RING + 40, mid.y + 22), "BOOST EMPTY" if ship.boost_locked else "BOOST", 24, Ui.RED if ship.boost_locked else Ui.ICE)
 
 
-func _boost(at: Vector2) -> void:
-	var tall := 96.0
-	var top := at.y - tall * 0.5
-	_bar(at.x - 5, top - 1, 6, tall + 2, BACK)
-	_bar(at.x + 4, at.y - 7, 42, 39, BACK)
-	var cells := 16
-	for c in cells:
-		if ship.boost_level * cells > c + 0.02:
-			_bar(at.x - 4, top + tall - (c + 1) * 6 + 1, 4, 5, WARN if ship.boosting or ship.boost_locked else ICE)
-	_text(Vector2(at.x + 8, at.y - 3), "BOOST", WARN if ship.boosting else DIM)
-	if ship.boost_locked:
-		_text(Vector2(at.x + 8, at.y + 7), "EMPTY", WARN)
-	var g := ship.acceleration.length() / 9.81
-	_text(Vector2(at.x + 8, at.y + 21), "%.1f G" % g, WHITE if g > 0.1 else DIM)
+func _health(at: Vector2, me: Fighter) -> void:
+	_text(at + Vector2(6, -14), me.stats.display_name, 38, Ui.WHITE, 0.0, Ui.TITLE)
+	var recharging := me.shield < me.stats.shield and me.since_hit > Fighter.SHIELD_DELAY
+	_bar(at.x, at.y, 330, 24, me.shield / me.stats.shield, Color("38b6ff") if not recharging else Color("8fe0ff"))
+	_text(at + Vector2(352, 22), "SHIELD %d" % ceili(me.shield), 26, Ui.ICE)
+	var health := me.hull / me.stats.hull
+	_bar(at.x - 10, at.y + 34, 330, 24, health, Ui.RED if health < 0.3 else Ui.WHITE)
+	_text(at + Vector2(342, 56), "HULL %d" % ceili(me.hull), 26, Ui.RED if health < 0.3 else Ui.WHITE)
 
 
-func _status(at: Vector2) -> void:
-	var mode := "COUPLED" if input.coupled else "DECOUPLED"
-	var tint := ICE if input.coupled else WARN
-	if input.brake:
-		mode = "BRAKE"
-		tint = WHITE
-	var w := PixelFont.width(mode) + 12
-	_bar(at.x - floorf(w * 0.5), at.y - 3, w, 13, BACK)
-	_bar(at.x - floorf(w * 0.5), at.y + 9, w, 1, tint)
-	_text(at, mode, tint, 0.5)
+func _target(mid: Vector2) -> void:
+	var foe := session.duel.fighters[1]
+	if not foe.is_alive():
+		return
+	var place := session.foe_place.origin
+	var distance := place.distance_to(session.ship_place.origin)
+	var spot: Variant = _on_screen(place)
+	if spot == null or not Rect2(Vector2.ZERO, size).grow(-40).has_point(spot):
+		_pointer(mid, place, Ui.RED, "%d M" % roundi(distance))
+		return
+	var p: Vector2 = spot
+	var lens := size.y / (2.0 * tan(deg_to_rad(session.camera.fov * 0.5)))
+	var r := clampf(foe.stats.collision_radius * 1.3 / distance * lens, 20.0, 260.0)
+	for s: Vector2 in [Vector2(-1, -1), Vector2(1, -1), Vector2(1, 1), Vector2(-1, 1)]:
+		var c := p + s * r
+		var arm := minf(r * 0.5, 22.0)
+		_line(c, c - Vector2(s.x * arm, 0), Ui.RED)
+		_line(c, c - Vector2(0, s.y * arm), Ui.RED)
+	_text(p + Vector2(0, -r - 40), "%s  %d M" % [session.foe_name, roundi(distance)], 26, Ui.WHITE, 0.5)
+	_bar(p.x - 52, p.y - r - 30, 104, 7, foe.shield / foe.stats.shield, Color("38b6ff"))
+	_bar(p.x - 55, p.y - r - 20, 104, 7, foe.hull / foe.stats.hull, Ui.RED)
+	# Where to aim, once for each bolt speed on board
+	var seen := {}
+	for gun in session.duel.fighters[0].guns:
+		var spec: Dictionary = Blaster.ALL[gun]
+		if seen.has(spec.speed):
+			continue
+		seen[spec.speed] = true
+		var lead: Variant = Duel.lead_point(session.duel.fighters[0], foe, spec.speed)
+		var at: Variant = _on_screen(lead) if lead != null else null
+		if at == null:
+			continue
+		var in_range: bool = distance < spec.range
+		var color := Color(spec.color, 1.0 if in_range else 0.35)
+		draw_line(p, at, Color(color, 0.25), 2.0, true)
+		draw_arc(at, 13.0, 0, TAU, 28, color, 3.0, true)
+		if in_range:
+			draw_circle(at, 3.0, color, true, -1.0, true)
 
 
-func _gate_marker() -> void:
-	var distance := gate_position.distance_to(ship.position)
-	var local := camera.global_transform.affine_inverse() * gate_position
-	var p := camera.unproject_position(gate_position).round() if local.z < -1.0 else Vector2.INF
-	if Rect2(Vector2.ZERO, size).grow(-14).has_point(p):
-		var r := 6.0
-		for s: Vector2 in [Vector2(-1, -1), Vector2(1, -1), Vector2(1, 1), Vector2(-1, 1)]:
-			var c := p + s * r
-			_bar(minf(c.x, c.x - s.x * 3), c.y, 4, 1, WARN)
-			_bar(c.x, minf(c.y, c.y - s.y * 3), 1, 4, WARN)
-		_text(p + Vector2(0, r + 4), "%dM" % roundi(distance), WARN, 0.5)
-	else: # an arrow on a circle, pointing toward it
-		var way := Vector2(local.x, -local.y).normalized()
-		if way == Vector2.ZERO:
-			way = Vector2.DOWN
-		var tip := size * 0.5 + way * 84.0
-		var side := way.orthogonal() * 5.0
-		draw_colored_polygon(PackedVector2Array([tip, tip - way * 8.0 + side, tip - way * 8.0 - side]), WARN)
-		_text(tip - way * 18.0 - Vector2(0, 3), "%dM" % roundi(distance), WARN, 0.5)
+## An arrow on a ring around the centre, for things out of view.
+func _pointer(mid: Vector2, world: Vector3, color: Color, note: String) -> void:
+	var local := session.camera.global_transform.affine_inverse() * world
+	var way := Vector2(local.x, -local.y).normalized()
+	if way == Vector2.ZERO:
+		way = Vector2.DOWN
+	var tip := mid + way * 250.0
+	var side := way.orthogonal() * 15.0
+	draw_colored_polygon(PackedVector2Array([tip, tip - way * 26 + side, tip - way * 18, tip - way * 26 - side]), color)
+	_text(tip - way * 58 + Vector2(0, 9), note, 26, color, 0.5)
 
 
-func _lap() -> void:
-	_text(Vector2(8, 8), "GATE %d/%d" % [gate_index + 1, gate_count], WARN)
-	_text(Vector2(8, 19), "LAP  " + ("--" if lap_time < 0.0 else clock(lap_time)), WHITE)
-	_text(Vector2(8, 30), "BEST " + ("--" if best_lap <= 0.0 else clock(best_lap)), DIM)
+func _gate_marker(mid: Vector2) -> void:
+	var at := session.gate_position()
+	var note := "%d M" % roundi(at.distance_to(session.ship_place.origin))
+	var spot: Variant = _on_screen(at)
+	if spot == null or not Rect2(Vector2.ZERO, size).grow(-40).has_point(spot):
+		_pointer(mid, at, Ui.ORANGE, note)
+		return
+	var p: Vector2 = spot
+	draw_polyline(PackedVector2Array([p + Vector2(0, -16), p + Vector2(16, 0), p + Vector2(0, 16), p + Vector2(-16, 0), p + Vector2(0, -16)]), Ui.ORANGE, 3.0, true)
+	_text(p + Vector2(0, 44), note, 26, Ui.ORANGE, 0.5)
 
 
-static func clock(t: float) -> String:
+## A flat disc seen at an angle. Stalks show how far above or below things are.
+func _radar(at: Vector2) -> void:
+	var w := 128.0
+	var tilt := 0.42
+	draw_set_transform(at, 0.0, Vector2(1.0, tilt))
+	draw_circle(Vector2.ZERO, w, Color(0.03, 0.07, 0.15, 0.6), true, -1.0, true)
+	draw_arc(Vector2.ZERO, w, 0, TAU, 56, Color(Ui.ICE, 0.7), 3.0, true)
+	draw_arc(Vector2.ZERO, w * 0.5, 0, TAU, 40, Color(Ui.ICE, 0.25), 2.0, true)
+	draw_line(Vector2.ZERO, Vector2(-w * 0.62, -w * 0.78), Color(Ui.ICE, 0.25), 2.0, true)
+	draw_line(Vector2.ZERO, Vector2(w * 0.62, -w * 0.78), Color(Ui.ICE, 0.25), 2.0, true)
+	draw_set_transform(Vector2.ZERO)
+	draw_colored_polygon(PackedVector2Array([at + Vector2(0, -6), at + Vector2(6, 5), at + Vector2(-6, 5)]), Ui.WHITE)
+	var inverse := session.ship_place.affine_inverse()
+	if session.duel.practice:
+		_blip(at, w, tilt, inverse * session.gate_position(), Ui.ORANGE)
+	elif session.duel.fighters[1].is_alive():
+		_blip(at, w, tilt, inverse * session.foe_place.origin, Ui.RED)
+
+
+func _blip(at: Vector2, w: float, tilt: float, local: Vector3, color: Color) -> void:
+	var scaled := local / RADAR_RANGE
+	if scaled.length() > 1.0:
+		scaled = scaled.normalized()
+	# Square root spacing gives the close, busy part more room.
+	scaled *= 1.0 / sqrt(maxf(scaled.length(), 0.02))
+	var foot := at + Vector2(scaled.x * w, scaled.z * w * tilt)
+	var top := foot - Vector2(0, scaled.y * w * 0.6)
+	_line(foot, top, Color(color, 0.7), 2.0)
+	draw_circle(top, 6.0, color, true, -1.0, true)
+
+
+func _damage_arcs(mid: Vector2) -> void:
+	for h in _hurt:
+		var local: Vector3 = session.camera.global_basis.inverse() * h.from
+		var flat := Vector2(local.x, -local.y)
+		if flat.length() < 0.12:
+			flat = Vector2.DOWN if local.z > 0.0 else Vector2.UP
+		var angle := flat.angle()
+		draw_arc(mid, 215.0, angle - 0.32, angle + 0.32, 20, Color(Ui.RED, minf(h.left * 1.6, 0.9)), 10.0, true)
+
+
+func _scoreboard(mid: Vector2) -> void:
+	if session.duel.practice:
+		var gates := session.arena.gates.size()
+		_text(Vector2(64, 76), "GATE %d / %d" % [session.next_gate + 1, gates], 44, Ui.ORANGE, 0.0, Ui.TITLE)
+		_text(Vector2(64, 116), "LAP   " + ("--" if session.lap < 0.0 else clock_text(session.lap)), 32, Ui.WHITE)
+		_text(Vector2(64, 150), "BEST  " + ("--" if session.settings.best_lap <= 0.0 else clock_text(session.settings.best_lap)), 32, Ui.DIM)
+		return
+	_text(Vector2(mid.x - 118, 62), "YOU", 38, Ui.WHITE, 1.0, Ui.TITLE)
+	_text(Vector2(mid.x + 118, 62), session.foe_name, 38, Ui.RED, 0.0, Ui.TITLE)
+	for i in Duel.WINS:
+		_slab(mid.x - 38 - i * 26, 38, 18, 24, Ui.WHITE if session.duel.score[0] > i else Color(1, 1, 1, 0.16))
+		_slab(mid.x + 14 + i * 26, 38, 18, 24, Ui.RED if session.duel.score[1] > i else Color(1, 1, 1, 0.16))
+
+
+static func clock_text(t: float) -> String:
 	return "%d:%05.2f" % [int(t / 60.0), fmod(t, 60.0)]
 
 
 func _help() -> void:
-	var lines := ["W S  THRUST", "A D  STRAFE", "SPACE CTRL  UP DOWN", "MOUSE  TURN", "Q E  ROLL", "SHIFT  BOOST",
-		"X  BRAKE", "C  COUPLED ON/OFF", "WHEEL  SPEED LIMIT", "V  VIEW", "R  RESET", "H  HIDE THIS"]
-	var y := size.y - lines.size() * 10 - 6
-	_bar(4, y - 4, 124, lines.size() * 10 + 6, BACK)
-	for line: String in lines:
-		_text(Vector2(8, y), line, DIM)
-		y += 10
+	var lines := [["LEFT MOUSE", "FIRE"], ["MOUSE", "TURN"], ["W / S", "FORWARD / BACK"], ["A / D", "STRAFE"], ["SPACE / CTRL", "UP / DOWN"],
+		["Q / E", "ROLL"], ["SHIFT", "BOOST"], ["X", "BRAKE"], ["C", "COUPLED ON / OFF"], ["WHEEL", "SPEED LIMIT"], ["V", "VIEW"], ["ALT", "LOOK AROUND"], ["H", "HIDE THIS"]]
+	var y := size.y - 34.0 - lines.size() * 29.0
+	draw_rect(Rect2(size.x - 372, y - 34, 346, lines.size() * 29.0 + 22), Color(0.03, 0.06, 0.13, 0.55))
+	for line: Array in lines:
+		_text(Vector2(size.x - 232, y), line[0], 23, Ui.WHITE, 1.0)
+		_text(Vector2(size.x - 212, y), line[1], 23, Ui.DIM)
+		y += 29.0

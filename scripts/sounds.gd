@@ -1,0 +1,64 @@
+class_name Sounds
+extends Node
+## Plays effects from a small pool of voices, plus the two engine loops.
+
+const VOICES := 16
+const LEVEL := { ## decibels, on top of the master volume
+	"pulse": -13.0, "repeater": -15.0, "cannon": -7.0, "scatter": -9.0, "shield_hit": -5.0, "hull_hit": -7.0,
+	"hit_confirm": 0.0, "impact": -5.0, "explosion": 0.0, "lock_warning": -18.0, "count": -12.0, "go": -9.0,
+	"ui_move": -8.0, "ui_accept": -12.0, "ui_back": -13.0, "win": -5.0, "lose": -6.0,
+}
+
+var _streams := {}
+var _voices: Array[AudioStreamPlayer] = []
+var _next := 0
+var _engine := AudioStreamPlayer.new()
+var _boost := AudioStreamPlayer.new()
+
+
+func _init() -> void:
+	for id: String in LEVEL:
+		_streams[id] = load("res://sounds/%s.wav" % id)
+	for i in VOICES:
+		var voice := AudioStreamPlayer.new()
+		add_child(voice)
+		_voices.append(voice)
+	for pair: Array in [[_engine, "engine_loop"], [_boost, "boost_loop"]]:
+		var stream: AudioStreamWAV = load("res://sounds/%s.wav" % pair[1])
+		stream.loop_mode = AudioStreamWAV.LOOP_FORWARD
+		stream.loop_begin = 0
+		stream.loop_end = roundi(stream.get_length() * stream.mix_rate)
+		pair[0].stream = stream
+		pair[0].volume_db = -80.0
+		add_child(pair[0])
+
+
+## `distance` in metres makes far things quieter.
+func play(id: String, distance := 0.0, pitch := 1.0) -> void:
+	var fall := -minf(distance / 40.0, 28.0)
+	if fall < -26.0:
+		return
+	var voice := _voices[_next]
+	_next = (_next + 1) % VOICES
+	voice.stream = _streams[id]
+	voice.volume_db = LEVEL[id] + fall
+	voice.pitch_scale = pitch
+	voice.play()
+
+
+func set_engine(on: bool, thrust := 0.0, boosting := false, dt := 1.0) -> void:
+	for p: AudioStreamPlayer in [_engine, _boost]:
+		if on and not p.playing:
+			p.play()
+		elif not on and p.playing:
+			p.stop()
+	if on:
+		var ease := 1.0 - exp(-6.0 * dt)
+		_engine.volume_db = lerpf(_engine.volume_db, lerpf(-25.0, -15.0, thrust), ease)
+		_engine.pitch_scale = lerpf(_engine.pitch_scale, lerpf(0.8, 1.15, thrust), ease)
+		_boost.volume_db = lerpf(_boost.volume_db, -14.0 if boosting else -60.0, ease)
+
+
+static func set_volume(level: float) -> void:
+	AudioServer.set_bus_volume_db(0, linear_to_db(maxf(level, 0.0001)))
+	AudioServer.set_bus_mute(0, level <= 0.0)

@@ -1,0 +1,75 @@
+class_name Fighter
+extends RefCounted
+## One combatant: a flying ship plus its guns, weapon energy, shield and hull.
+
+const SHIELD_DELAY := 5.0 ## seconds without a hit before the shield refills
+const SHIELD_RATE := 14.0
+const ENERGY_DELAY := 0.7
+const ENERGY_REFILL := 3.5 ## seconds from empty to full
+
+var stats: ShipStats
+var flight: FlightModel
+var guns: Array[String] = []
+var cooldowns: Array[float] = []
+var energy := 1.0
+var hull := 0.0
+var shield := 0.0
+var input := ShipInput.new()
+var aim_assist := 0.0 ## degrees the guns may swivel toward the lead point
+var rng := RandomNumberGenerator.new()
+
+# Totals for the results screen
+var shots := 0
+var hits := 0
+var damage_dealt := 0.0
+
+var since_hit := 99.0
+var since_shot := 99.0
+
+
+func _init(ship_id: String, loadout: Array[String]) -> void:
+	stats = ShipStats.by_id(ship_id)
+	flight = FlightModel.new(stats)
+	for slot in stats.gun_slots.size():
+		guns.append(loadout[slot % loadout.size()] if loadout else "pulse")
+		cooldowns.append(0.0)
+
+
+func reset(at: Transform3D) -> void:
+	flight.position = at.origin
+	flight.rotation = at.basis.get_rotation_quaternion()
+	flight.velocity = Vector3.ZERO
+	flight.turn_velocity = Vector3.ZERO
+	flight.acceleration = Vector3.ZERO
+	flight.boost_level = 1.0
+	flight.boost_locked = false
+	flight.boosting = false
+	hull = stats.hull
+	shield = stats.shield
+	energy = 1.0
+	since_hit = 99.0
+	since_shot = 99.0
+	cooldowns.fill(0.0)
+	input = ShipInput.new()
+
+
+func is_alive() -> bool:
+	return hull > 0.0
+
+
+func recover(dt: float) -> void:
+	since_hit += dt
+	since_shot += dt
+	if since_hit > SHIELD_DELAY:
+		shield = minf(shield + SHIELD_RATE * dt, stats.shield)
+	if since_shot > ENERGY_DELAY:
+		energy = minf(energy + dt / ENERGY_REFILL, 1.0)
+	for i in cooldowns.size():
+		cooldowns[i] -= dt
+
+
+func take_damage(amount: float) -> void:
+	since_hit = 0.0
+	var absorbed := minf(shield, amount)
+	shield -= absorbed
+	hull = maxf(hull - (amount - absorbed), 0.0)

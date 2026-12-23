@@ -7,4 +7,5 @@ var turn := Vector3.ZERO ## x pitch up, y yaw right, z roll right; each -1..1
 var boost := false
 var brake := false
 var coupled := true
+var fire := false
 var limiter := 1.0 ## fraction of cruise speed the pilot allows

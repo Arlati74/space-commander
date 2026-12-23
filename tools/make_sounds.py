@@ -1,0 +1,340 @@
+#!/usr/bin/env python3
+"""Synthesise the game's sound effects into ../sounds/*.wav (mono, 16-bit, 44.1 kHz).
+
+Deterministic: every sound seeds its own generator from SEED and its name.
+"""
+import os
+import wave
+import zlib
+
+import numpy as np
+
+SR = 44100
+SEED = 1234
+OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "sounds")
+
+
+# ---------- building blocks ----------
+
+def rng(name):
+    return np.random.default_rng([SEED, zlib.crc32(name.encode())])
+
+
+def times(dur):
+    return np.arange(int(round(dur * SR))) / SR
+
+
+def shape(x, lo=0.0, hi=20000.0, order=4):
+    """Zero-phase band-limit in the frequency domain (periodic, so loop safe)."""
+    n = len(x)
+    f = np.fft.rfftfreq(n, 1 / SR)
+    g = 1.0 / np.sqrt(1.0 + (f / hi) ** (2 * order))
+    if lo > 0:
+        r = (f / lo) ** (2 * order)
+        g *= np.sqrt(r / (1.0 + r))
+    g[0] = 0.0
+    return np.fft.irfft(np.fft.rfft(x) * g, n)
+
+
+def noise(r, n, lo=0.0, hi=20000.0, order=4):
+    """Band-limited noise at unit RMS. Built circularly, so it is periodic."""
+    x = shape(r.standard_normal(n), lo, hi, order)
+    return x / np.sqrt(np.mean(x * x))
+
+
+def phase(freq):
+    """Integrate a per-sample frequency curve."""
+    return 2 * np.pi * np.cumsum(freq) / SR
+
+
+def tone(freq, partials=(1.0,)):
+    """Additive oscillator; partials above 9 kHz are dropped to avoid aliasing."""
+    freq = np.asarray(freq, float)
+    ph = phase(freq)
+    y = np.zeros(len(freq))
+    for k, a in enumerate(partials, 1):
+        y += a * np.sin(k * ph) * (k * freq < 9000)
+    return y
+
+
+def sweep(t, f0, f1, tau):
+    return f1 + (f0 - f1) * np.exp(-t / tau)
+
+
+def env(t, attack, decay):
+    """Smooth attack followed by exponential decay."""
+    return np.minimum(1.0, t / attack) * np.exp(-np.maximum(0.0, t - attack) / decay)
+
+
+def place(buf, x, at):
+    i = int(round(at * SR))
+    n = min(len(x), len(buf) - i)
+    buf[i:i + n] += x[:n]
+
+
+def echo(x, delay, gain, repeats=2, hi=4000.0):
+    y = x.copy()
+    tap = x
+    for k in range(1, repeats + 1):
+        tap = shape(np.pad(tap, (0, 2048)), 0, hi, 2)[:len(x)]
+        d = int(delay * k * SR)
+        if d < len(x):
+            y[d:] += gain ** k * tap[:len(x) - d]
+    return y
+
+
+def fade(x, fin=0.002, fout=0.012):
+    y = x.copy()
+    a, b = int(fin * SR), int(fout * SR)
+    y[:a] *= 0.5 - 0.5 * np.cos(np.pi * np.arange(a) / a)
+    y[-b:] *= 0.5 + 0.5 * np.cos(np.pi * np.arange(b) / b)
+    return y
+
+
+def finish(x, peak_db=-3.0, loop=False, fin=0.001, fout=0.012):
+    if loop:
+        x = x - np.mean(x)
+    else:
+        x = shape(np.pad(x, (4096, 4096)), 18.0, 16000.0, 2)[4096:-4096]
+        x = fade(x, fin, min(fout, len(x) / SR / 3))
+        # remove residual DC with a window that leaves the end points at zero
+        w = np.hanning(len(x))
+        x = x - w * (np.sum(x) / np.sum(w))
+    return x * (10 ** (peak_db / 20) / np.max(np.abs(x)))
+
+
+def soft(x, drive):
+    """Gentle saturation, on a normalised signal."""
+    return np.tanh(drive * x / np.max(np.abs(x))) / np.tanh(drive)
+
+
+# ---------- loops (every component has a whole number of cycles) ----------
+
+def periodic_sine(t, f, ph=0.0):
+    dur = len(t) / SR
+    return np.sin(2 * np.pi * (round(f * dur) / dur) * t + ph)
+
+
+def engine_loop():
+    r = rng("engine_loop")
+    t = times(2.0)
+    n = len(t)
+    rumble = noise(r, n, 25, 140, 3) + 0.35 * noise(r, n, 140, 600, 2)
+    rumble *= 1 + 0.12 * periodic_sine(t, 3.0) + 0.07 * periodic_sine(t, 7.5, 1.0)
+    hum = (periodic_sine(t, 48) + 0.6 * periodic_sine(t, 48.5, 2.0)
+           + 0.45 * periodic_sine(t, 96.5, 0.7) + 0.2 * periodic_sine(t, 145, 1.9))
+    return finish(0.55 * rumble + 0.55 * hum, loop=True)
+
+
+def boost_loop():
+    r = rng("boost_loop")
+    t = times(2.0)
+    n = len(t)
+    roar = noise(r, n, 180, 1800, 2)
+    hiss = noise(r, n, 1800, 5500, 2)
+    body = noise(r, n, 60, 250, 3)
+    flutter = 1 + 0.18 * noise(r, n, 8, 30, 2)
+    whine = periodic_sine(t, 220) + periodic_sine(t, 221.5, 1.3) + 0.5 * periodic_sine(t, 331, 0.4)
+    x = (roar + 0.28 * hiss + 0.55 * body) * flutter + 0.18 * whine
+    return finish(x, loop=True)
+
+
+# ---------- weapons ----------
+
+def pulse():
+    r = rng("pulse")
+    t = times(0.22)
+    f = sweep(t, 1900, 230, 0.05)
+    y = tone(f, (1, 0.45, 0.22, 0.1)) + 0.6 * tone(f * 1.012, (1, 0.3))
+    y += 0.5 * noise(r, len(t), 1500, 6000) * np.exp(-t / 0.006)
+    y = y * env(t, 0.002, 0.055)
+    return finish(echo(y, 0.031, 0.25), fout=0.03)
+
+
+def repeater():
+    r = rng("repeater")
+    t = times(0.10)
+    f = sweep(t, 1400, 420, 0.022)
+    y = tone(f, (1, 0.3, 0.12)) * env(t, 0.0015, 0.022)
+    y += 0.3 * noise(r, len(t), 1200, 5000) * env(t, 0.001, 0.008)
+    return finish(y, fout=0.02)
+
+
+def crackle(r, t, rate, lo, hi, width=0.0015):
+    """Sparse random bursts of band-limited noise."""
+    gate = np.zeros(len(t))
+    k = int(rate * len(t) / SR)
+    gate[r.integers(0, len(t), k)] = r.uniform(0.3, 1.0, k)
+    m = int(width * 6 * SR)
+    gate = np.convolve(gate, np.exp(-np.arange(m) / (width * SR)))[:len(t)]
+    return noise(r, len(t), lo, hi) * gate
+
+
+def cannon():
+    r = rng("cannon")
+    t = times(0.6)
+    boom = tone(sweep(t, 160, 42, 0.07), (1, 0.35, 0.15)) * env(t, 0.003, 0.17)
+    thump = noise(r, len(t), 40, 500, 3) * env(t, 0.002, 0.06)
+    zap = tone(sweep(t, 900, 110, 0.08), (1, 0.4, 0.25)) * env(t, 0.002, 0.08)
+    spark = crackle(r, t, 140, 1500, 6500) * env(t, 0.004, 0.16)
+    y = soft(boom + 0.35 * thump, 1.8) + 0.25 * zap + 0.16 * spark
+    return finish(y, fout=0.08)
+
+
+def scatter():
+    r = rng("scatter")
+    t = times(0.35)
+    n = len(t)
+    y = noise(r, n, 250, 3500, 2) * env(t, 0.002, 0.055)
+    y += 0.5 * noise(r, n, 3500, 8000, 2) * env(t, 0.001, 0.025)
+    y += 1.6 * tone(sweep(t, 220, 60, 0.04), (1, 0.3)) * env(t, 0.002, 0.07)
+    y += 0.35 * crackle(r, t, 90, 800, 5000) * env(t, 0.01, 0.09)
+    return finish(echo(soft(y, 2.0), 0.043, 0.3), fout=0.06)
+
+
+# ---------- hits ----------
+
+def partial_bank(t, spec):
+    """spec: (frequency, amplitude, decay) triples."""
+    return sum(a * np.sin(2 * np.pi * f * t) * np.exp(-t / d) for f, a, d in spec)
+
+
+def shield_hit():
+    r = rng("shield_hit")
+    t = times(0.3)
+    y = partial_bank(t, [(1180, 1.0, 0.075), (1193, 0.7, 0.075), (1975, 0.55, 0.05),
+                         (2790, 0.35, 0.035), (3640, 0.18, 0.025), (590, 0.4, 0.09)])
+    y *= 1 + 0.35 * np.sin(2 * np.pi * 55 * t) * np.exp(-t / 0.08)
+    y += 0.8 * noise(r, len(t), 2000, 7000) * np.exp(-t / 0.008)
+    y *= np.minimum(1, t / 0.0015)
+    return finish(echo(y, 0.037, 0.25), fout=0.05)
+
+
+def hull_hit():
+    r = rng("hull_hit")
+    t = times(0.3)
+    y = partial_bank(t, [(187, 1.0, 0.07), (293, 0.8, 0.05), (471, 0.65, 0.04),
+                         (733, 0.45, 0.028), (1109, 0.3, 0.018), (92, 0.9, 0.06)])
+    y += 0.9 * noise(r, len(t), 300, 3000, 2) * np.exp(-t / 0.012)
+    y *= np.minimum(1, t / 0.0015)
+    return finish(soft(y, 1.6), fout=0.05)
+
+
+def hit_confirm():
+    r = rng("hit_confirm")
+    t = times(0.08)
+    y = np.sin(2 * np.pi * 2100 * t) + 0.5 * np.sin(2 * np.pi * 3150 * t)
+    y *= env(t, 0.001, 0.011)
+    y += 0.25 * noise(r, len(t), 2500, 7000) * env(t, 0.0005, 0.003)
+    return finish(y, -10.0, fout=0.02)
+
+
+def impact():
+    r = rng("impact")
+    t = times(0.6)
+    n = len(t)
+    y = 1.4 * tone(sweep(t, 120, 38, 0.06), (1, 0.4)) * env(t, 0.003, 0.14)
+    y += noise(r, n, 80, 1200, 2) * env(t, 0.002, 0.07)
+    y += 0.5 * crackle(r, t, 110, 300, 4000, 0.004) * env(t, 0.02, 0.15)
+    y += 0.35 * partial_bank(t, [(143, 1.0, 0.12), (347, 0.6, 0.07), (611, 0.3, 0.05)])
+    return finish(soft(y, 2.2), fout=0.1)
+
+
+def explosion():
+    r = rng("explosion")
+    t = times(2.2)
+    n = len(t)
+    boom = tone(sweep(t, 95, 30, 0.25), (1, 0.4, 0.15)) * env(t, 0.006, 0.45)
+    blast = noise(r, n, 60, 3500, 2) * env(t, 0.003, 0.12)
+    tail = noise(r, n, 30, 450, 2) * env(t, 0.03, 0.55)
+    debris = crackle(r, t, 45, 400, 3500, 0.006) * env(t, 0.1, 0.5)
+    y = soft(1.5 * boom + 0.55 * blast + 0.5 * tail, 2.0) + 0.09 * debris
+    return finish(echo(y, 0.11, 0.3, 3, 1500), fout=0.4)
+
+
+# ---------- beeps, UI, jingles ----------
+
+def note(dur, f, partials=(1, 0.3, 0.1), attack=0.004, decay=None, release=0.012, detune=0.0):
+    t = times(dur)
+    y = tone(np.full(len(t), float(f)), partials)
+    if detune:
+        y = 0.65 * y + 0.35 * tone(np.full(len(t), f * (1 + detune)), partials)
+    e = env(t, attack, decay if decay else 1e9)
+    return fade(y * e, 0.001, release)
+
+
+def lock_warning():
+    y = np.zeros(len(times(0.25)))
+    place(y, note(0.11, 988, (1, 0.25, 0.08)), 0.0)
+    place(y, note(0.12, 1319, (1, 0.2)), 0.125)
+    return finish(y)
+
+
+def count():
+    return finish(note(0.18, 660, decay=0.12, release=0.04))
+
+
+def go():
+    y = note(0.5, 1320, (1, 0.25, 0.06), decay=0.22, release=0.1, detune=0.004)
+    y += 0.4 * note(0.5, 660, decay=0.2, release=0.1)
+    return finish(y)
+
+
+def ui_move():
+    return finish(note(0.05, 1250, (1, 0.2), 0.002, 0.009), -10.0)
+
+
+def ui_accept():
+    y = np.zeros(len(times(0.2)))
+    place(y, note(0.09, 523.25, (1, 0.4, 0.15), decay=0.07, release=0.025, detune=0.003), 0.0)
+    place(y, note(0.13, 783.99, (1, 0.4, 0.15), decay=0.07, release=0.03, detune=0.003), 0.068)
+    return finish(y)
+
+
+def ui_back():
+    y = np.zeros(len(times(0.16)))
+    place(y, note(0.075, 440.0, (1, 0.35, 0.1), decay=0.06, release=0.02), 0.0)
+    place(y, note(0.10, 293.66, (1, 0.35, 0.1), decay=0.06, release=0.025), 0.058)
+    return finish(y)
+
+
+def jingle(dur, notes):
+    y = np.zeros(len(times(dur)))
+    for at, length, f, amp in notes:
+        place(y, amp * note(length, f, (1, 0.4, 0.18, 0.07), 0.008,
+                            length * 0.55, min(0.15, length * 0.4), 0.004), at)
+    return echo(y, 0.13, 0.25, 3)
+
+
+def win():
+    notes = [(0.00, 0.20, 523.25, 0.8), (0.13, 0.20, 659.25, 0.8), (0.26, 0.20, 783.99, 0.85),
+             (0.42, 0.95, 1046.5, 0.8), (0.42, 0.95, 783.99, 0.5), (0.42, 0.95, 659.25, 0.5),
+             (0.42, 0.95, 261.63, 0.55)]
+    return finish(jingle(1.6, notes), fout=0.15)
+
+
+def lose():
+    notes = [(0.00, 0.34, 392.0, 0.8), (0.27, 0.34, 349.23, 0.8), (0.54, 0.34, 311.13, 0.8),
+             (0.82, 0.70, 261.63, 0.8), (0.82, 0.70, 155.56, 0.55), (0.82, 0.70, 130.81, 0.55)]
+    return finish(jingle(1.6, notes), fout=0.15)
+
+
+SOUNDS = [engine_loop, boost_loop, pulse, repeater, cannon, scatter, shield_hit, hull_hit,
+          hit_confirm, impact, explosion, lock_warning, count, go, ui_move, ui_accept,
+          ui_back, win, lose]
+
+
+def write(name, x):
+    pcm = np.round(np.clip(x, -1, 1) * 32767).astype("<i2")
+    with wave.open(os.path.join(OUT, name + ".wav"), "wb") as w:
+        w.setnchannels(1)
+        w.setsampwidth(2)
+        w.setframerate(SR)
+        w.writeframes(pcm.tobytes())
+
+
+if __name__ == "__main__":
+    os.makedirs(OUT, exist_ok=True)
+    for fn in SOUNDS:
+        write(fn.__name__, fn())
+    print("wrote %d files to %s" % (len(SOUNDS), os.path.normpath(OUT)))
