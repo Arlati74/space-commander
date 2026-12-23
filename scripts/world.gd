@@ -1,7 +1,7 @@
 class_name World
 extends Node3D
 ## Holds the map being shown. Maps are built when first needed and then kept,
-## except the surface, which is a new one every time.
+## except planets for low flying, whose land is new every time.
 
 var arena: Arena
 var view: MapView
@@ -18,14 +18,14 @@ func _init() -> void:
 
 
 func use(map: String) -> void:
-	if arena and arena.map == map and map != "surface":
+	if arena and arena.map == map:
 		return
 	if view:
 		remove_child(view)
 		if arena is Surface:
 			view.queue_free()
-	if map == "surface":
-		var land := Surface.new(randi() % 1000000)
+	if Planets.knows(map):
+		var land := Surface.new(randi() % 1000000, Planets.resolve(map))
 		var drawn := SurfaceView.new(land)
 		arena = land
 		view = drawn

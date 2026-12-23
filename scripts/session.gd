@@ -7,6 +7,7 @@ signal finished(won: bool)
 
 const CORRECTION_FADE := 0.86 ## per tick, how much of a network correction still shows
 const FAR_OUT := 4000.0 ## metres from zero where the endless land is moved back
+const LOW := 120.0 ## metres above the ground that still count as low
 const WRECK_SECONDS := 1.5 ## before a new start after hitting the ground
 const WATCH_AWAY := Vector3(0, 6, 26)
 
@@ -25,7 +26,7 @@ var menu_open := false ## online the match goes on behind the menu
 var next_gate := 0
 var lap := -1.0
 var land: Surface ## when flying low over a planet, else null
-var run := 0.0 ## metres through canyons since the last crash
+var run := 0.0 ## metres flown low since the last crash
 var places: Array[Transform3D] = [] ## every ship, smoothed for drawing
 var watching := -1 ## a team mate to follow after being shot down
 var fly: Callable ## tests put an AI in the player's seat with this
@@ -91,6 +92,8 @@ func begin(ship: String, guns: Array[String], foe_ship := "", skill := "", map :
 	var match_up := Duel.new(world.arena, everyone, randi(), foe_ship == "")
 	match_up.wreck_speed = Surface.CRASH if land else 0.0
 	_start(match_up, 0)
+	if land:
+		_hud.toast(Planets.title(land.planet), Ui.WHITE, 3.0)
 
 
 ## A match from a lobby, hosted here or elsewhere. See Net.start_match for `spec`.
@@ -480,7 +483,7 @@ func _step_low(from: Vector3, dt: float) -> void:
 			restart_flight()
 		return
 	var ship := mine().flight
-	if land.in_canyon(ship.position):
+	if land.in_canyon(ship.position) or land.above_ground(ship.position) < LOW:
 		run += Vector2(ship.position.x - from.x, ship.position.z - from.z).length()
 	if Vector2(ship.position.x, ship.position.z).length() > FAR_OUT:
 		var by := -land.recentre(ship.position)
@@ -493,7 +496,7 @@ func _step_low(from: Vector3, dt: float) -> void:
 		_effects.shift(by)
 
 
-## Ends a run through the canyons, and remembers it if it was the longest.
+## Ends a low run, and remembers it if it was the longest.
 func _keep_run() -> void:
 	if land and run > settings.best_run:
 		settings.best_run = run

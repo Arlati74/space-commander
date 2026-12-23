@@ -14,9 +14,13 @@ func check(ok: bool, what: String) -> void:
 
 func _initialize() -> void:
 	_same_everywhere(); _solid(); _speed()
-	for ship in ShipStats.IDS:
-		_follow(ship, false)
-	_follow("skua", true)
+	# Every planet; each can be asked for alone, so that they can run side by side.
+	var only := OS.get_cmdline_user_args()
+	for planet in Planets.IDS:
+		if only.is_empty() or planet in only:
+			for ship in ShipStats.IDS:
+				_follow(planet, ship, false)
+			_follow(planet, "skua", true)
 	print("%d failed" % failures)
 	quit(1 if failures else 0)
 
@@ -37,14 +41,20 @@ func _same_everywhere() -> void:
 
 
 func _solid() -> void:
-	var land := Surface.new(3)
+	for planet in Planets.IDS:
+		_solid_on(planet)
+
+
+func _solid_on(planet: String) -> void:
+	var land := Surface.new(3, planet)
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 2
 	var sunk := 0
 	var types := [0, 0]
-	for n in 300:
+	for n in 100:
 		var f := FlightModel.new(Surface.tuned("kestrel"))
-		f.position = Vector3(rng.randf_range(-6000, 6000), 420, rng.randf_range(-6000, 6000))
+		f.position = Vector3(rng.randf_range(-6000, 6000), 0, rng.randf_range(-6000, 6000))
+		f.position.y = land.ground(f.position.x, f.position.z).w + 170.0
 		f.velocity = Vector3(rng.randfn(), -1.0, rng.randfn()).normalized() * 600.0
 		var idle := ShipInput.new()
 		idle.coupled = false
@@ -53,11 +63,18 @@ func _solid() -> void:
 			land.collide(f)
 			if land.above_ground(f.position) < -0.5:
 				sunk += 1
-	check(sunk == 0, "nothing gets under the ground: %d" % sunk)
+	check(sunk == 0, "nothing gets under the ground on %s: %d" % [planet, sunk])
 	for x in range(-20, 20):
 		for z in range(-20, 20):
 			for o in land.obstacles(Vector2i(x, z)):
 				types[int(o.radius == 0.0)] += 1
+	var tallest := 0.0
+	var high := 0
+	for n in 4000:
+		var h := land.height(n * 173.0, n * 311.0)
+		tallest = maxf(tallest, h)
+		high += int(h > Surface.DEPTH + 250.0)
+	print("      %s: tallest %.0f m, mountains on %d%% of the land" % [planet, tallest, high / 40])
 	print("      %d spires and %d bridges in 1600 chunks" % types)
 
 
@@ -75,15 +92,15 @@ func _speed() -> void:
 	print("      collide: %.0f us" % ((Time.get_ticks_usec() - start) / 200.0))
 
 
-func _follow(ship: String, boost: bool) -> void:
+func _follow(planet: String, ship: String, boost: bool) -> void:
 	var crashes := 0
 	var scrapes := 0
 	var flown := 0.0
 	var top := 0.0
 	var stuck := 0
 	var causes := {}
-	for seed_value in 5:
-		var land := Surface.new(seed_value + 10)
+	for seed_value in 4:
+		var land := Surface.new(seed_value + 10, planet)
 		var f := FlightModel.new(Surface.tuned(ship))
 		f.position = land.spawn.origin
 		f.rotation = land.spawn.basis.get_rotation_quaternion()
@@ -111,5 +128,5 @@ func _follow(ship: String, boost: bool) -> void:
 			flown += f.velocity.length() * DT
 			if f.position.length() > 4000.0:
 				f.position -= land.recentre(f.position)
-	print("      %s%s: %.0f km, top %.0f m/s, %d crashes, %d scrapes, slow for %d ticks, hit %s" % [ship, " boosting" if boost else "", flown / 1000.0, top, crashes, scrapes, stuck, causes])
+	print("      %s: %s%s: %.0f km, top %.0f m/s, %d crashes, %d scrapes, slow for %d ticks, hit %s" % [planet, ship, " boosting" if boost else "", flown / 1000.0, top, crashes, scrapes, stuck, causes])
 	check(crashes <= flown / 1000.0 / (3.0 if boost else 6.0), "%s%s can follow the canyons" % [ship, " boosting" if boost else ""])

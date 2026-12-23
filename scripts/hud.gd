@@ -134,7 +134,7 @@ func _draw() -> void:
 func _text(at: Vector2, text: String, font_size: int, color: Color, align := 0.0, font: Font = Ui.STRONG) -> void:
 	var w := font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x
 	var p := Vector2(at.x - w * align, at.y)
-	draw_string_outline(font, p, text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, 6, Color(0.01, 0.02, 0.06, 0.55 * color.a))
+	draw_string_outline(font, p, text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, 9 if session.land else 6, Color(0.01, 0.02, 0.06, (0.8 if session.land else 0.55) * color.a))
 	draw_string(font, p, text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, color)
 
 
@@ -449,7 +449,7 @@ func _damage_arcs(mid: Vector2) -> void:
 
 func _scoreboard(mid: Vector2) -> void:
 	if session.land:
-		_text(Vector2(64, 76), "CANYON RUN  %.1f KM" % (session.run / 1000.0), 44, Ui.ORANGE, 0.0, Ui.TITLE)
+		_text(Vector2(64, 76), "LOW RUN  %.1f KM" % (session.run / 1000.0), 44, Ui.ORANGE, 0.0, Ui.TITLE)
 		_text(Vector2(64, 116), "BEST  %.1f KM" % (maxf(session.settings.best_run, session.run) / 1000.0), 32, Ui.DIM)
 		return
 	if session.duel.practice:

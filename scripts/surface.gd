@@ -1,7 +1,7 @@
 class_name Surface
 extends Arena
-## Endless ground for low flying: high plains cut by winding canyons, with rock
-## spires and natural bridges here and there. Everything follows from the seed and
+## Endless ground for low flying: winding canyons through high plains and mountain
+## ranges, with rock spires and natural bridges here and there. Everything follows from the seed and
 ## the place, so no part of it has to be stored. Reading it is safe from threads.
 ##
 ## The game's numbers lose precision far from zero, so the world is moved back
@@ -9,11 +9,9 @@ extends Arena
 
 const CELL := 24.0 ## metres between ground points
 const CHUNK := 20 ## cells along the side of a chunk
-const FLOOR := 110.0 ## half the width of a canyon floor
-const WALL := 105.0 ## width of the slope up to the plain
-const DEPTH := 250.0
+const DEPTH := 250.0 ## of the canyons below the plain
 const CRASH := 65.0 ## m/s straight into the ground that destroys the ship
-const CEILING := 850.0 ## above the plain; the air gets too thin beyond
+const CEILING := 1700.0 ## above the plain; the air gets too thin beyond
 const SPEED_UP := 2.1 ## how much faster ships are here than in space
 const PUSH_UP := 4.6 ## and how much stronger their thrusters
 
@@ -26,23 +24,38 @@ class Obstacle:
 
 var origin := Vector2i.ZERO
 var dice := 1
+var planet: String
+var shape: Dictionary ## from Planets
+var _floor: float
+var _wall: float
+var _peaks: float
 var _paths := FastNoiseLite.new() ## canyons run where this is zero
 var _forks := FastNoiseLite.new() ## a second, sparser set crossing the first
 var _hills := FastNoiseLite.new()
 var _rough := FastNoiseLite.new()
+var _ranges := FastNoiseLite.new() ## where the mountains are
+var _ridges := FastNoiseLite.new()
 var _near := {} ## chunk -> obstacles, for collisions
 
 
-func _init(seed_value := 1) -> void:
+func _init(seed_value := 1, on := "mesa") -> void:
 	super("surface")
 	dice = seed_value
-	for pair: Array in [[_paths, 1.0 / 5600.0], [_forks, 1.0 / 8600.0], [_hills, 1.0 / 1500.0], [_rough, 1.0 / 130.0]]:
+	planet = on
+	shape = Planets.ALL[on]
+	_floor = shape.floor
+	_wall = shape.wall
+	_peaks = shape.peaks
+	for pair: Array in [[_paths, 1.0 / 5600.0], [_forks, 1.0 / 8600.0], [_hills, 1.0 / 1500.0], [_rough, 1.0 / 130.0], [_ranges, 1.0 / 7500.0], [_ridges, 1.0 / 2400.0]]:
 		pair[0].seed = hash([seed_value, pair[1]]) % 100000
 		pair[0].frequency = pair[1]
 		pair[0].noise_type = FastNoiseLite.TYPE_SIMPLEX_SMOOTH
 		pair[0].fractal_type = FastNoiseLite.FRACTAL_NONE
 	_hills.fractal_type = FastNoiseLite.FRACTAL_FBM
 	_hills.fractal_octaves = 2
+	_ridges.fractal_type = FastNoiseLite.FRACTAL_RIDGED
+	_ridges.fractal_octaves = 3
+	_ridges.fractal_gain = 0.42
 	spawn = start_near(Vector3.ZERO)
 
 
@@ -71,12 +84,27 @@ func height(x: float, z: float) -> float:
 	var plain := DEPTH + hills * 90.0
 	var d := minf(_to_middle(_paths, x, z), _to_middle(_forks, x, z))
 	var rough := _rough.get_noise_2d(x, z)
-	if d > FLOOR + WALL * 1.6:
-		return plain + rough * 9.0
-	var rise := clampf((d + rough * 16.0 - FLOOR) / WALL, 0.0, 1.0)
+	if d > _floor + _wall * 1.6:
+		return plain + rough * 9.0 + _mountain(x, z, d)
+	var rise := clampf((d + rough * 16.0 - _floor) / _wall, 0.0, 1.0)
 	# Two steps with a ledge between them, as in layered rock
 	var shape := 0.5 * smoothstep(0.0, 0.42, rise) + 0.5 * smoothstep(0.55, 1.0, rise)
 	return lerpf(hills * 25.0 + rough * 5.0, plain + rough * 9.0, shape)
+
+
+## Metres of mountain on top of the plain. They stand back from the canyon rims.
+func _mountain(x: float, z: float, to_canyon: float) -> float:
+	var rim := _floor + _wall * 1.6
+	var back := smoothstep(rim, rim + 520.0, to_canyon)
+	if back <= 0.0:
+		return 0.0
+	var edge: float = 0.7 - shape.ranges * 1.4 # noise above this is mountain country
+	var here := smoothstep(edge - 0.22, edge + 0.22, _ranges.get_noise_2d(x, z))
+	if here <= 0.0:
+		return 0.0
+	var tall := pow(_ridges.get_noise_2d(x, z) * 0.5 + 0.5, shape.sharp) * here * back
+	# Crags, which also hide the regular grid on long slopes
+	return tall * _peaks + _rough.get_noise_2d(x * 0.55 + 900.0, z * 0.55) * 95.0 * minf(tall * 3.0, 1.0)
 
 
 ## The spires and bridges that belong to a chunk.
@@ -85,7 +113,7 @@ func obstacles(chunk: Vector2i) -> Array[Obstacle]:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = hash([dice, chunk.x, chunk.y])
 	var side := CHUNK * CELL
-	var want_bridge := rng.randf() < 0.30
+	var want_bridge: bool = rng.randf() < shape.bridges
 	for n in 7:
 		var x := (chunk.x + rng.randf()) * side
 		var z := (chunk.y + rng.randf()) * side
@@ -96,15 +124,15 @@ func obstacles(chunk: Vector2i) -> Array[Obstacle]:
 			var spot := _middle(Vector2(x, z))
 			var across := _slope(spot).normalized()
 			o.basis = Basis(Vector3.UP, atan2(-across.y, across.x) + rng.randf_range(-0.2, 0.2))
-			o.half = Vector3(FLOOR + WALL * 0.75, rng.randf_range(10, 15), rng.randf_range(14, 24))
+			o.half = Vector3(_floor + _wall * 0.75, rng.randf_range(10, 15), rng.randf_range(14, 24))
 			o.height = rng.randf_range(118, 165)
 			o.at = Vector3(spot.x, height(spot.x, spot.y), spot.y)
 			out.append(o)
 			return out
-		if d > 55.0 and d < 95.0 and rng.randf() < 0.55: # to one side, so that the other stays open
+		if d > _floor * 0.5 and d < _floor * 0.86 and rng.randf() < shape.spires: # to one side, so that the other stays open
 			o.radius = rng.randf_range(11, 20)
 			o.height = rng.randf_range(70, 190)
-		elif d > FLOOR + WALL * 2.0 and rng.randf() < 0.16:
+		elif d > _floor + _wall * 2.0 and rng.randf() < 0.16:
 			o.radius = rng.randf_range(14, 30)
 			o.height = rng.randf_range(35, 90)
 		else:
@@ -172,7 +200,7 @@ func above_ground(at: Vector3) -> float:
 func is_floor(x: float, z: float) -> bool:
 	x += origin.x * CELL
 	z += origin.y * CELL
-	return minf(_to_middle(_paths, x, z), _to_middle(_forks, x, z)) < FLOOR + WALL * 0.4
+	return minf(_to_middle(_paths, x, z), _to_middle(_forks, x, z)) < _floor + _wall * 0.4
 
 
 ## Below the rim, where the walls are.

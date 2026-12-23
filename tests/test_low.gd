@@ -53,8 +53,14 @@ func _run() -> void:
 		if tile.has_focus():
 			tile.pressed.emit()
 	await process_frame
+	check(main.menu.page == "maps", "and then for a planet")
+	await save("low_planets")
+	check(main.get_viewport().gui_get_focus_owner().get_parent().find_children("*", "Button", true, false)[0].has_focus(), "random comes first")
+	seed(4) # always the same land
+	main.get_viewport().gui_get_focus_owner().pressed.emit()
+	await process_frame
 	var session: Session = main.session
-	check(session.running and session.land != null, "choosing a ship starts the flight")
+	check(session.running and session.land != null, "choosing one starts the flight")
 	var land := session.land
 	var view: SurfaceView = main.world.view
 	session.fly = func(duel: Duel, _dt: float) -> ShipInput:
@@ -69,19 +75,24 @@ func _run() -> void:
 	var last := land.shift() + session.mine().flight.position
 	var moved := false
 	var alive := true
+	var tick := Engine.get_physics_frames()
+	var most_passed := 0
 	for n in 60 * 16:
 		await physics_frame
 		var now := land.shift() + session.mine().flight.position
 		if session.mine().is_alive() and alive: # a new start after a crash is meant to jump
-			worst = maxf(worst, now.distance_to(last))
+			var passed := Engine.get_physics_frames() - tick # more than one after a picture
+			worst = maxf(worst, now.distance_to(last) / maxi(passed, 1))
+			most_passed = maxi(most_passed, passed)
 		last = now
+		tick = Engine.get_physics_frames()
 		alive = session.mine().is_alive()
 		moved = moved or land.origin != Vector2i.ZERO
 		if n % 240 == 239:
 			await save("low_%d" % (n / 240))
 	check(moved, "the world was moved back under the ship")
 	check(session.mine().flight.position.length() < Session.FAR_OUT + 100.0, "and the ship stays near zero")
-	check(worst < 15.0, "without a jump: %.1f m in one step" % worst)
+	check(worst < 15.0, "without a jump: %.1f m in one step (up to %d steps between looks)" % [worst, most_passed])
 	check(session.run > 2000.0 or session.mine().deaths > 0, "the canyon run counts: %.0f m, %d crashes" % [session.run, session.mine().deaths])
 	var middle := view._middle
 	check(view._pieces.has(middle) and view._steps[middle] == 1, "there is fine ground under the ship")

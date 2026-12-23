@@ -1,0 +1,44 @@
+extends SceneTree
+## Takes the pictures shown in the planet menu. Needs a display.
+## godot --path . --resolution 1100x590 -s tools/make_planet_pictures.gd
+
+
+func _initialize() -> void:
+	_run.call_deferred()
+
+
+func _run() -> void:
+	root.msaa_3d = Viewport.MSAA_4X
+	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path("res://art/planets"))
+	var camera := Camera3D.new()
+	camera.far = 12000.0
+	camera.fov = 66.0
+	root.add_child(camera)
+	var strips: Array[Image] = []
+	for id in Planets.IDS:
+		var land := Surface.new(12, id)
+		var view := SurfaceView.new(land)
+		root.add_child(view)
+		var from := land.spawn.translated(Vector3(0, 230, 0))
+		view.fill(from.origin)
+		view.show_arena(false)
+		camera.transform = from * Transform3D(Basis(Vector3.RIGHT, -0.06), Vector3.ZERO)
+		view.follow(camera.position, Vector3.ZERO)
+		for i in 4:
+			await process_frame
+		await RenderingServer.frame_post_draw
+		var picture := root.get_texture().get_image()
+		picture.resize(550, 295, Image.INTERPOLATE_LANCZOS)
+		picture.convert(Image.FORMAT_RGB8)
+		picture.save_png("res://art/planets/%s.png" % id)
+		strips.append(picture)
+		view.queue_free()
+		await process_frame
+	# Random: a slice of each
+	var mixed := Image.create_empty(550, 295, false, Image.FORMAT_RGB8)
+	for y in 295:
+		for x in 550:
+			var n := clampi(int((x + (y - 147) * 0.3) / 110.0), 0, 4)
+			mixed.set_pixel(x, y, strips[n].get_pixel(clampi(x - n * 110 + 220, 0, 549), y))
+	mixed.save_png("res://art/planets/random.png")
+	quit()

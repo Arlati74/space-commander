@@ -33,7 +33,7 @@ var pad_binds: Dictionary = Controls.LAYOUTS["star citizen"].duplicate()
 var key_binds: Dictionary = Controls.KEYBOARD.duplicate()
 var show_help := true
 var best_laps := {} ## map -> seconds
-var best_run := 0.0 ## metres through canyons without a crash
+var best_run := 0.0 ## metres flown low without a crash
 var username := "" ## empty until the player has chosen one
 # The last choices made in the menu
 var ship := "skua"

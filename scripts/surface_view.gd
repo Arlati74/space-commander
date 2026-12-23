@@ -6,15 +6,9 @@ extends MapView
 const FINE := 4.8 ## chunks away
 const MIDDLE := 8.4
 const EDGE := 11.8
-const ADDED_PER_FRAME := 4
+const CLOSE := 3.5
+const ADDED_PER_SECOND := 240.0
 const SIDE := Surface.CHUNK * Surface.CELL ## side of a chunk
-
-const LOOKS: Array[Dictionary] = [
-	{"top": "cf8450", "floor": "e3ae70", "rock": ["a34b30", "c76b40", "86402f"], "zenith": "2f66a8", "horizon": "f0cba4", "light": "ffe2bd", "shade": "8d8fb4", "moon": "e8d3c0"},
-	{"top": "e6eff5", "floor": "93bccf", "rock": ["5c718a", "8199ae", "4a5d75"], "zenith": "2358a4", "horizon": "c9e1f0", "light": "fff1dc", "shade": "7f9cc8", "moon": "f0e4d8"},
-	{"top": "6b9a55", "floor": "c0b283", "rock": ["746a5b", "948870", "5c554c"], "zenith": "2b71bb", "horizon": "d2e7e8", "light": "fff0cf", "shade": "8199b5", "moon": "e4dccf"},
-	{"top": "7a578c", "floor": "e0967a", "rock": ["573d6e", "8a5680", "432f5a"], "zenith": "332763", "horizon": "f4a27c", "light": "ffc79a", "shade": "8a78b8", "moon": "f7cfae"},
-]
 
 class Job:
 	var chunk: Vector2i
@@ -27,7 +21,7 @@ class Job:
 var _land: Surface
 var _look: Dictionary
 var _sun := Vector3(0.62, 0.55, 0.42).normalized()
-var _paint: Array[Color] = [] ## top, floor, then the rock layers
+var _paint: Array[Color] = [] ## top, canyon bed, peaks, then the rock layers
 var _ground_material: ShaderMaterial
 var _offsets: Array[Vector3i] = [] ## x, z and step, nearest first
 var _pieces := {} ## chunk -> its node
@@ -40,9 +34,9 @@ var _origin := Vector2i.ZERO
 
 func _init(land: Surface) -> void:
 	_land = land
-	_look = LOOKS[posmod(land.dice, LOOKS.size())]
+	_look = land.shape
 	_sun = _sun.rotated(Vector3.UP, land.dice % 628 / 100.0)
-	for name: String in [_look.top, _look.floor] + _look.rock:
+	for name: String in [_look.top, _look.bed, _look.peak] + _look.rock:
 		_paint.append(Color(name))
 	var reach := ceili(EDGE)
 	for x in range(-reach, reach + 1):
@@ -107,8 +101,10 @@ func follow(eye: Vector3, velocity: Vector3) -> void:
 		for chunk: Vector2i in _pieces:
 			_pieces[chunk].position = _corner(chunk)
 	_plan(eye)
-	_collect(ADDED_PER_FRAME)
-	_hand_out()
+	# Slow frames take more at a time, so that the land keeps up.
+	var share := clampi(ceili(get_process_delta_time() * ADDED_PER_SECOND), 2, 24)
+	_collect(share)
+	_hand_out(maxi(share, OS.get_processor_count()) + 2)
 
 
 ## Draws everything around a place at once, before flying starts.
@@ -146,14 +142,15 @@ func _plan(eye: Vector3) -> void:
 		var chunk := middle + Vector2i(o.x, o.y)
 		if _steps.get(chunk, 0) != o.z and not _jobs.any(func(j: Job) -> bool: return j.chunk == chunk and j.step == o.z):
 			_wanted.append(Vector3i(chunk.x, chunk.y, o.z))
-	# Holes first, then the better versions of what can already be seen.
-	var first := _wanted.filter(func(w: Vector3i) -> bool: return not _pieces.has(Vector2i(w.x, w.y)))
-	var later := _wanted.filter(func(w: Vector3i) -> bool: return _pieces.has(Vector2i(w.x, w.y)))
-	_wanted = first + later
+	# The land just ahead first, then holes, then better versions of what is far off.
+	var close := _wanted.filter(func(w: Vector3i) -> bool: return Vector2(Vector2i(w.x, w.y) - middle).length() < CLOSE)
+	var first := _wanted.filter(func(w: Vector3i) -> bool: return not w in close and not _pieces.has(Vector2i(w.x, w.y)))
+	var later := _wanted.filter(func(w: Vector3i) -> bool: return not w in close and _pieces.has(Vector2i(w.x, w.y)))
+	_wanted = close + first + later
 	_wanted.reverse() # taken from the end
 
 
-func _hand_out(most := maxi(OS.get_processor_count(), 2)) -> void:
+func _hand_out(most: int) -> void:
 	while _wanted and _jobs.size() < most:
 		var next: Vector3i = _wanted.pop_back()
 		var job := Job.new()
@@ -209,7 +206,15 @@ func _build(job: Job) -> void:
 		for x in row:
 			var p := Vector3(x * cell, _land.height(from.x + x * cell, from.y + z * cell), z * cell)
 			spots.append(p)
-			sunny.append(_sunlit(from, p))
+			# Close up, every other point is enough: shadows are soft anyway.
+			sunny.append(-1.0 if job.step == 1 and (x % 2 or z % 2) else _sunlit(from, p))
+	if job.step == 1:
+		for z in row:
+			for x in row:
+				if sunny[z * row + x] < 0.0:
+					var left := x - x % 2
+					var top := z - z % 2
+					sunny[z * row + x] = (sunny[top * row + left] + sunny[top * row + left + x % 2 * 2] + sunny[(top + z % 2 * 2) * row + left] + sunny[(top + z % 2 * 2) * row + left + x % 2 * 2]) / 4.0
 	for z in n:
 		for x in n:
 			var i := z * row + x
@@ -217,15 +222,18 @@ func _build(job: Job) -> void:
 			_ground(job, spots, sunny, i + row + 1, i + row, i + 1)
 	# A hem hanging down all round hides cracks between coarse and fine chunks.
 	for k in n:
-		for edge: Array in [[k, k + 1], [n * row + k, n * row + k + 1], [k * row, (k + 1) * row], [k * row + n, (k + 1) * row + n]]:
+		for edge: Array in [[k, k + 1, row], [n * row + k, n * row + k + 1, -row], [k * row, (k + 1) * row, 1], [k * row + n, (k + 1) * row + n, -1]]:
 			var a := spots[edge[0]]
 			var b := spots[edge[1]]
-			var drop := Vector3(0, -cell * 0.6, 0)
-			var tone := _tone(a, 0.6, 0.0)
+			var drop := Vector3(0, -cell, 0)
+			# Coloured and lit like the ground beside it, so that it never stands out
+			var normal := (spots[edge[0] + edge[2]] - a).cross(b - a).normalized()
+			normal *= signf(normal.y)
+			var tone := _tone((a + b) / 2.0, normal.y, 0.0)
 			tone.a = sunny[edge[0]]
 			for p: Vector3 in [a, b, a + drop, b, b + drop, a + drop]:
 				job.points.append(p)
-				job.normals.append(Vector3.UP)
+				job.normals.append(normal)
 				job.colors.append(tone)
 	for o in _land.obstacles(job.chunk):
 		if o.radius > 0.0:
@@ -237,9 +245,10 @@ func _build(job: Job) -> void:
 ## How much sun reaches a place: looks along the ray toward the sun for higher ground.
 func _sunlit(from: Vector2, p: Vector3) -> float:
 	var light := 1.0
-	for away: float in [35.0, 80.0, 140.0, 220.0, 320.0]:
+	var highest: float = Surface.DEPTH + 100.0 + _look.peaks
+	for away: float in [35.0, 80.0, 140.0, 220.0, 320.0, 480.0, 750.0]:
 		var at := p + _sun * away
-		if at.y > Surface.DEPTH + 90.0:
+		if at.y > highest:
 			break
 		light = minf(light, 1.0 - (_land.height(from.x + at.x, from.y + at.z) - at.y) / (6.0 + away * 0.10))
 		if light <= 0.0:
@@ -262,10 +271,12 @@ func _ground(job: Job, spots: PackedVector3Array, sunny: PackedFloat32Array, i: 
 
 func _tone(at: Vector3, up: float, grain: float) -> Color:
 	var tone: Color
-	if up > 0.80:
-		tone = _paint[1].lerp(_paint[0], smoothstep(60.0, 150.0, at.y))
+	# High up, snow or dust also clings to steeper slopes.
+	var high := smoothstep(0.34, 0.50, (at.y - Surface.DEPTH) / _look.peaks + grain * 0.10)
+	if up > lerpf(0.80, 0.58, high):
+		tone = _paint[1].lerp(_paint[0], smoothstep(60.0, 150.0, at.y)).lerp(_paint[2], high)
 	else:
-		tone = _paint[2 + posmod(floori(at.y / 27.0), 3)] # layers of rock
+		tone = _paint[3 + posmod(floori(at.y / 27.0 if at.y < Surface.DEPTH else at.y / 75.0 + grain * 0.9), 3)] # layers of rock
 	return tone.lightened(grain * 0.10) if grain > 0.0 else tone.darkened(-grain * 0.10)
 
 
@@ -292,7 +303,7 @@ func _spire(job: Job, o: Surface.Obstacle, from: Vector2) -> void:
 			var way := o.basis * Vector3.RIGHT.rotated(Vector3.UP, TAU * side / 7.0)
 			ring.append(foot + way * o.radius * lerpf(1.0, 0.45, up) * rng.randf_range(0.86, 1.04) + Vector3(0, o.height * up + (rng.randf_range(-7, 7) if level in [1, 2, 3] else 0.0), 0))
 		rings.append(ring)
-		var tone := _paint[2 + (level + int(o.height)) % 3]
+		var tone := _paint[3 + (level + int(o.height)) % 3]
 		tone.a = _sunlit(from, foot + Vector3(0, o.height * up + 4.0, 0))
 		tones.append(tone)
 	var crown := foot + Vector3(0, o.height, 0)
@@ -324,7 +335,7 @@ func _bridge(job: Job, o: Surface.Obstacle, from: Vector2) -> void:
 	for i in 10:
 		for side in 4:
 			var next := (side + 1) % 4
-			var tone := _paint[0] if side == 0 else _paint[2 + (i + side) % 3]
+			var tone := _paint[0] if side == 0 else _paint[3 + (i + side) % 3]
 			tone.a = light if side != 2 else 0.0
 			var middle := (slices[i][0] + slices[i][2] + slices[i + 1][0] + slices[i + 1][2]) / 4.0
 			_facet(job, slices[i][side], slices[i][next], slices[i + 1][side], tone, middle)

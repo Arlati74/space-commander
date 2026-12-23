@@ -97,7 +97,7 @@ func choose_ship(purpose: String) -> void:
 
 func show_ships() -> void:
 	_open("ships", false, return_to_lobby if _purpose == "lobby" else show_title)
-	_heading("CHOOSE YOUR SHIP", "FOLLOW THE CANYONS. THE LAND NEVER ENDS, AND IT IS NEW EVERY TIME" if _purpose == "low" else "BIGGER SHIPS CARRY MORE GUNS, BUT TURN SLOWER AND ARE EASIER TO HIT")
+	_heading("CHOOSE YOUR SHIP", "ALL SHIPS FLY MUCH FASTER DOWN HERE. SMALL ONES TURN BEST" if _purpose == "low" else "BIGGER SHIPS CARRY MORE GUNS, BUT TURN SLOWER AND ARE EASIER TO HIT")
 	_side_panel(SHIP_BARS)
 	var chosen: Button
 	var tiles: Array[Button] = []
@@ -113,7 +113,7 @@ func show_ships() -> void:
 			settings.ship = stats.id
 			if _purpose == "low": # nothing to shoot at down there
 				settings.save_file()
-				start_practice.emit("surface")
+				show_maps(show_ships, func(map: String) -> void: start_practice.emit(map), true)
 			else:
 				show_guns())
 		tiles.append(tile)
@@ -218,22 +218,28 @@ func show_opponent() -> void:
 
 
 ## Tiles for every map, starting on random.
-func show_maps(back: Callable, go: Callable) -> void:
+## The maps in space, or the planets for low flying.
+func show_maps(back: Callable, go: Callable, planets := false) -> void:
 	_open("maps", false, back)
-	_heading("CHOOSE THE MAP", "EVERY MAP HAS ITS OWN COVER, SKY AND RACE COURSE")
-	var ids: Array[String] = ["random"]
-	ids.append_array(Maps.IDS)
+	if planets:
+		_heading("CHOOSE THE PLANET", "THE LAND NEVER ENDS, AND IT IS NEW EVERY TIME")
+	else:
+		_heading("CHOOSE THE MAP", "EVERY MAP HAS ITS OWN COVER, SKY AND RACE COURSE")
+	var all := Planets.ALL if planets else Maps.ALL
+	var ids: Array[String] = [Planets.RANDOM if planets else "random"]
+	ids.append_array(Planets.IDS if planets else Maps.IDS)
 	var tiles: Array[Button] = []
 	for i in ids.size():
-		var known := Maps.ALL.has(ids[i])
-		var tile := _tile(Vector2(110 + (i % 3) * 575 - floorf(i / 3.0) * 56, 250 + floorf(i / 3.0) * 372), Vector2(550, 350), Maps.title(ids[i]), "", Maps.picture(ids[i]))
-		var note := Ui.label(Maps.ALL[ids[i]].blurb if known else "Let the game pick one.", 25, Ui.ICE)
+		var id := ids[i]
+		var known := all.has(id)
+		var tile := _tile(Vector2(110 + (i % 3) * 575 - floorf(i / 3.0) * 56, 250 + floorf(i / 3.0) * 372), Vector2(550, 350), Planets.title(id) if planets else Maps.title(id), "", Planets.picture(id) if planets else Maps.picture(id))
+		var note := Ui.label(all[id].blurb if known else "Let the game pick one.", 25, Ui.ICE)
 		note.size = Vector2(500, 60)
 		_put(note, Vector2(12, 312), tile)
 		_tint_on_focus(tile, note, Ui.ICE)
 		tile.get_child(1).position.y = 262
 		tile.get_child(0).size.y = 254
-		tile.pressed.connect(go.bind(ids[i]))
+		tile.pressed.connect(go.bind(id))
 		tiles.append(tile)
 	for i in tiles.size(): # rows of three
 		tiles[i].focus_neighbor_left = tiles[posmod(i - 1, 6)].get_path()
