@@ -1,0 +1,17 @@
+{
+  "version": "0.9.1",
+  "url": "https://raw.githubusercontent.com/Arlati74/space-commander/181f9c2447482b7d707ce8bc5fba0ad5389d1c74/SpaceCommander.zip",
+  "size": 85228547,
+  "sha256": "5a9c72c2fcdc2c2ae4d79ead989b3b151e83b2f8e8e0aa4a73cec1895a8c15d7",
+  "notes": [
+    "Controller: hold LT and push the left stick to roll",
+    "Optional realistic look, switched on the title page",
+    "Low flying over mountains, with five planets to choose from"
+  ],
+  "launcher": {
+    "version": "1.0",
+    "url": "https://raw.githubusercontent.com/Arlati74/space-commander/181f9c2447482b7d707ce8bc5fba0ad5389d1c74/SpaceCommanderLauncher.exe",
+    "size": 8223232,
+    "sha256": "3833077353aaff88ae8a0b3087022b045fbe618ebe945664da09ff9f8efb7be3"
+  }
+}
