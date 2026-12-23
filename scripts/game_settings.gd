@@ -69,6 +69,9 @@ func load_file() -> void:
 	_update_binds(file)
 	if old_sticks and pad_layout == "custom" and pad_binds.yaw_left.begins_with("axis:0"):
 		pad_binds = Controls.mirrored(pad_binds)
+	# Until 0.9 the right stick rolled the ship.
+	if not file.has_section_key("game", "left_stick_rolls"):
+		_roll_on_left_stick()
 	var laps: Variant = file.get_value("game", "best_laps", {"relay": file.get_value("game", "best_lap", 0.0)})
 	if laps is Dictionary:
 		for id in Maps.IDS:
@@ -120,6 +123,7 @@ func save_file() -> void:
 	file.set_value("game", "best_laps", best_laps)
 	file.set_value("game", "pad_binds", pad_binds)
 	file.set_value("game", "right_stick_turns", true)
+	file.set_value("game", "left_stick_rolls", true)
 	file.set_value("game", "key_binds", key_binds)
 	file.save(path)
 
@@ -149,6 +153,13 @@ func _update_binds(file: ConfigFile) -> void:
 		_free_the_stick()
 	if not old_pad.has("target"):
 		pad_binds.target = _free_button()
+
+
+func _roll_on_left_stick() -> void:
+	var used := pad_binds.values()
+	if pad_binds.roll_left == "m|axis:2-" and pad_binds.roll_right == "m|axis:2+" and "m|axis:0-" not in used and "m|axis:0+" not in used:
+		pad_binds.roll_left = "m|axis:0-"
+		pad_binds.roll_right = "m|axis:0+"
 
 
 func _free_the_stick() -> void:

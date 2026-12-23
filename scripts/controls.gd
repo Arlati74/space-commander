@@ -30,11 +30,11 @@ const ACTIONS := [ ## id, name, opposite direction on the same stick
 const TURN: Array[String] = ["pitch_up", "pitch_down", "yaw_left", "yaw_right"]
 const LOOK: Array[String] = ["look_left", "look_right", "look_up", "look_down"]
 ## Both point the ship with the right stick; the left one moves it, and looks
-## around while "look" is held.
+## around while "look" is held. In "standard" it also rolls, with the modifier.
 const LAYOUTS := {
 	"standard": {
 		"pitch_up": "axis:3-", "pitch_down": "axis:3+", "yaw_left": "axis:2-", "yaw_right": "axis:2+",
-		"roll_left": "m|axis:2-", "roll_right": "m|axis:2+", "forward": "btn:10", "back": "btn:9",
+		"roll_left": "m|axis:0-", "roll_right": "m|axis:0+", "forward": "btn:10", "back": "btn:9",
 		"left": "axis:0-", "right": "axis:0+", "up": "axis:1-", "down": "axis:1+",
 		"look": "btn:2", "look_left": "axis:0-", "look_right": "axis:0+", "look_up": "axis:1-", "look_down": "axis:1+",
 		"fire": "axis:5+", "boost": "btn:1", "brake": "btn:0", "couple": "m|btn:8", "target": "btn:3",

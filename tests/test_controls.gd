@@ -174,11 +174,12 @@ func _run() -> void:
 	check(ship.turn_velocity.y < -0.3 and absf(ship.turn_velocity.z) < 0.01, "right stick yaws right")
 	push(JOY_AXIS_TRIGGER_LEFT, 1.0)
 	await ticks(30)
-	check(ship.turn_velocity.z < -0.5 and absf(ship.turn_velocity.y) < 0.01, "LT + right stick rolls instead: %s" % ship.turn_velocity)
-	push(JOY_AXIS_RIGHT_X, 0.0)
+	check(ship.turn_velocity.y < -0.3 and absf(ship.turn_velocity.z) < 0.01, "LT + right stick still yaws: %s" % ship.turn_velocity)
 	push(JOY_AXIS_LEFT_X, 1.0)
-	await ticks(20)
-	check(main.session.duel.fighters[0].input.thrust.x > 0.9, "LT + left stick still strafes")
+	await ticks(30)
+	check(ship.turn_velocity.z < -0.5 and ship.turn_velocity.y < -0.3, "LT + left stick rolls, also while yawing: %s" % ship.turn_velocity)
+	check(main.session.duel.fighters[0].input.thrust.x == 0.0, "without strafing")
+	push(JOY_AXIS_RIGHT_X, 0.0)
 	check(absf(main.session._free_look.x) < 0.2, "and does not look around")
 	push(JOY_AXIS_TRIGGER_LEFT, 0.0)
 	await ticks(20)
@@ -309,6 +310,26 @@ func _run() -> void:
 		moved.load_file()
 		check(moved.pad_layout == ("custom" if layout == "custom" else "standard") and moved.pad_binds.left == "axis:0-" and moved.pad_binds.yaw_left == "axis:2-" and moved.pad_binds.look_left == "axis:0-" and moved.pad_binds.look == ("btn:3" if layout == "custom" else "btn:2") and moved.key_binds.look == "key:70",
 			"old %s binds are brought up to date: %s" % [layout, moved.pad_binds])
+	# Settings files from 0.9, when the right stick rolled
+	for layout: String in ["standard", "custom"]:
+		var last: Dictionary = Controls.LAYOUTS["standard"].duplicate()
+		last.merge({"roll_left": "m|axis:2-", "roll_right": "m|axis:2+", "brake": "btn:0"}, true)
+		if layout == "custom":
+			last.merge({"fire": "btn:0", "brake": "axis:5+"}, true)
+		var old := ConfigFile.new()
+		old.set_value("game", "pad_layout", layout)
+		old.set_value("game", "pad_binds", last)
+		old.set_value("game", "right_stick_turns", true)
+		old.save("user://test_old.cfg")
+		var moved := GameSettings.new()
+		moved.path = "user://test_old.cfg"
+		moved.load_file()
+		check(moved.pad_binds.roll_left == "m|axis:0-" and moved.pad_binds.roll_right == "m|axis:0+" and moved.pad_binds.fire == last.fire, "roll moves to the left stick in %s binds from 0.9" % layout)
+		moved.pad_layout = "custom" # a later choice to roll on the right stick is kept
+		moved.pad_binds.merge({"roll_left": "m|axis:2-", "roll_right": "m|axis:2+"}, true)
+		moved.save_file()
+		moved.load_file()
+		check(moved.pad_binds.roll_left == "m|axis:2-", "and can be moved back")
 	# Frame rate, and an aiming mark that keeps up with it
 	check(Engine.max_fps == 120 and main.settings.frame_rate == 120, "120 frames a second is the default")
 	main.settings.frame_rate = 0
