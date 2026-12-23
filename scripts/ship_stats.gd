@@ -28,8 +28,8 @@ var boost_seconds := 7.0
 var boost_refill_seconds := 11.0
 var boost_restart_level := 0.2 ## an emptied tank must refill to this level first
 
-var hull := 100.0
-var shield := 70.0
+var hull := 95.0
+var shield := 65.0
 var gun_slots: Array[Vector3] = [Vector3(-5.0, -0.5, -4.4), Vector3(5.0, -0.5, -4.4)] ## muzzles
 var hit_boxes: Array[AABB] = [ ## what a shot can strike
 	AABB(Vector3(-1.1, -1.1, -8.5), Vector3(2.2, 2.6, 14.5)),
@@ -57,8 +57,8 @@ static func by_id(ship_id: String) -> ShipStats:
 			s.accel_down = 33.0
 			s.turn_rate = Vector3(60.0, 48.0, 125.0)
 			s.turn_accel = Vector3(180.0, 150.0, 380.0)
-			s.hull = 140.0
-			s.shield = 92.0
+			s.hull = 130.0
+			s.shield = 85.0
 			s.gun_slots = [Vector3(-6.6, -0.9, -5.2), Vector3(0, -1.55, -9.4), Vector3(6.6, -0.9, -5.2)]
 			s.hit_boxes = [
 				AABB(Vector3(-1.7, -1.6, -10.0), Vector3(3.4, 3.6, 18.0)),
@@ -81,8 +81,8 @@ static func by_id(ship_id: String) -> ShipStats:
 			s.accel_down = 28.0
 			s.turn_rate = Vector3(48.0, 39.0, 95.0)
 			s.turn_accel = Vector3(130.0, 110.0, 260.0)
-			s.hull = 270.0
-			s.shield = 150.0
+			s.hull = 180.0
+			s.shield = 100.0
 			s.gun_slots = [Vector3(-9.4, -0.7, -6.0), Vector3(-6.2, -1.3, -6.6), Vector3(6.2, -1.3, -6.6), Vector3(9.4, -0.7, -6.0)]
 			s.hit_boxes = [
 				AABB(Vector3(-2.8, -2.2, -12.0), Vector3(5.6, 5.0, 22.0)),

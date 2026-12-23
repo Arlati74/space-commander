@@ -4,13 +4,12 @@ extends Node3D
 
 signal finished(won: bool)
 
-const ASSIST_DEGREES := 1.6
-
 var settings: GameSettings
 var arena: Arena
 var camera: Camera3D
 var sounds: Sounds
 var pilot: Pilot
+var controls: Controls
 var duel: Duel
 var foe_name := ""
 var running := false
@@ -32,13 +31,14 @@ var _chase_rotation := Quaternion.IDENTITY
 var _free_look := Vector2.ZERO
 
 
-func _init(game_settings: GameSettings, world: Arena, view: SpaceView, eye: Camera3D, sound: Sounds) -> void:
+func _init(game_settings: GameSettings, world: Arena, view: SpaceView, eye: Camera3D, sound: Sounds, game_controls: Controls) -> void:
 	settings = game_settings
 	arena = world
 	_space = view
 	camera = eye
 	sounds = sound
-	pilot = Pilot.new(settings)
+	controls = game_controls
+	pilot = Pilot.new(settings, controls)
 	add_child(_effects)
 
 
@@ -88,8 +88,6 @@ func end() -> void:
 
 
 func apply_settings() -> void:
-	if duel:
-		duel.fighters[0].aim_assist = ASSIST_DEGREES if settings.aim_assist else 0.0
 	apply_view()
 
 
@@ -126,7 +124,7 @@ func _physics_process(dt: float) -> void:
 	for i in 2:
 		_old[i] = _place(i)
 	var from := duel.fighters[0].flight.position
-	duel.fighters[0].input = fly.call(duel, dt) if fly.is_valid() else pilot.sample()
+	duel.fighters[0].input = fly.call(duel, dt) if fly.is_valid() else pilot.sample(dt)
 	if _ai:
 		duel.fighters[1].input = _ai.think(duel, 1, dt)
 	duel.step(dt)
@@ -151,6 +149,7 @@ func _process(dt: float) -> void:
 		_models[i].visible = f.is_alive()
 		_models[i].transform = places[i]
 		_models[i].show_thrust(f.flight, live)
+		_models[i].aim_guns(f.gimbals)
 		_models[i].animate(live)
 	ship_place = places[0]
 	foe_place = places[1]
@@ -195,12 +194,18 @@ func _show_event(e: Dictionary) -> void:
 			sounds.play(e.gun, away, randf_range(0.94, 1.06))
 		"hit":
 			_show_hit(e)
+		"lock":
+			if e.who == 0:
+				_hud.lock_changed(e.on)
+				if e.on:
+					sounds.play("hit_confirm", 0.0, 0.7)
 		"spark":
 			if ear.distance_to(e.at) < 900.0:
 				_effects.sparks(e.at, Vector3.ZERO, Color(0.8, 0.88, 0.95), 4, 25.0, 0.6, 0.5)
 		"impact":
 			if e.who == 0:
 				_shake = clampf(e.speed / 90.0, 0.25, 1.0)
+				controls.rumble(0.4, clampf(e.speed / 80.0, 0.2, 1.0), 0.25)
 				if e.speed > Duel.SAFE_IMPACT:
 					sounds.play("impact")
 		"destroyed":
@@ -209,6 +214,8 @@ func _show_event(e: Dictionary) -> void:
 			sounds.play("explosion", 0.0 if e.who == 0 else minf(ear.distance_to(ship.position), 500.0))
 			if e.who == 1:
 				_hud.hit_marker(true)
+			else:
+				controls.rumble(1.0, 1.0, 0.7)
 		"round_over":
 			var text: String = {0: "ROUND WON", 1: "ROUND LOST", -1: "DOUBLE KILL"}[e.winner]
 			_hud.shout(text, {0: Ui.ORANGE, 1: Ui.RED, -1: Ui.WHITE}[e.winner], 2.6)
@@ -226,7 +233,8 @@ func _show_hit(e: Dictionary) -> void:
 		_models[e.who].show_shield_hit()
 	if e.who == 0:
 		_hud.hurt(-e.from)
-		_shake = maxf(_shake, 0.22 + Blaster.ALL[e.gun].damage * 0.008)
+		controls.rumble(0.25, 0.35, 0.12)
+		_shake = maxf(_shake, 0.2 + Blaster.ALL[e.gun].damage * 0.013)
 		sounds.play("shield_hit" if e.shielded else "hull_hit", 0.0, randf_range(0.9, 1.1))
 		if settings.cockpit_view:
 			return # sparks at the canopy would only blind the pilot
@@ -263,8 +271,10 @@ func _place_camera(dt: float) -> void:
 			var watch := camera.transform.looking_at(foe_place.origin, camera.basis.y)
 			camera.transform = camera.transform.interpolate_with(watch, 1.0 - exp(-3.0 * dt)).orthonormalized()
 		return
-	if not Input.is_physical_key_pressed(KEY_ALT):
-		_free_look = _free_look.lerp(Vector2.ZERO, 1.0 - exp(-10.0 * dt))
+	if not controls.look_modifier():
+		# The stick holds the view to one side; letting go brings it back.
+		var glance := controls.stick("look_left", "look_right", "look_up", "look_down") * Vector2(2.4, 1.1)
+		_free_look = _free_look.lerp(glance, 1.0 - exp(-10.0 * dt))
 	var look := Basis.from_euler(Vector3(-_free_look.y, -_free_look.x, 0))
 	if settings.cockpit_view:
 		# The pilot's head lags a little behind the thrusters.

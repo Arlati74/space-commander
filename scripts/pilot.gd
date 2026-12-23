@@ -1,20 +1,25 @@
 class_name Pilot
 extends RefCounted
-## Turns keyboard and mouse into ShipInput. The mouse moves a cursor inside a
-## circle, and the ship turns toward it: further out is faster.
+## Turns the player's controls into ShipInput. The mouse moves a cursor inside
+## a circle, and the ship turns toward it: further out is faster. A controller
+## stick is that cursor directly.
 
-const DEADZONE := 0.05
-const CURVE := 1.35
+const MOUSE_CURVE := 1.1
+const STICK_CURVE := 1.5
 const PIXELS_TO_EDGE := 420.0 ## mouse travel from centre to full turn
+const THROTTLE_SPEED := 1.3 ## how fast a set throttle moves, per second
 
 var cursor := Vector2.ZERO ## -1..1, y down
 var coupled := true
 var limiter := 1.0
+var throttle := 0.0 ## only used when the throttle stays where it is put
 var settings: GameSettings
+var controls: Controls
 
 
-func _init(game_settings: GameSettings) -> void:
+func _init(game_settings: GameSettings, game_controls: Controls) -> void:
 	settings = game_settings
+	controls = game_controls
 
 
 func mouse_moved(relative: Vector2) -> void:
@@ -27,23 +32,36 @@ func change_limiter(amount: float) -> void:
 
 func reset() -> void:
 	cursor = Vector2.ZERO
+	throttle = 0.0
 
 
-func sample() -> ShipInput:
+func sample(dt: float) -> ShipInput:
 	var input := ShipInput.new()
-	input.thrust = Vector3(_axis(KEY_A, KEY_D), _axis(KEY_CTRL, KEY_SPACE), _axis(KEY_S, KEY_W))
-	var stick := Vector2.ZERO
-	var reach := cursor.length()
-	if reach > DEADZONE:
-		stick = cursor / reach * pow((reach - DEADZONE) / (1.0 - DEADZONE), CURVE)
-	input.turn = Vector3(stick.y if settings.invert_y else -stick.y, stick.x, _axis(KEY_Q, KEY_E))
-	input.boost = Input.is_physical_key_pressed(KEY_SHIFT)
-	input.brake = Input.is_physical_key_pressed(KEY_X)
+	input.brake = controls.held("brake")
+	var ahead := controls.axis("back", "forward")
+	if settings.set_throttle and controls.using_pad:
+		throttle = 0.0 if input.brake else clampf(throttle + ahead * THROTTLE_SPEED * dt, -0.5, 1.0)
+		ahead = 0.0 if absf(throttle) < 0.04 else throttle
+	input.thrust = Vector3(controls.axis("left", "right"), controls.axis("down", "up"), ahead)
+	var turn: Vector2
+	var inverted := settings.invert_y
+	if controls.using_pad:
+		cursor = controls.stick("yaw_left", "yaw_right", "pitch_up", "pitch_down")
+		inverted = settings.invert_stick
+		turn = _curve(cursor, 0.0, STICK_CURVE) * settings.stick_sensitivity
+	else:
+		turn = _curve(cursor, settings.mouse_deadzone, MOUSE_CURVE)
+	input.turn = Vector3(turn.y if inverted else -turn.y, turn.x, controls.axis("roll_left", "roll_right"))
+	input.turn = input.turn.clamp(-Vector3.ONE, Vector3.ONE)
+	input.boost = controls.held("boost")
 	input.coupled = coupled
-	input.fire = Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT)
+	input.fire = controls.held("fire")
 	input.limiter = limiter
 	return input
 
 
-static func _axis(negative: Key, positive: Key) -> float:
-	return float(Input.is_physical_key_pressed(positive)) - float(Input.is_physical_key_pressed(negative))
+static func _curve(at: Vector2, deadzone: float, power: float) -> Vector2:
+	var reach := at.length()
+	if reach <= deadzone or reach == 0.0:
+		return Vector2.ZERO
+	return at / reach * pow((reach - deadzone) / (1.0 - deadzone), power)

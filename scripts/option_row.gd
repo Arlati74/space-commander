@@ -5,6 +5,7 @@ extends Button
 signal stepped(way: int)
 
 var title := ""
+var _pushed := false
 var read: Callable ## returns the current value as text
 
 
@@ -19,6 +20,15 @@ func _gui_input(event: InputEvent) -> void:
 	if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
 		_step(-1 if event.position.x < size.x * 0.76 and event.position.x > size.x * 0.5 else 1)
 		accept_event()
+	elif event is InputEventJoypadMotion:
+		# A held stick sends many events; count each push once.
+		if event.axis == JOY_AXIS_LEFT_X:
+			var push := absf(event.axis_value) > 0.6
+			if push and not _pushed:
+				_step(1 if event.axis_value > 0.0 else -1)
+			if push or absf(event.axis_value) < 0.3:
+				_pushed = push
+			accept_event()
 	elif event.is_action_pressed("ui_left", true):
 		_step(-1)
 		accept_event()

@@ -37,7 +37,7 @@ func face_off(d: Duel, distance: float) -> void:
 
 
 func _initialize() -> void:
-	_slots(); _hits(); _tunnel(); _lead(); _energy(); _shield(); _match(); _ray(); _walls(); _ram(); _ai_input()
+	_slots(); _hits(); _tunnel(); _lead(); _energy(); _shield(); _match(); _ray(); _walls(); _ram(); _ai_input(); _gimbals(); _lag()
 	print("%d checks, %d failed" % [checks, failures])
 	quit(1 if failures else 0)
 
@@ -61,7 +61,7 @@ func _hits() -> void:
 			if d.phase != Duel.Phase.FIGHT:
 				break
 		check(d.fighters[0].hits > 0, "%s hits a still target" % gun)
-		check(not d.fighters[1].is_alive() or d.fighters[1].hull < 100 or d.fighters[1].shield < 70, "%s does damage" % gun)
+		check(not d.fighters[1].is_alive() or d.fighters[1].shield < d.fighters[1].stats.shield, "%s does damage" % gun)
 
 
 func _tunnel() -> void:
@@ -101,8 +101,8 @@ func _lead() -> void:
 	var b := d.fighters[1]
 	b.flight.velocity = Vector3(110, 40, 0)
 	a.flight.velocity = Vector3(-30, 0, -60)
-	var lead: Vector3 = Duel.lead_point(a, b, 950.0)
-	var way := (lead - a.flight.position).normalized() * 950.0 + a.flight.velocity
+	var lead: Vector3 = Duel.lead_point(a, b, 650.0)
+	var way := (lead - a.flight.position).normalized() * 650.0 + a.flight.velocity
 	var closest := 1e9
 	for t in 200:
 		var time := t * 0.005
@@ -126,14 +126,15 @@ func _energy() -> void:
 func _shield() -> void:
 	var f := Fighter.new("skua", loadout("pulse"))
 	f.reset(Transform3D.IDENTITY)
-	f.take_damage(80)
-	check(f.shield == 0 and f.hull == 90, "damage passes through a spent shield")
+	f.take_damage(f.stats.shield + 10)
+	var hurt := f.stats.hull - 10
+	check(f.shield == 0 and f.hull == hurt, "damage passes through a spent shield")
 	for t in 60 * 4:
 		f.recover(DT)
 	check(f.shield == 0, "the shield waits after a hit")
 	for t in 60 * 8:
 		f.recover(DT)
-	check(f.shield == 70 and f.hull == 90, "the shield refills and the hull does not")
+	check(f.shield == f.stats.shield and f.hull == hurt, "the shield refills and the hull does not")
 
 
 func _match() -> void:
@@ -186,7 +187,7 @@ func _ram() -> void:
 	d.fighters[0].input.coupled = false
 	for t in 60:
 		d.step(DT)
-	check(d.fighters[0].shield < 70 and d.fighters[1].shield < 70, "ramming hurts both")
+	check(d.fighters[0].since_hit < 5 and d.fighters[1].since_hit < 5, "ramming hurts both")
 	check(d.fighters[0].flight.position.distance_to(d.fighters[1].flight.position) > 8.0, "ships do not overlap")
 
 
@@ -202,6 +203,60 @@ func _ai_input() -> void:
 		d.step(DT)
 	check(fired > 0, "the AI finds and shoots a still target")
 	check(d.score[0] >= 1, "an ace beats a parked ship: %s" % [d.score])
+
+
+## Turns the shooter so that the lead point sits this many degrees off the nose.
+func off_nose(d: Duel, degrees: float) -> void:
+	var a := d.fighters[0].flight
+	a.rotation = Quaternion.IDENTITY
+	var lead: Vector3 = Duel.lead_point(d.fighters[0], d.fighters[1], 650.0)
+	a.rotation = Basis.looking_at(lead - a.position).get_rotation_quaternion() * Quaternion(Vector3.UP, deg_to_rad(degrees))
+
+
+func _gimbals() -> void:
+	var d := duel()
+	face_off(d, 400.0)
+	var f := d.fighters[0]
+	off_nose(d, 7.0)
+	d.step(DT)
+	check(not f.has_lock(), "no lock 7 degrees off")
+	off_nose(d, 5.0)
+	d.step(DT)
+	check(not f.has_lock(), "no new lock at 5 degrees")
+	off_nose(d, 3.0)
+	d.step(DT)
+	check(f.has_lock(), "a lock at 3 degrees")
+	check(d.events.any(func(e: Dictionary) -> bool: return e.type == "lock" and e.on), "the lock is announced")
+	for t in 20:
+		d.step(DT)
+	check(absf(rad_to_deg(f.gimbals[0].angle_to(Vector3.FORWARD)) - 3.0) < 0.1, "the guns swing onto the target")
+	off_nose(d, 5.0)
+	d.step(DT)
+	check(f.has_lock(), "a held lock survives to 5 degrees")
+	off_nose(d, 6.0)
+	d.step(DT)
+	check(not f.has_lock(), "and slips after that")
+	for t in 20:
+		d.step(DT)
+	check(f.gimbals[0].is_equal_approx(Vector3.FORWARD), "free guns return to the nose")
+	d.fighters[1].flight.position.z -= 5000
+	off_nose(d, 0.0)
+	d.step(DT)
+	check(not f.has_lock(), "no lock out of range")
+
+
+func _lag() -> void:
+	# The lag mark touches the target exactly when the nose is on the lead point.
+	var d := duel()
+	face_off(d, 500.0)
+	d.fighters[1].flight.velocity = Vector3(90, 30, 20)
+	d.fighters[0].flight.velocity = Vector3(-40, 0, -50)
+	off_nose(d, 0.0)
+	var lag: Vector3 = Duel.lag_point(d.fighters[0], d.fighters[1], 650.0)
+	check(lag.distance_to(d.fighters[1].flight.position) < 0.5, "lag mark on target means a hit: %.2f m off" % lag.distance_to(d.fighters[1].flight.position))
+	off_nose(d, 3.0)
+	lag = Duel.lag_point(d.fighters[0], d.fighters[1], 650.0)
+	check(lag.distance_to(d.fighters[1].flight.position) > 15.0, "and off target means a miss")
 
 
 var _quiet_bad := false

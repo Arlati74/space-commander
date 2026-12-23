@@ -15,7 +15,8 @@ var energy := 1.0
 var hull := 0.0
 var shield := 0.0
 var input := ShipInput.new()
-var aim_assist := 0.0 ## degrees the guns may swivel toward the lead point
+var locked: Array[bool] = [] ## per slot: the gimbal is tracking the target
+var gimbals: Array[Vector3] = [] ## per slot: where the gun points, in ship space
 var rng := RandomNumberGenerator.new()
 
 # Totals for the results screen
@@ -33,6 +34,8 @@ func _init(ship_id: String, loadout: Array[String]) -> void:
 	for slot in stats.gun_slots.size():
 		guns.append(loadout[slot % loadout.size()] if loadout else "pulse")
 		cooldowns.append(0.0)
+		locked.append(false)
+		gimbals.append(Vector3.FORWARD)
 
 
 func reset(at: Transform3D) -> void:
@@ -50,11 +53,17 @@ func reset(at: Transform3D) -> void:
 	since_hit = 99.0
 	since_shot = 99.0
 	cooldowns.fill(0.0)
+	locked.fill(false)
+	gimbals.fill(Vector3.FORWARD)
 	input = ShipInput.new()
 
 
 func is_alive() -> bool:
 	return hull > 0.0
+
+
+func has_lock() -> bool:
+	return true in locked
 
 
 func recover(dt: float) -> void:

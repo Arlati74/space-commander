@@ -1,0 +1,245 @@
+extends SceneTree
+## Controller, bindings, hints and settings, driven by real input events.
+## godot --path . -s tests/test_controls.gd -- PICTURE_FOLDER   (needs a display)
+
+var main: Node
+var out := ""
+var failures := 0
+
+
+func _initialize() -> void:
+	out = OS.get_cmdline_user_args()[0]
+	_run.call_deferred()
+
+
+func check(ok: bool, what: String) -> void:
+	print("ok    " if ok else "FAIL  ", what)
+	failures += 0 if ok else 1
+
+
+func frames(n: int) -> void:
+	for i in n:
+		await process_frame
+
+
+func ticks(n: int) -> void:
+	await frames(2)
+	for i in n:
+		await physics_frame
+
+
+func button(id: JoyButton, down: bool) -> void:
+	var e := InputEventJoypadButton.new()
+	e.button_index = id
+	e.pressed = down
+	Input.parse_input_event(e)
+
+
+func push(id: JoyAxis, amount: float) -> void:
+	var e := InputEventJoypadMotion.new()
+	e.axis = id
+	e.axis_value = amount
+	Input.parse_input_event(e)
+
+
+func key(code: Key, down: bool) -> void:
+	var e := InputEventKey.new()
+	e.physical_keycode = code
+	e.keycode = code
+	e.pressed = down
+	Input.parse_input_event(e)
+
+
+func press(id: JoyButton) -> void:
+	button(id, true)
+	await frames(2)
+	button(id, false)
+	await frames(2)
+
+
+func save(name: String) -> void:
+	await frames(3)
+	await RenderingServer.frame_post_draw
+	root.get_texture().get_image().save_png(out.path_join(name + ".png"))
+
+
+func find_button(text: String) -> Button:
+	for b in main.menu._frame.get_children():
+		if b is Button and b.text == text:
+			return b
+	return null
+
+
+func _run() -> void:
+	main = load("res://main.tscn").instantiate()
+	main.settings.path = "user://test_controls.cfg"
+	DirAccess.remove_absolute(ProjectSettings.globalize_path("user://test_controls.cfg"))
+	main.settings.fullscreen = false
+	root.add_child(main)
+	await frames(6)
+	var c: Controls = main.controls
+	check(c.using_pad, "hints start on the controller")
+	check(main.settings.pip == "lag" and main.settings.mouse_deadzone <= 0.01, "lag pip and a tiny deadzone are the defaults")
+	await save("p_title_pad")
+	key(KEY_DOWN, true); await frames(2); key(KEY_DOWN, false); await frames(2)
+	check(not c.using_pad, "a key switches the hints to keyboard")
+	await save("p_title_keys")
+
+	# Through the menus on the controller alone
+	await press(JOY_BUTTON_DPAD_UP)
+	check(c.using_pad, "a controller button switches them back")
+	await press(JOY_BUTTON_A)
+	check(main.menu.page == "ships", "A selects: %s" % main.menu.page)
+	await press(JOY_BUTTON_A)
+	await press(JOY_BUTTON_A)
+	await press(JOY_BUTTON_A)
+	await press(JOY_BUTTON_A)
+	check(main.menu.page == "opponent", "controller reaches the opponent page: %s" % main.menu.page)
+	await press(JOY_BUTTON_B)
+	check(main.menu.page == "guns", "B goes back")
+	main.menu.show_title()
+	main.menu.start_practice.emit()
+	await frames(3)
+	main.session.running = true
+	var ship: FlightModel = main.session.duel.fighters[0].flight
+
+	# Star Citizen layout in flight
+	button(JOY_BUTTON_RIGHT_SHOULDER, true)
+	await ticks(40)
+	check(ship.velocity.z < -15, "RB throttles up")
+	await save("q_hud_pad")
+	button(JOY_BUTTON_RIGHT_SHOULDER, false)
+	push(JOY_AXIS_LEFT_X, 1.0)
+	await ticks(20)
+	check(ship.turn_velocity.y < -0.3 and absf(ship.turn_velocity.z) < 0.01, "left stick yaws right")
+	push(JOY_AXIS_TRIGGER_LEFT, 1.0)
+	await ticks(30)
+	check(ship.turn_velocity.z < -0.5 and absf(ship.turn_velocity.y) < 0.01, "LT + left stick rolls instead: %s" % ship.turn_velocity)
+	push(JOY_AXIS_LEFT_X, 0.0)
+	push(JOY_AXIS_RIGHT_X, 1.0)
+	await ticks(20)
+	check(main.session.duel.fighters[0].input.thrust.x > 0.9, "LT + right stick strafes")
+	check(absf(main.session._free_look.x) < 0.2, "and does not look around")
+	push(JOY_AXIS_TRIGGER_LEFT, 0.0)
+	await ticks(20)
+	check(main.session.duel.fighters[0].input.thrust.x == 0.0, "right stick alone does not strafe")
+	await frames(20)
+	check(main.session._free_look.x > 0.5, "it looks around")
+	push(JOY_AXIS_RIGHT_X, 0.0)
+	push(JOY_AXIS_LEFT_Y, 1.0)
+	await ticks(20)
+	check(ship.turn_velocity.x > 0.2, "pulling the stick back climbs")
+	push(JOY_AXIS_LEFT_Y, 0.05)
+	await ticks(40)
+	check(absf(ship.turn_velocity.x) < 0.001, "a resting stick inside the deadzone does nothing")
+	push(JOY_AXIS_LEFT_Y, 0.0)
+	push(JOY_AXIS_TRIGGER_RIGHT, 1.0)
+	await ticks(5)
+	check(main.session.duel.fighters[0].shots > 0, "RT fires")
+	push(JOY_AXIS_TRIGGER_RIGHT, 0.0)
+	push(JOY_AXIS_TRIGGER_LEFT, 1.0)
+	await press(JOY_BUTTON_LEFT_STICK)
+	push(JOY_AXIS_TRIGGER_LEFT, 0.0)
+	check(not main.session.pilot.coupled, "LT + left stick click decouples")
+	await press(JOY_BUTTON_START)
+	check(main.menu.page == "pause", "Menu pauses")
+	await press(JOY_BUTTON_START)
+	check(main.session.running, "and resumes")
+	main.settings.set_throttle = true
+	button(JOY_BUTTON_RIGHT_SHOULDER, true)
+	await ticks(30)
+	button(JOY_BUTTON_RIGHT_SHOULDER, false)
+	await ticks(5)
+	check(main.session.duel.fighters[0].input.thrust.z > 0.4, "a set throttle stays")
+	main.settings.set_throttle = false
+
+	# Mouse: small movements must turn the ship
+	var m := InputEventMouseMotion.new()
+	m.relative = Vector2(60, 0)
+	m.screen_relative = m.relative
+	Input.parse_input_event(m)
+	await ticks(3)
+	check(not c.using_pad, "moving the mouse takes over")
+	main.session.pilot.cursor = Vector2(0.02, 0)
+	main.settings.mouse_deadzone = 0.0
+	var tiny: ShipInput = main.session.pilot.sample(0.016)
+	check(tiny.turn.x == 0.0 and tiny.turn.y > 0.005, "with no deadzone, 2%% of travel turns the ship: %.4f" % tiny.turn.y)
+	main.settings.mouse_deadzone = 0.05
+	check(main.session.pilot.sample(0.016).turn.y == 0.0, "a 5% deadzone ignores it")
+	await save("q_hud_keys")
+
+	# The next three gates
+	await ticks(60)
+	var shown: int = main.space._gate_nodes.filter(func(n: Node3D) -> bool: return n.visible).size()
+	check(shown == 3, "three gates are shown: %d" % shown)
+	main.space.highlight_gate(10)
+	await ticks(150)
+	var names := []
+	for g in 11:
+		if main.space._gate_nodes[g].visible:
+			names.append(g)
+	check(names == [0, 1, 10], "the last gate leads back to the first: %s" % [names])
+
+	# Settings and rebinding
+	main._leave()
+	main.menu.show_settings(main.menu.show_title)
+	await save("r_settings")
+	await press(JOY_BUTTON_A)
+	check(main.settings.pip == "lead", "A changes the aiming mark")
+	push(JOY_AXIS_LEFT_X, 0.8); push(JOY_AXIS_LEFT_X, 0.9); push(JOY_AXIS_LEFT_X, 1.0); push(JOY_AXIS_LEFT_X, 0.0)
+	await frames(3)
+	check(main.settings.pip == "lag", "one push of the stick is one step")
+	await press(JOY_BUTTON_DPAD_UP)
+	check(root.gui_get_focus_owner().text == "DONE", "up from the top wraps to Done")
+	main.menu.show_bindings(main.menu.show_title)
+	await save("s_bindings")
+	var focus := root.gui_get_focus_owner()
+	check(focus is OptionRow, "the layout row has focus")
+	find_button("RT").grab_focus()
+	button(JOY_BUTTON_A, true); await frames(2); button(JOY_BUTTON_A, false)
+	await create_timer(0.35).timeout
+	check(c.capturing == "pad fire", "A on RT waits for a new button: '%s'" % c.capturing)
+	await save("s_capture")
+	button(JOY_BUTTON_X, true); await frames(2); button(JOY_BUTTON_X, false)
+	await create_timer(0.4).timeout
+	check(c.pad_binding("fire") == "btn:2" and main.settings.pad_layout == "custom", "X now fires")
+	check(root.gui_get_focus_owner() != null and root.gui_get_focus_owner().text == "X", "focus stays on it")
+	c.capture("yaw_right", true)
+	await create_timer(0.3).timeout
+	push(JOY_AXIS_RIGHT_X, 0.9); push(JOY_AXIS_RIGHT_X, 0.0)
+	await frames(3)
+	check(c.pad_binding("yaw_right") == "axis:2+" and c.pad_binding("yaw_left") == "axis:2-", "one push binds both ways")
+	check(c.pad_binding("look_right") == "", "and frees the old use")
+	c.capture("brake", true)
+	await create_timer(0.3).timeout
+	push(JOY_AXIS_TRIGGER_LEFT, 1.0)
+	button(JOY_BUTTON_Y, true); button(JOY_BUTTON_Y, false)
+	push(JOY_AXIS_TRIGGER_LEFT, 0.0)
+	await frames(3)
+	check(c.pad_binding("brake") == "m|btn:3", "combinations can be bound: %s" % c.pad_binding("brake"))
+	c.capture("boost", false)
+	await create_timer(0.3).timeout
+	key(KEY_ESCAPE, true); key(KEY_ESCAPE, false)
+	await frames(2)
+	check(c.capturing == "" and c.key_binding("boost") == "key:%d" % KEY_SHIFT, "Esc cancels")
+	main.settings.save_file()
+	var again := GameSettings.new()
+	again.path = main.settings.path
+	again.load_file()
+	check(again.pad_binds == main.settings.pad_binds and again.key_binds == main.settings.key_binds, "bindings are saved")
+	await press(JOY_BUTTON_DPAD_DOWN)
+	c.use_layout("twin stick")
+	check(c.turn_hint() == "RIGHT STICK", "the twin stick layout turns with the right stick")
+	for id: String in Controls.LAYOUTS:
+		var used := {}
+		for action: Array in Controls.ACTIONS:
+			var b: String = Controls.LAYOUTS[id][action[0]]
+			check_quiet(b == "" or not used.has(b), "%s uses %s twice" % [id, b])
+			used[b] = true
+	print("%d failed" % failures)
+	quit(1 if failures else 0)
+
+
+func check_quiet(ok: bool, what: String) -> void:
+	if not ok:
+		check(false, what)

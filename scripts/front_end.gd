@@ -18,6 +18,7 @@ const GUN_BARS := ["DAMAGE", "FIRE RATE", "RANGE", "BOLT SPEED"]
 
 var settings: GameSettings
 var sounds: Sounds
+var controls: Controls
 var page := ""
 
 var _frame := Control.new()
@@ -32,8 +33,9 @@ var _pictures := {} ## thumbnails, rendered once
 var _quiet := true
 
 
-func _init(game_settings: GameSettings, sound: Sounds) -> void:
+func _init(game_settings: GameSettings, sound: Sounds, game_controls: Controls) -> void:
 	settings = game_settings
+	controls = game_controls
 	sounds = sound
 	set_anchors_preset(PRESET_FULL_RECT)
 	_shade.set_anchors_preset(PRESET_FULL_RECT)
@@ -66,7 +68,10 @@ func _center() -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
-	if visible and event.is_action_pressed("ui_cancel") and _back.is_valid():
+	var wants_back := event.is_action_pressed("ui_cancel") and not event is InputEventJoypadMotion
+	if page == "pause" and event is InputEventJoypadButton and event.button_index == JOY_BUTTON_START and event.pressed:
+		wants_back = true
+	if visible and controls.capturing == "" and wants_back and _back.is_valid():
 		sounds.play("ui_back")
 		get_viewport().set_input_as_handled()
 		_back.call()
@@ -105,6 +110,7 @@ func show_title() -> void:
 	_button("SETTINGS", Vector2(62, 696), Vector2(520, 72), func() -> void: show_settings(show_title))
 	_button("QUIT", Vector2(46, 784), Vector2(520, 72), func() -> void: quit.emit())
 	preview.emit(settings.ship, settings.loadout(), false)
+	_footer([["accept", "SELECT"]])
 	_focus(first)
 
 
@@ -122,7 +128,7 @@ func show_ships() -> void:
 			show_guns())
 		if stats.id == settings.ship:
 			chosen = tile
-	_footer("ENTER  SELECT      ESC  BACK")
+	_footer([["accept", "SELECT"], ["back", "BACK"]])
 	_focus(chosen)
 
 
@@ -170,7 +176,7 @@ func show_guns() -> void:
 		t.focus_neighbor_top = slots[0].get_path()
 	tiles[-1].focus_neighbor_right = ready.get_path()
 	ready.focus_neighbor_left = tiles[-1].get_path()
-	_footer("ENTER  FIT      ESC  BACK")
+	_footer([["accept", "FIT"], ["back", "BACK"]])
 	preview.emit(settings.ship, settings.loadout(), false)
 	_mark_slot(0, slots)
 	_focus(tiles[Blaster.IDS.find(settings.guns[0])])
@@ -205,38 +211,106 @@ func show_opponent() -> void:
 		_foe_ship = choices[posmod(choices.find(_foe_ship) + way, choices.size())]
 		show_foe.call())
 	_add_row(row, Vector2(44, 676), 600)
-	_footer("ENTER  START DUEL      ESC  BACK")
+	_footer([["accept", "START DUEL"], ["back", "BACK"]])
 	show_foe.call()
 	_focus(chosen)
 
 
 func show_settings(back: Callable) -> void:
 	_open("settings", true, func() -> void: settings.save_file(); back.call())
-	_heading("SETTINGS", "")
+	_put(Ui.label("SETTINGS", 104, Ui.WHITE, Ui.TITLE), Vector2(100, 34))
 	var on := func(value: bool) -> String: return "ON" if value else "OFF"
+	var percent := func(value: float) -> String: return "%d%%" % roundi(value * 100)
 	var step := func(value: float, way: int, size_of: float, low: float, high: float) -> float:
 		return clampf(snappedf(value + way * size_of, size_of), low, high)
-	var rows: Array[OptionRow] = []
-	var add := func(title: String, reader: Callable, change: Callable) -> void:
+	var rows: Array[Button] = []
+	var add := func(column: int, line: int, title: String, reader: Callable, change: Callable) -> void:
 		var row := OptionRow.new(title, reader)
 		row.stepped.connect(func(way: int) -> void:
 			change.call(way)
 			settings_changed.emit())
-		_add_row(row, Vector2(580 - rows.size() * 9, 200 + rows.size() * 61), 760)
+		_add_row(row, Vector2(110 + column * 870 - line * 9, 230 + line * 66), 800)
 		rows.append(row)
-	add.call("MOUSE SENSITIVITY", func() -> String: return "%.1f" % settings.sensitivity, func(w: int) -> void: settings.sensitivity = step.call(settings.sensitivity, w, 0.1, 0.2, 3.0))
-	add.call("INVERT PITCH", func() -> String: return on.call(settings.invert_y), func(_w: int) -> void: settings.invert_y = not settings.invert_y)
-	add.call("AIM ASSIST", func() -> String: return on.call(settings.aim_assist), func(_w: int) -> void: settings.aim_assist = not settings.aim_assist)
-	add.call("VIEW", func() -> String: return "COCKPIT" if settings.cockpit_view else "CHASE", func(_w: int) -> void: settings.cockpit_view = not settings.cockpit_view)
-	add.call("FIELD OF VIEW", func() -> String: return "%d" % settings.fov, func(w: int) -> void: settings.fov = step.call(settings.fov, w, 5.0, 60.0, 110.0))
-	add.call("VOLUME", func() -> String: return "%d%%" % roundi(settings.volume * 100), func(w: int) -> void: settings.volume = step.call(settings.volume, w, 0.1, 0.0, 1.0))
-	add.call("3D RESOLUTION", func() -> String: return "%d%%" % roundi(settings.render_scale * 100), func(w: int) -> void: settings.render_scale = clampf(settings.render_scale + w * 0.125, 0.5, 1.0))
-	add.call("SMOOTH EDGES", func() -> String: return ["OFF", "2X", "4X"][settings.antialias], func(w: int) -> void: settings.antialias = posmod(settings.antialias + w, 3))
-	add.call("GLOW", func() -> String: return on.call(settings.bloom), func(_w: int) -> void: settings.bloom = not settings.bloom)
-	add.call("FULLSCREEN", func() -> String: return on.call(settings.fullscreen), func(_w: int) -> void: settings.fullscreen = not settings.fullscreen)
-	add.call("SHOW FPS", func() -> String: return on.call(settings.show_fps), func(_w: int) -> void: settings.show_fps = not settings.show_fps)
-	_button("DONE", Vector2(580 - 11 * 9, 200 + 11 * 61 + 12), Vector2(300, 64), func() -> void: _back.call())
+	_put(Ui.label("CONTROLS AND AIMING", 34, Ui.ORANGE, Ui.STRONG), Vector2(140, 178))
+	_put(Ui.label("PICTURE AND SOUND", 34, Ui.ORANGE, Ui.STRONG), Vector2(1010, 178))
+	add.call(0, 0, "AIMING MARK", func() -> String: return "LAG PIP" if settings.pip == "lag" else "LEAD PIP", func(_w: int) -> void: settings.pip = "lead" if settings.pip == "lag" else "lag")
+	add.call(0, 1, "MOUSE SENSITIVITY", func() -> String: return "%.1f" % settings.sensitivity, func(w: int) -> void: settings.sensitivity = step.call(settings.sensitivity, w, 0.1, 0.2, 3.0))
+	add.call(0, 2, "MOUSE DEADZONE", func() -> String: return percent.call(settings.mouse_deadzone), func(w: int) -> void: settings.mouse_deadzone = step.call(settings.mouse_deadzone, w, 0.01, 0.0, 0.3))
+	add.call(0, 3, "MOUSE INVERT PITCH", func() -> String: return on.call(settings.invert_y), func(_w: int) -> void: settings.invert_y = not settings.invert_y)
+	add.call(0, 4, "STICK SENSITIVITY", func() -> String: return "%.1f" % settings.stick_sensitivity, func(w: int) -> void: settings.stick_sensitivity = step.call(settings.stick_sensitivity, w, 0.1, 0.3, 1.5))
+	add.call(0, 5, "STICK DEADZONE", func() -> String: return percent.call(settings.stick_deadzone), func(w: int) -> void: settings.stick_deadzone = step.call(settings.stick_deadzone, w, 0.01, 0.0, 0.4))
+	add.call(0, 6, "STICK INVERT PITCH", func() -> String: return on.call(settings.invert_stick), func(_w: int) -> void: settings.invert_stick = not settings.invert_stick)
+	add.call(0, 7, "CONTROLLER THROTTLE", func() -> String: return "STAYS SET" if settings.set_throttle else "HOLD", func(_w: int) -> void: settings.set_throttle = not settings.set_throttle)
+	add.call(0, 8, "VIBRATION", func() -> String: return on.call(settings.vibration), func(_w: int) -> void: settings.vibration = not settings.vibration)
+	add.call(1, 0, "VIEW", func() -> String: return "COCKPIT" if settings.cockpit_view else "CHASE", func(_w: int) -> void: settings.cockpit_view = not settings.cockpit_view)
+	add.call(1, 1, "FIELD OF VIEW", func() -> String: return "%d" % settings.fov, func(w: int) -> void: settings.fov = step.call(settings.fov, w, 5.0, 60.0, 110.0))
+	add.call(1, 2, "VOLUME", func() -> String: return percent.call(settings.volume), func(w: int) -> void: settings.volume = step.call(settings.volume, w, 0.1, 0.0, 1.0))
+	add.call(1, 3, "3D RESOLUTION", func() -> String: return percent.call(settings.render_scale), func(w: int) -> void: settings.render_scale = clampf(settings.render_scale + w * 0.125, 0.5, 1.0))
+	add.call(1, 4, "SMOOTH EDGES", func() -> String: return ["OFF", "2X", "4X"][settings.antialias], func(w: int) -> void: settings.antialias = posmod(settings.antialias + w, 3))
+	add.call(1, 5, "GLOW", func() -> String: return on.call(settings.bloom), func(_w: int) -> void: settings.bloom = not settings.bloom)
+	add.call(1, 6, "FULLSCREEN", func() -> String: return on.call(settings.fullscreen), func(_w: int) -> void: settings.fullscreen = not settings.fullscreen)
+	add.call(1, 7, "SHOW FPS", func() -> String: return on.call(settings.show_fps), func(_w: int) -> void: settings.show_fps = not settings.show_fps)
+	rows.append(_button("CHANGE BUTTONS AND KEYS", Vector2(110 - 81, 848), Vector2(560, 76), func() -> void: show_bindings(show_settings.bind(back))))
+	rows.append(_button("DONE", Vector2(110 - 81 + 590, 848), Vector2(300, 76), func() -> void: _back.call()))
+	# Up and down run through the left column, then the right one, then the buttons.
+	_chain(rows)
+	_footer([["accept", "CHANGE"], ["back", "BACK"]])
 	_focus(rows[0])
+
+
+## Every action with its controller and keyboard binding.
+func show_bindings(back: Callable, stay := "") -> void:
+	_open("bindings", true, func() -> void: settings.save_file(); back.call())
+	_put(Ui.label("BUTTONS AND KEYS", 84, Ui.WHITE, Ui.TITLE), Vector2(100, 24))
+	var layouts: Array = Controls.LAYOUTS.keys()
+	var layout := OptionRow.new("CONTROLLER LAYOUT", func() -> String: return settings.pad_layout.to_upper())
+	layout.stepped.connect(func(way: int) -> void:
+		controls.use_layout(layouts[posmod(layouts.find(settings.pad_layout) + way, layouts.size())])
+		show_bindings.call_deferred(back, "layout"))
+	_add_row(layout, Vector2(760, 44), 760)
+	_button("RESET KEYS", Vector2(1550, 44), Vector2(270, 54), func() -> void:
+		controls.reset_keyboard()
+		show_bindings.call_deferred(back, "layout"), 30)
+	var target: Button = layout
+	var half := ceili(Controls.ACTIONS.size() / 2.0)
+	for column in 2:
+		var x := 110 + column * 880
+		_put(Ui.label("CONTROLLER", 25, Ui.ORANGE, Ui.STRONG), Vector2(x + 290, 124))
+		_put(Ui.label("KEYBOARD AND MOUSE", 25, Ui.ORANGE, Ui.STRONG), Vector2(x + 575, 124))
+	for i in Controls.ACTIONS.size():
+		var action: String = Controls.ACTIONS[i][0]
+		var at := Vector2(110 + (880 if i >= half else 0), 160 + (i % half) * 64)
+		_put(Ui.label(Controls.ACTIONS[i][1], 28, Ui.WHITE, Ui.STRONG), at + Vector2(0, 10))
+		for pad: bool in [true, false]:
+			var spot := at + Vector2(270 if pad else 555, 0)
+			if not pad and action in Controls.MOUSE_ONLY:
+				_put(Ui.label("MOUSE" if i < 4 else "MODIFIER + MOUSE", 26, Color(Ui.DIM, 0.7), Ui.STRONG), spot + Vector2(28, 11))
+				continue
+			var b := _button("", spot, Vector2(272, 54), Callable(), 27)
+			b.text = controls.describe(controls.pad_binding(action) if pad else controls.key_binding(action))
+			b.clip_text = true
+			b.pressed.connect(_rebind.bind(b, action, pad, back))
+			if stay == "%s %s" % [action, pad]:
+				target = b
+	_footer([["accept", "CHANGE"], ["back", "BACK"]])
+	_focus(target)
+
+
+func _rebind(b: Button, action: String, pad: bool, back: Callable) -> void:
+	if controls.capturing != "":
+		return
+	b.text = "PRESS A BUTTON" if pad else "PRESS A KEY"
+	for other in _frame.get_children():
+		if other is Button and other != b:
+			other.disabled = true
+			other.focus_mode = FOCUS_NONE
+	b.set_block_signals(true) # the next press is a binding, not a click
+	controls.capture(action, pad)
+	await controls.captured
+	# Let go of the new button first, or it would also press something here.
+	await get_tree().create_timer(0.25, true).timeout
+	if page == "bindings":
+		show_bindings(back, "%s %s" % [action, pad])
 
 
 func show_pause(practice: bool) -> void:
@@ -246,6 +320,7 @@ func show_pause(practice: bool) -> void:
 	_button("RESTART" if practice else "RESTART MATCH", Vector2(94, 440), Vector2(480, 72), func() -> void: restart.emit())
 	_button("SETTINGS", Vector2(78, 528), Vector2(480, 72), func() -> void: show_settings(show_pause.bind(practice)))
 	_button("MAIN MENU", Vector2(62, 616), Vector2(480, 72), func() -> void: leave.emit())
+	_footer([["accept", "SELECT"], ["back", "RESUME"]])
 	_focus(first)
 
 
@@ -269,6 +344,13 @@ func show_results(won: bool, duel: Duel, foe_name: String) -> void:
 	_button("CHANGE SHIP", Vector2(94, 770), Vector2(480, 72), func() -> void: leave.emit(); show_ships())
 	_button("MAIN MENU", Vector2(78, 858), Vector2(480, 72), func() -> void: leave.emit())
 	_focus(first)
+
+
+## Makes up and down step through buttons in order, round and round.
+func _chain(buttons: Array[Button]) -> void:
+	for i in buttons.size():
+		buttons[i].focus_neighbor_bottom = buttons[(i + 1) % buttons.size()].get_path()
+		buttons[i].focus_neighbor_top = buttons[i - 1].get_path()
 
 
 # Pieces --------------------------------------------------------------------
@@ -298,8 +380,10 @@ func _heading(title: String, note: String) -> void:
 	_put(Ui.label(note, 32, Ui.ICE, Ui.STRONG), Vector2(110, 160))
 
 
-func _footer(text: String) -> void:
-	_put(Ui.label(text, 26, Ui.DIM, Ui.STRONG), Vector2(110, 1032))
+## Hints along the bottom, naming the buttons of the device in use.
+func _footer(items: Array) -> void:
+	var bar := HintBar.new(controls, items)
+	_put(bar, Vector2(110, 1024))
 
 
 func _button(text: String, at: Vector2, extent: Vector2, action: Callable, font_size := 40) -> Button:
@@ -380,7 +464,7 @@ func _describe_ship(stats: ShipStats) -> void:
 	_info[0].text = stats.display_name
 	_info[1].text = stats.role
 	_info[2].text = stats.blurb
-	var values := [stats.cruise_speed / 165.0, stats.turn_rate.x / 75.0, (stats.hull + stats.shield) / 430.0, stats.gun_slots.size() / 4.0, stats.collision_radius / 9.2]
+	var values := [stats.cruise_speed / 165.0, stats.turn_rate.x / 75.0, (stats.hull + stats.shield) / 285.0, stats.gun_slots.size() / 4.0, stats.collision_radius / 9.2]
 	for i in values.size():
 		_bars[i].value = clampf(values[i], 0.05, 1.0)
 	preview.emit(stats.id, settings.guns.slice(0, stats.gun_slots.size()), false)
@@ -391,7 +475,7 @@ func _describe_gun(id: String) -> void:
 	_info[0].text = gun.name
 	_info[1].text = "%d DAMAGE PER SECOND" % roundi(Blaster.damage_per_second(id))
 	_info[2].text = gun.blurb
-	var values := [sqrt(gun.damage * gun.pellets / 40.0), sqrt(gun.rate / 12.0), gun.range / 1800.0, gun.speed / 1150.0]
+	var values := [sqrt(gun.damage * gun.pellets / 21.0), sqrt(gun.rate / 12.0), gun.range / 1800.0, gun.speed / 1150.0]
 	for i in values.size():
 		_bars[i].value = clampf(values[i], 0.05, 1.0)
 

@@ -9,6 +9,10 @@ enum Phase { COUNTDOWN, FIGHT, ROUND_OVER, FINISHED }
 const COUNTDOWN := 3.0
 const ROUND_PAUSE := 3.5
 const WINS := 3
+const GIMBAL_LOCK := 4.0 ## degrees off the nose at which guns take hold of a target
+const GIMBAL_HOLD := 5.5 ## and at which they let go
+const GIMBAL_SPEED := 45.0 ## degrees per second
+const GUN_SPREAD := 0.8 ## degrees of scatter on every gun, so range and target size matter
 const SHOT_RADIUS := 0.7
 const SAFE_IMPACT := 25.0 ## m/s of collision that does no harm
 const IMPACT_DAMAGE := 0.55 ## per m/s above that
@@ -72,20 +76,35 @@ func step(dt: float) -> void:
 		_check_round()
 
 
-## Where to point so that a shot fired now meets the target, or null if it can't.
-static func lead_point(shooter: Fighter, target: Fighter, shot_speed: float) -> Variant:
+## Seconds until a shot fired now could reach the target, or -1 if it never can.
+static func flight_time(shooter: Fighter, target: Fighter, shot_speed: float) -> float:
 	var to := target.flight.position - shooter.flight.position
 	var drift := target.flight.velocity - shooter.flight.velocity
 	var a := drift.length_squared() - shot_speed * shot_speed
 	var b := 2.0 * to.dot(drift)
-	var c := to.length_squared()
-	var root := b * b - 4.0 * a * c
+	var root := b * b - 4.0 * a * to.length_squared()
 	if absf(a) < 0.001 or root < 0.0:
-		return null
+		return -1.0
 	var t := (-b - sqrt(root)) / (2.0 * a)
+	return t if t >= 0.0 else (-b + sqrt(root)) / (2.0 * a)
+
+
+## Where to point so that a shot fired now meets the target, or null if it can't.
+static func lead_point(shooter: Fighter, target: Fighter, shot_speed: float) -> Variant:
+	var t := flight_time(shooter, target, shot_speed)
 	if t < 0.0:
-		t = (-b + sqrt(root)) / (2.0 * a)
-	return target.flight.position + drift * t if t >= 0.0 else null
+		return null
+	return target.flight.position + (target.flight.velocity - shooter.flight.velocity) * t
+
+
+## Where a shot along the nose would pass the target, drawn beside the target as
+## it is now. Put this on the ship and shots land.
+static func lag_point(shooter: Fighter, target: Fighter, shot_speed: float) -> Variant:
+	var t := flight_time(shooter, target, shot_speed)
+	if t < 0.0:
+		return null
+	var drift := target.flight.velocity - shooter.flight.velocity
+	return shooter.flight.position + (shooter.flight.forward() * shot_speed - drift) * t
 
 
 func restart_round() -> void:
@@ -119,6 +138,7 @@ func _step_fighter(i: int, dt: float) -> void:
 	if impact > 3.0:
 		events.append({"type": "impact", "who": i, "speed": impact})
 		_crash(i, impact)
+	_step_gimbals(i, dt)
 	if f.input.fire and phase == Phase.FIGHT and f.is_alive():
 		for slot in f.guns.size():
 			_try_fire(i, slot)
@@ -135,13 +155,11 @@ func _try_fire(i: int, slot: int) -> void:
 	f.since_shot = 0.0
 	f.shots += 1
 	var from := f.flight.position + f.flight.rotation * f.stats.gun_slots[slot]
-	var aim := _aim(f, fighters[1 - i], gun.speed, from)
+	var aim := _aim(f, fighters[1 - i], slot, from)
 	for pellet in int(gun.pellets):
-		var way := aim
-		if gun.spread > 0.0:
-			var side := aim.cross(Vector3.UP if absf(aim.y) < 0.9 else Vector3.RIGHT).normalized()
-			side = side.rotated(aim, f.rng.randf() * TAU)
-			way = aim.rotated(side, deg_to_rad(gun.spread) * sqrt(f.rng.randf()))
+		var side := aim.cross(Vector3.UP if absf(aim.y) < 0.9 else Vector3.RIGHT).normalized()
+		side = side.rotated(aim, f.rng.randf() * TAU)
+		var way := aim.rotated(side, deg_to_rad(gun.spread + GUN_SPREAD) * sqrt(f.rng.randf()))
 		var shot := Shot.new()
 		shot.owner = i
 		shot.gun = f.guns[slot]
@@ -157,20 +175,38 @@ func _try_fire(i: int, slot: int) -> void:
 	events.append({"type": "shot", "who": i, "slot": slot, "gun": f.guns[slot]})
 
 
-## Guns point where the nose does and cross at the target's distance. Aim assist
-## swivels them the last little way onto the lead point.
-func _aim(f: Fighter, target: Fighter, shot_speed: float, muzzle: Vector3) -> Vector3:
-	var nose := f.flight.forward()
+## A gun looks along its gimbal, and crosses the nose line at the target's distance.
+func _aim(f: Fighter, target: Fighter, slot: int, muzzle: Vector3) -> Vector3:
 	var distance := 600.0
-	var way := nose
 	if target.is_alive():
 		distance = clampf(f.flight.position.distance_to(target.flight.position), 80.0, 1500.0)
-		var lead: Variant = lead_point(f, target, shot_speed) if f.aim_assist > 0.0 else null
+	return (f.flight.position + f.flight.rotation * f.gimbals[slot] * distance - muzzle).normalized()
+
+
+## Each gun swings onto the lead point once it is close to the nose and in range,
+## and holds it until it slips too far away.
+func _step_gimbals(i: int, dt: float) -> void:
+	var f := fighters[i]
+	var target := fighters[1 - i]
+	var inverse := f.flight.rotation.inverse()
+	var distance := f.flight.position.distance_to(target.flight.position)
+	var had := f.has_lock()
+	for slot in f.guns.size():
+		var gun: Dictionary = Blaster.ALL[f.guns[slot]]
+		var wanted := Vector3.FORWARD
+		var lead: Variant = lead_point(f, target, gun.speed) if target.is_alive() and distance < gun.range else null
+		var caught := false
 		if lead != null:
-			var exact: Vector3 = (lead - f.flight.position).normalized()
-			if rad_to_deg(nose.angle_to(exact)) < f.aim_assist:
-				way = exact
-	return (f.flight.position + way * distance - muzzle).normalized()
+			var way: Vector3 = inverse * (lead - f.flight.position).normalized()
+			caught = rad_to_deg(way.angle_to(Vector3.FORWARD)) < (GIMBAL_HOLD if f.locked[slot] else GIMBAL_LOCK)
+			if caught:
+				wanted = way
+		f.locked[slot] = caught
+		var off := f.gimbals[slot].angle_to(wanted)
+		if off > 0.00001:
+			f.gimbals[slot] = f.gimbals[slot].slerp(wanted, minf(deg_to_rad(GIMBAL_SPEED) * dt / off, 1.0)).normalized()
+	if f.has_lock() != had:
+		events.append({"type": "lock", "who": i, "on": not had})
 
 
 func _step_shots(dt: float) -> void:

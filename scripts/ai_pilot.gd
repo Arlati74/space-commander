@@ -5,11 +5,11 @@ extends RefCounted
 
 const SKILLS := {
 	"rookie": {"name": "ROOKIE", "blurb": "Shoots wide and turns late. Good for finding your feet.",
-		"wobble": 3.4, "lag": 0.7, "turning": 0.62, "trigger": 3.0, "dodge": 0.3},
+		"wobble": 8.0, "lag": 0.7, "turning": 0.62, "react": 0.55, "dodge": 0.3},
 	"pilot": {"name": "PILOT", "blurb": "Flies well and punishes straight lines.",
-		"wobble": 1.9, "lag": 0.35, "turning": 0.85, "trigger": 2.2, "dodge": 0.7},
+		"wobble": 4.6, "lag": 0.35, "turning": 0.85, "react": 0.25, "dodge": 0.7},
 	"ace": {"name": "ACE", "blurb": "Dodges, leads its shots and rarely lets go.",
-		"wobble": 0.8, "lag": 0.15, "turning": 1.0, "trigger": 1.8, "dodge": 1.0},
+		"wobble": 2.0, "lag": 0.15, "turning": 1.0, "react": 0.08, "dodge": 1.0},
 }
 const THINK_EVERY := 4 ## ticks between the slower decisions
 
@@ -26,6 +26,7 @@ var _extend_left := 0.0
 var _avoid := Vector3.ZERO
 var _clear := true
 var _saving := false
+var _locked_for := 0.0
 
 
 func _init(skill_id := "pilot", seed_value := 1) -> void:
@@ -90,10 +91,8 @@ func think(duel: Duel, who: int, dt: float) -> ShipInput:
 		_saving = true
 	elif me.energy > 0.55:
 		_saving = false
-	var gun_range := minf(float(Blaster.ALL[me.guns[0]].range) * 0.9, 750.0)
-	var off := rad_to_deg(Vector3.FORWARD.angle_to(local))
-	var target_size := rad_to_deg(atan(foe.stats.collision_radius / distance))
-	input.fire = _clear and not _saving and distance < gun_range and off < float(skill.trigger) * 0.5 + target_size
+	_locked_for = _locked_for + dt if me.has_lock() else 0.0
+	input.fire = _clear and not _saving and _locked_for > float(skill.react) and distance < 900.0
 	return input
 
 

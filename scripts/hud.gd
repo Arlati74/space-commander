@@ -16,6 +16,7 @@ var _big_color := Ui.WHITE
 var _big_left := 0.0
 var _hit_left := 0.0
 var _hit_kill := false
+var _lock := 0.0 ## eases to 1 while the guns hold the target
 var _hurt: Array[Dictionary] = [] ## {"from": world direction, "left": seconds}
 
 
@@ -37,6 +38,11 @@ func shout(text: String, color := Ui.WHITE, seconds := 0.9) -> void:
 	_big_left = seconds
 
 
+func lock_changed(on: bool) -> void:
+	if on:
+		_lock = maxf(_lock, 0.05)
+
+
 func hit_marker(kill: bool) -> void:
 	_hit_left = 0.5 if kill else 0.14
 	_hit_kill = kill
@@ -51,12 +57,15 @@ func reset() -> void:
 	_toast_left = 0.0
 	_big_left = 0.0
 	_hit_left = 0.0
+	_lock = 0.0
 
 
 func _process(dt: float) -> void:
 	_toast_left -= dt
 	_big_left -= dt
 	_hit_left -= dt
+	var holding := session.duel != null and session.duel.fighters[0].has_lock()
+	_lock = move_toward(_lock, 1.0 if holding else 0.0, dt * 7.0)
 	for h: Dictionary in _hurt.duplicate():
 		h.left -= dt
 		if h.left <= 0.0:
@@ -139,10 +148,11 @@ func _reticle(mid: Vector2) -> void:
 		nose = _on_screen(session.ship_place.origin - session.ship_place.basis.z * 700.0)
 		if nose == null:
 			return
+	var tint := Ui.ORANGE if _lock > 0.6 else Ui.ICE
 	draw_circle(nose, 3.0, Ui.WHITE, true, -1.0, true)
 	for angle: float in [0.0, 90.0, 180.0, 270.0]:
 		var d := Vector2.from_angle(deg_to_rad(angle))
-		_line(nose + d * 14, nose + d * 27, Ui.ICE)
+		_line(nose + d * 14, nose + d * 27, tint)
 	if _hit_left > 0.0:
 		var color := Ui.RED if _hit_kill else Ui.ORANGE
 		for angle: float in [45.0, 135.0, 225.0, 315.0]:
@@ -153,7 +163,10 @@ func _reticle(mid: Vector2) -> void:
 func _stick(mid: Vector2) -> void:
 	var cursor := mid + session.pilot.cursor * STICK_RADIUS
 	draw_arc(mid, STICK_RADIUS, 0, TAU, 64, Color(Ui.ICE, 0.13), 2.0, true)
-	if session.pilot.cursor.length() > Pilot.DEADZONE:
+	var dead := 0.0 if session.controls.using_pad else session.settings.mouse_deadzone
+	if dead > 0.03:
+		draw_arc(mid, STICK_RADIUS * dead, 0, TAU, 32, Color(Ui.ICE, 0.2), 2.0, true)
+	if session.pilot.cursor.length() > dead:
 		draw_line(mid, cursor, Color(Ui.ICE, 0.22), 2.0, true)
 	draw_arc(cursor, 8.0, 0, TAU, 20, Color(Ui.WHITE, 0.9), 2.5, true)
 
@@ -229,23 +242,50 @@ func _target(mid: Vector2) -> void:
 	_text(p + Vector2(0, -r - 40), "%s  %d M" % [session.foe_name, roundi(distance)], 26, Ui.WHITE, 0.5)
 	_bar(p.x - 52, p.y - r - 30, 104, 7, foe.shield / foe.stats.shield, Color("38b6ff"))
 	_bar(p.x - 55, p.y - r - 20, 104, 7, foe.hull / foe.stats.hull, Ui.RED)
-	# Where to aim, once for each bolt speed on board
+	_lock_mark(p, r)
+	_pips(p, foe, distance)
+
+
+## Brackets that close onto the target when the guns take hold.
+func _lock_mark(p: Vector2, r: float) -> void:
+	if _lock <= 0.01:
+		return
+	var reach := (r + 8.0) * lerpf(2.2, 1.0, _lock)
+	var color := Color(Ui.ORANGE, _lock)
+	for i in 4:
+		var angle := TAU * i / 4 + (1.0 - _lock) * 1.2
+		var tip := p + Vector2.from_angle(angle) * reach
+		var out := Vector2.from_angle(angle) * 14.0
+		var side := out.orthogonal() * 0.65
+		draw_colored_polygon(PackedVector2Array([tip, tip + out + side, tip + out - side]), color)
+	if _lock > 0.6:
+		_text(p + Vector2(0, reach + 44), "LOCKED", 24, color, 0.5)
+
+
+## Aiming marks, one for each bolt speed on board.
+## Lag: where shots would pass the target. Put the mark on the ship.
+## Lead: where the target will be. Put the nose on the mark.
+func _pips(p: Vector2, foe: Fighter, distance: float) -> void:
+	var me := session.duel.fighters[0]
+	var lag := session.settings.pip == "lag"
 	var seen := {}
-	for gun in session.duel.fighters[0].guns:
-		var spec: Dictionary = Blaster.ALL[gun]
+	for slot in me.guns.size():
+		var spec: Dictionary = Blaster.ALL[me.guns[slot]]
 		if seen.has(spec.speed):
 			continue
 		seen[spec.speed] = true
-		var lead: Variant = Duel.lead_point(session.duel.fighters[0], foe, spec.speed)
-		var at: Variant = _on_screen(lead) if lead != null else null
+		var point: Variant = Duel.lag_point(me, foe, spec.speed) if lag else Duel.lead_point(me, foe, spec.speed)
+		var at: Variant = _on_screen(point) if point != null else null
 		if at == null:
 			continue
 		var in_range: bool = distance < spec.range
 		var color := Color(spec.color, 1.0 if in_range else 0.35)
-		draw_line(p, at, Color(color, 0.25), 2.0, true)
+		if lag and me.locked[slot]:
+			at = (at as Vector2).lerp(p, _lock) # the gimbal has closed the gap
+		draw_line(p, at, Color(color, 0.3), 2.0, true)
 		draw_arc(at, 13.0, 0, TAU, 28, color, 3.0, true)
 		if in_range:
-			draw_circle(at, 3.0, color, true, -1.0, true)
+			draw_circle(at, 4.0 if me.locked[slot] else 2.5, color, true, -1.0, true)
 
 
 ## An arrow on a ring around the centre, for things out of view.
@@ -331,12 +371,27 @@ static func clock_text(t: float) -> String:
 	return "%d:%05.2f" % [int(t / 60.0), fmod(t, 60.0)]
 
 
+## The controls of whichever device is in use.
 func _help() -> void:
-	var lines := [["LEFT MOUSE", "FIRE"], ["MOUSE", "TURN"], ["W / S", "FORWARD / BACK"], ["A / D", "STRAFE"], ["SPACE / CTRL", "UP / DOWN"],
-		["Q / E", "ROLL"], ["SHIFT", "BOOST"], ["X", "BRAKE"], ["C", "COUPLED ON / OFF"], ["WHEEL", "SPEED LIMIT"], ["V", "VIEW"], ["ALT", "LOOK AROUND"], ["H", "HIDE THIS"]]
-	var y := size.y - 34.0 - lines.size() * 29.0
-	draw_rect(Rect2(size.x - 372, y - 34, 346, lines.size() * 29.0 + 22), Color(0.03, 0.06, 0.13, 0.55))
+	var c := session.controls
+	var lines := [["FIRE", c.hint("fire")], ["TURN", c.turn_hint()], ["FORWARD / BACK", c.pair_hint("forward", "back")],
+		["STRAFE", c.pair_hint("left", "right")], ["UP / DOWN", c.pair_hint("up", "down")], ["ROLL", c.pair_hint("roll_left", "roll_right")],
+		["BOOST", c.hint("boost")], ["BRAKE", c.hint("brake")], ["COUPLED ON / OFF", c.hint("couple")],
+		["SPEED LIMIT", c.pair_hint("limit_up", "limit_down")], ["VIEW", c.hint("view")]]
+	if not c.using_pad:
+		lines.append(["LOOK AROUND", c.hint("modifier") + " + MOUSE"])
+	elif c.pad_binding("look_left") != "":
+		lines.append(["LOOK AROUND", c.pair_hint("look_left", "look_right")])
+	if session.duel.practice:
+		lines.append(["RESET", c.hint("reset")])
+	lines.append(["HIDE THIS", c.hint("help")])
+	var widest := 0.0
 	for line: Array in lines:
-		_text(Vector2(size.x - 232, y), line[0], 23, Ui.WHITE, 1.0)
-		_text(Vector2(size.x - 212, y), line[1], 23, Ui.DIM)
+		widest = maxf(widest, Ui.STRONG.get_string_size(line[1], HORIZONTAL_ALIGNMENT_LEFT, -1, 23).x)
+	var y := size.y - 34.0 - lines.size() * 29.0
+	var split := size.x - 48.0 - widest
+	draw_rect(Rect2(split - 186, y - 34, widest + 208, lines.size() * 29.0 + 22), Color(0.03, 0.06, 0.13, 0.55))
+	for line: Array in lines:
+		_text(Vector2(split - 14, y), line[0], 23, Ui.DIM, 1.0)
+		_text(Vector2(split, y), line[1], 23, Ui.WHITE)
 		y += 29.0

@@ -86,6 +86,7 @@ func _run() -> void:
 	check(main.menu.page == "title", "and back to the title")
 	main.menu.show_settings(main.menu.show_title)
 	await save("g_settings")
+	await tap(KEY_DOWN)
 	await tap(KEY_RIGHT)
 	check(is_equal_approx(main.settings.sensitivity, 1.1), "right raises a setting")
 	await tap(KEY_ESCAPE)

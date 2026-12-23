@@ -4,6 +4,7 @@ extends Node
 var settings := GameSettings.new()
 var arena := Arena.new()
 var sounds := Sounds.new()
+var controls := Controls.new(settings)
 var camera := Camera3D.new()
 var space: SpaceView
 var stage := Stage.new()
@@ -24,12 +25,13 @@ func _ready() -> void:
 	camera.far = 12000.0
 	add_child(camera)
 	add_child(sounds)
-	session = Session.new(settings, arena, space, camera, sounds)
+	add_child(controls)
+	session = Session.new(settings, arena, space, camera, sounds, controls)
 	add_child(session)
 	hud = Hud.new(session)
 	session.set_hud(hud)
 	add_child(hud)
-	menu = FrontEnd.new(settings, sounds)
+	menu = FrontEnd.new(settings, sounds, controls)
 	add_child(menu)
 
 	menu.preview.connect(stage.show_ship)
@@ -46,6 +48,8 @@ func _ready() -> void:
 		hud.visible = false
 		menu.show_results(won, session.duel, session.foe_name))
 	get_window().focus_exited.connect(_pause)
+	controls.pressed.connect(_command)
+	controls.device_changed.connect(_show_pointer)
 	_apply_settings()
 	_leave()
 
@@ -85,7 +89,7 @@ func _resume() -> void:
 
 
 func _free_mouse() -> void:
-	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	_show_pointer()
 
 
 func _quit() -> void:
@@ -114,30 +118,35 @@ func _process(_dt: float) -> void:
 		space.follow(camera.position, Vector3.ZERO)
 
 
-func _input(event: InputEvent) -> void:
+## The arrow is only in the way when a controller runs the menus.
+func _show_pointer() -> void:
 	if not session.running:
-		return
-	if event is InputEventMouseMotion:
-		if Input.is_physical_key_pressed(KEY_ALT):
+		Input.mouse_mode = Input.MOUSE_MODE_HIDDEN if controls.using_pad else Input.MOUSE_MODE_VISIBLE
+
+
+func _input(event: InputEvent) -> void:
+	if session.running and event is InputEventMouseMotion:
+		if controls.look_modifier():
 			session.look_around(event.screen_relative)
 		else:
 			session.pilot.mouse_moved(event.screen_relative)
-	elif event is InputEventMouseButton and event.pressed:
-		if event.button_index == MOUSE_BUTTON_WHEEL_UP:
-			session.pilot.change_limiter(0.05)
-		elif event.button_index == MOUSE_BUTTON_WHEEL_DOWN:
-			session.pilot.change_limiter(-0.05)
-	elif event is InputEventKey and event.pressed and not event.echo:
-		match event.physical_keycode:
-			KEY_ESCAPE:
-				get_viewport().set_input_as_handled()
-				_pause()
-			KEY_C: session.toggle_coupled()
-			KEY_V:
-				settings.cockpit_view = not settings.cockpit_view
-				session.apply_view()
-			KEY_H: settings.show_help = not settings.show_help
-			KEY_R: session.restart_flight()
+
+
+func _command(action: String) -> void:
+	if not session.running:
+		return
+	match action:
+		"pause":
+			get_viewport().set_input_as_handled()
+			_pause()
+		"couple": session.toggle_coupled()
+		"view":
+			settings.cockpit_view = not settings.cockpit_view
+			session.apply_view()
+		"help": settings.show_help = not settings.show_help
+		"reset": session.restart_flight()
+		"limit_up": session.pilot.change_limiter(0.05)
+		"limit_down": session.pilot.change_limiter(-0.05)
 
 
 func _notification(what: int) -> void:

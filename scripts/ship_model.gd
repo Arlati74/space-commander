@@ -82,6 +82,12 @@ func set_guns(loadout: Array[String]) -> void:
 		_flashes[slot].scale = Vector3.ONE * (0.9 if id == "cannon" else 0.45)
 
 
+## Turns each gun to where its gimbal points.
+func aim_guns(gimbals: Array[Vector3]) -> void:
+	for slot in _gun_meshes.size():
+		_gun_meshes[slot].basis = Basis.looking_at(gimbals[slot])
+
+
 func show_shot(slot: int) -> void:
 	_flash_left[slot] = 0.05
 

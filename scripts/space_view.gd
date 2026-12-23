@@ -3,13 +3,15 @@ extends Node3D
 ## Everything seen outside the ship: light, sky, rocks, station and gates.
 
 const SUN := Vector3(0.55, 0.42, 0.72)
-const NEXT_TINT := Color(1.0, 0.55, 0.12)
-const IDLE_TINT := Color(0.05, 0.28, 0.34)
+const GATE_TINTS: Array[Color] = [Color(1.0, 0.55, 0.12), Color(0.16, 0.62, 0.78), Color(0.10, 0.36, 0.50)] ## next, second, third
 
 var _far := Node3D.new() ## keeps its distance from the camera
 var _dust: ShaderMaterial
 var _dust_node: MeshInstance3D
 var _gate_materials: Array[ShaderMaterial] = []
+var _gate_nodes: Array[MeshInstance3D] = []
+var _gate_tints: Array[Color] = []
+var _next_gate := 0
 var _gates := Node3D.new()
 var _solids := Node3D.new()
 var environment := Environment.new()
@@ -42,10 +44,21 @@ func show_arena(value: bool) -> void:
 	_dust_node.visible = value
 
 
+## Shows the next three gates, brightest first. They fade in rather than pop.
 func highlight_gate(index: int) -> void:
+	_next_gate = index
+
+
+func _process(dt: float) -> void:
+	if not _gates.visible:
+		return
 	for g in _gate_materials.size():
-		_gate_materials[g].set_shader_parameter("tint", NEXT_TINT if g == index else IDLE_TINT)
-		_gate_materials[g].set_shader_parameter("pulse", 1.0 if g == index else 0.0)
+		var place := posmod(g - _next_gate, _gate_materials.size())
+		var wanted := GATE_TINTS[place] if place < GATE_TINTS.size() else Color.BLACK
+		_gate_tints[g] = _gate_tints[g].lerp(wanted, 1.0 - exp(-5.0 * dt))
+		_gate_nodes[g].visible = _gate_tints[g].get_luminance() > 0.01
+		_gate_materials[g].set_shader_parameter("tint", _gate_tints[g])
+		_gate_materials[g].set_shader_parameter("pulse", 1.0 if place == 0 else 0.0)
 
 
 static func _material(shader: Shader, values := {}) -> ShaderMaterial:
@@ -262,6 +275,9 @@ func _add_gates(arena: Arena) -> void:
 		kit.beam(a, b, 1.3, Color.WHITE)
 	var mesh := kit.commit()
 	for g in arena.gates:
-		var material := _material(preload("res://shaders/gate.gdshader"), {"tint": IDLE_TINT})
+		var material := _material(preload("res://shaders/gate.gdshader"), {"tint": Color.BLACK})
 		_gate_materials.append(material)
-		_show(mesh, material, _gates).transform = g
+		var node := _show(mesh, material, _gates)
+		node.transform = g
+		_gate_nodes.append(node)
+		_gate_tints.append(Color.BLACK)
