@@ -23,10 +23,7 @@ func _init() -> void:
 	k.loft([deck.call(9.0, -5.02), deck.call(9.0, -4.95)], Color(0.40, 0.49, 0.66))
 	var base := MeshInstance3D.new()
 	base.mesh = k.commit()
-	var material := ShaderMaterial.new()
-	material.shader = preload("res://shaders/hull.gdshader")
-	material.set_shader_parameter("glow", 1.0)
-	base.material_override = material
+	base.material_override = Style.hull(0.35, Color.WHITE, 12.0, 1.0)
 	add_child(base)
 	add_child(_ship)
 

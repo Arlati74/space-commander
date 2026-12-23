@@ -131,6 +131,44 @@ static func rock(noise_seed: int, detail := 2, roughness := 1.0) -> ArrayMesh:
 	return kit.commit()
 
 
+## Like `rock`, but rounded and finer, for the realistic style.
+static func smooth_rock(noise_seed: int, detail := 4, roughness := 1.0) -> ArrayMesh:
+	var noise := FastNoiseLite.new()
+	noise.seed = noise_seed
+	noise.frequency = 0.9
+	var small := FastNoiseLite.new()
+	small.seed = noise_seed + 1
+	small.frequency = 2.6
+	small.fractal_type = FastNoiseLite.FRACTAL_RIDGED
+	small.fractal_octaves = 3
+	var shape := func(d: Vector3) -> Vector3:
+		return d * (1.0 + clampf(noise.get_noise_3dv(d) * 0.35, -0.16, 0.1) * roughness + small.get_noise_3dv(d) * 0.035 * roughness)
+	var points := PackedVector3Array()
+	var normals := PackedVector3Array()
+	var colors := PackedColorArray()
+	var list := ico(detail)
+	list.reverse() # Godot draws clockwise faces
+	for d in list:
+		var p: Vector3 = shape.call(d)
+		var side := d.cross(Vector3.UP if absf(d.y) < 0.9 else Vector3.RIGHT).normalized()
+		var up := side.cross(d)
+		var a: Vector3 = shape.call((d + side * 0.03).normalized())
+		var b: Vector3 = shape.call((d + up * 0.03).normalized())
+		var n := (a - p).cross(b - p).normalized()
+		points.append(p)
+		normals.append(n if n.dot(d) > 0.0 else -n)
+		var icy := smoothstep(0.02, 0.24, noise.get_noise_3dv(d))
+		colors.append(Color(0.40, 0.46, 0.55).lerp(Color(0.80, 0.90, 0.97), icy))
+	var arrays := []
+	arrays.resize(Mesh.ARRAY_MAX)
+	arrays[Mesh.ARRAY_VERTEX] = points
+	arrays[Mesh.ARRAY_NORMAL] = normals
+	arrays[Mesh.ARRAY_COLOR] = colors
+	var mesh := ArrayMesh.new()
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+	return mesh
+
+
 ## A ball of flat faces coloured by a function of direction.
 static func globe(radius: float, subdivisions: int, paint: Callable) -> ArrayMesh:
 	var kit := MeshKit.new()

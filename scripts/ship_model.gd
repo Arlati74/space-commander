@@ -24,14 +24,13 @@ var _bubble := MeshInstance3D.new()
 var _bubble_material := ShaderMaterial.new()
 var _bubble_left := 0.0
 var _outside := Node3D.new()
-var _material := ShaderMaterial.new()
+var _material := Style.hull(0.35)
 var _plumes := {} ## local thrust direction -> material
 var _levels := {}
 
 
 func _init(stats: ShipStats, loadout: Array[String], skin := {}, with_cockpit := false) -> void:
 	_stats = stats
-	_material.shader = preload("res://shaders/hull.gdshader")
 	add_child(_outside)
 	if skin.is_empty():
 		skin = Skins.BY_SHIP[stats.id][0]

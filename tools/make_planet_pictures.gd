@@ -1,9 +1,15 @@
 extends SceneTree
 ## Takes the pictures shown in the planet menu. Needs a display.
-## godot --path . --resolution 1100x590 -s tools/make_planet_pictures.gd
+## godot --path . --resolution 1100x590 -s tools/make_planet_pictures.gd [-- real]
+
+
+var style := ""
 
 
 func _initialize() -> void:
+	if "real" in OS.get_cmdline_user_args():
+		Style.use(true)
+		style = "real_"
 	_run.call_deferred()
 
 
@@ -17,7 +23,8 @@ func _run() -> void:
 	var strips: Array[Image] = []
 	for id in Planets.IDS:
 		var land := Surface.new(12, id)
-		var view := SurfaceView.new(land)
+		land.set_detailed(Style.realistic)
+		var view: SurfaceView = RealSurfaceView.new(land) if Style.realistic else SurfaceView.new(land)
 		root.add_child(view)
 		var from := land.spawn.translated(Vector3(0, 230, 0))
 		view.fill(from.origin)
@@ -30,7 +37,7 @@ func _run() -> void:
 		var picture := root.get_texture().get_image()
 		picture.resize(550, 295, Image.INTERPOLATE_LANCZOS)
 		picture.convert(Image.FORMAT_RGB8)
-		picture.save_png("res://art/planets/%s.png" % id)
+		picture.save_png("res://art/planets/%s%s.png" % [style, id])
 		strips.append(picture)
 		view.queue_free()
 		await process_frame
@@ -40,5 +47,5 @@ func _run() -> void:
 		for x in 550:
 			var n := clampi(int((x + (y - 147) * 0.3) / 110.0), 0, 4)
 			mixed.set_pixel(x, y, strips[n].get_pixel(clampi(x - n * 110 + 220, 0, 549), y))
-	mixed.save_png("res://art/planets/random.png")
+	mixed.save_png("res://art/planets/%srandom.png" % style)
 	quit()

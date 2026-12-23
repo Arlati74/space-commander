@@ -194,7 +194,7 @@ func show_lobby() -> void:
 
 	# Settings, which only the host can change
 	var picture := TextureRect.new()
-	picture.texture = Maps.picture(l.map)
+	picture.texture = Maps.picture(l.map, settings.realistic)
 	picture.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	picture.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
 	picture.mouse_filter = MOUSE_FILTER_IGNORE

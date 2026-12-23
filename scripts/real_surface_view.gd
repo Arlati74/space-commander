@@ -1,0 +1,308 @@
+class_name RealSurfaceView
+extends SurfaceView
+## The endless land in the realistic style: rounded, textured ground with clouds
+## above, stones strewn about, trees, and shadows under the ships.
+
+var _real: Dictionary
+var _stones: Array[Mesh] = []
+var _far_stones: Array[Mesh] = []
+var _tree: Mesh
+var _stone_material: ShaderMaterial
+var _tree_material: ShaderMaterial
+var _sky_material: ShaderMaterial
+
+
+func _rings() -> Array[Vector2]:
+	return [Vector2(2.3, 1), Vector2(4.8, 2), Vector2(8.4, 4), Vector2(EDGE, 8)]
+
+
+func _cell() -> float:
+	return Surface.CELL * 0.5
+
+
+func _dress_up() -> void:
+	_looks_toward_sun = PackedFloat32Array([22, 45, 72, 105, 145, 190, 245, 310, 390, 490, 620, 800])
+	_real = _look.real
+	var colors := {}
+	for pair: Array in [["rock", "stone"], ["top", "plain"], ["bed", "river"], ["peak", "summit"]]:
+		colors[pair[0] + "_dark"] = Color(_real[pair[1]][0])
+		colors[pair[0] + "_light"] = Color(_real[pair[1]][1])
+	_ground_material = _material(load("res://shaders/real_ground.gdshader"), colors)
+	for pair: Array in [["rock", "rock"], ["top", _real.surfaces[0]], ["bed", _real.surfaces[1]], ["peak", _real.surfaces[2]], ["noise", "noise"]]:
+		_ground_material.set_shader_parameter(pair[0], Style.texture(pair[1]))
+	_ground_material.set_shader_parameter("layers", _real.layers)
+	_ground_material.set_shader_parameter("depth", Surface.DEPTH)
+	_ground_material.set_shader_parameter("peaks", _look.peaks)
+	_ground_material.set_shader_parameter("molten", Color(_real.get("molten", "000000")))
+	_ground_material.set_shader_parameter("bed_rough", 0.28 if _real.surfaces[1] == "ice" else 0.95)
+	_ground_material.set_shader_parameter("peak_rough", 0.62 if _real.surfaces[2] == "snow" else 0.95)
+	_stone_material = _material(load("res://shaders/real_boulder.gdshader"), {"surface": Style.texture("rock"), "dark_tone": Color(_real.stone[0]), "light_tone": Color(_real.stone[1])})
+	for n in 3:
+		_stones.append(MeshKit.smooth_rock(n * 5 + 2, 3, 0.9))
+		_far_stones.append(MeshKit.smooth_rock(n * 5 + 2, 2, 0.9))
+	if _real.trees > 0:
+		_tree = _make_tree()
+		_tree_material = _material(load("res://shaders/real_tree.gdshader"))
+
+
+func _add_sky() -> void:
+	_real = _look.real
+	var horizon := Color(_real.air[1])
+	var zenith := Color(_real.air[0])
+	environment.background_mode = Environment.BG_COLOR
+	environment.background_color = horizon
+	var air := ProceduralSkyMaterial.new()
+	air.sky_top_color = zenith
+	air.sky_horizon_color = horizon
+	air.ground_horizon_color = horizon.lerp(Color(_real.plain[1]), 0.5)
+	air.ground_bottom_color = Color(_real.plain[0])
+	_reflect(air)
+	environment.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+	environment.ambient_light_color = Color(_real.ambient)
+	environment.ambient_light_energy = 0.85
+	environment.fog_enabled = true
+	environment.fog_mode = Environment.FOG_MODE_DEPTH
+	environment.fog_light_color = horizon
+	environment.fog_density = 1.0
+	environment.fog_sky_affect = 0.0
+	environment.fog_sun_scatter = 0.12
+	environment.fog_depth_begin = 200.0
+	environment.fog_depth_end = (EDGE - 1.0) * SIDE
+	environment.fog_depth_curve = 1.0
+	_add_sun(_sun, Color(_real.sun))
+	_soften(1.75, 420.0)
+	var dome := SphereMesh.new()
+	dome.radius = 10500.0
+	dome.height = 21000.0
+	_sky_material = _material(load("res://shaders/real_day_sky.gdshader"), {"horizon": horizon, "zenith": zenith, "sun_light": Color(_real.sun), "sun": _sun, "cover": _real.cover, "noise": Style.texture("noise")})
+	_show(dome, _sky_material, _far)
+	var ball := SphereMesh.new()
+	ball.radius = 1100.0
+	ball.height = 2200.0
+	var pale := Color(_look.moon)
+	var tones := PackedColorArray([pale.darkened(0.55), pale.darkened(0.4), pale.darkened(0.2), pale, pale.lightened(0.3)])
+	var moon := _show(ball, _material(load("res://shaders/real_planet.gdshader"), {"colors": tones, "clouds": 0.0, "craters": 1.0, "haze": 0.45, "sky": zenith.lerp(horizon, 0.45), "noise": Style.texture("noise")}), _far)
+	moon.position = Vector3(-_sun.x, 0.36, -_sun.z).normalized().rotated(Vector3.UP, 0.7) * 9000.0
+
+
+func follow(eye: Vector3, velocity: Vector3) -> void:
+	super(eye, velocity)
+	var whole := eye + _land.shift()
+	_sky_material.set_shader_parameter("shift", Vector2(fposmod(whole.x, 21000.0), fposmod(whole.z, 21000.0)))
+
+
+func _place_extras(job: Job, piece: MeshInstance3D) -> void:
+	for old in piece.get_children():
+		old.queue_free()
+	for n in job.extras.size():
+		if job.extras[n].is_empty():
+			continue
+		var multi := MultiMesh.new()
+		multi.transform_format = MultiMesh.TRANSFORM_3D
+		multi.use_colors = true
+		multi.mesh = _tree if n == 3 else _stones[n] if job.step == 1 else _far_stones[n]
+		multi.instance_count = job.extras[n].size() / 16
+		multi.buffer = job.extras[n]
+		var node := MultiMeshInstance3D.new()
+		node.multimesh = multi
+		node.material_override = _stone_material if n < 3 else _tree_material
+		node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		piece.add_child(node)
+
+
+# On other threads ----------------------------------------------------------------------------------
+
+func _build(job: Job) -> void:
+	var cell := _cell() * job.step
+	var n := roundi(SIDE / cell)
+	var from := Vector2(job.chunk) * SIDE
+	var wide := n + 3 # one more point all round, for the slopes at the edge
+	var heights := PackedFloat32Array()
+	heights.resize(wide * wide)
+	for z in wide:
+		for x in wide:
+			heights[z * wide + x] = _land.height(from.x + (x - 1) * cell, from.y + (z - 1) * cell)
+	var row := n + 1
+	var sunny := PackedFloat32Array()
+	sunny.resize(row * row)
+	var skip := 2 if job.step == 1 else 1
+	for z in range(0, row, skip):
+		for x in range(0, row, skip):
+			sunny[z * row + x] = _sunlit(from, Vector3(x * cell, heights[(z + 1) * wide + x + 1], z * cell))
+	if skip == 2:
+		_fill_between(sunny, row)
+	job.points.resize(row * row)
+	job.normals.resize(row * row)
+	job.colors.resize(row * row)
+	for z in row:
+		for x in row:
+			var i := z * row + x
+			var h := (z + 1) * wide + x + 1
+			job.points[i] = Vector3(x * cell, heights[h], z * cell)
+			job.normals[i] = Vector3(heights[h - 1] - heights[h + 1], cell * 2.0, heights[h - wide] - heights[h + wide]).normalized()
+			job.colors[i] = Color(1, 1, 1, sunny[i])
+	for z in n:
+		for x in n:
+			var i := z * row + x
+			job.order.append_array([i, i + 1, i + row, i + row + 1, i + row, i + 1])
+	# A hem hanging down all round hides cracks between coarse and fine chunks.
+	for line: Array in [[0, 1], [n * row, 1], [0, row], [n, row]]:
+		var start := job.points.size()
+		for k in row:
+			var i: int = line[0] + k * line[1]
+			job.points.append(job.points[i] - Vector3(0, cell * 1.5, 0))
+			job.normals.append(job.normals[i])
+			job.colors.append(job.colors[i])
+			if k < n:
+				job.order.append_array([i, i + line[1], start + k, i + line[1], start + k + 1, start + k])
+	for o in _land.obstacles(job.chunk):
+		if o.radius > 0.0:
+			_real_spire(job, o, from)
+		else:
+			_real_bridge(job, o, from)
+	if job.step <= 2:
+		_strew(job, from)
+
+
+func _fill_between(sunny: PackedFloat32Array, row: int) -> void:
+	for z in row:
+		for x in row:
+			if x % 2 or z % 2:
+				var a := (z - z % 2) * row + x - x % 2
+				var right := x % 2 * 2
+				var down := z % 2 * 2 * row
+				sunny[z * row + x] = (sunny[a] + sunny[a + right] + sunny[a + down] + sunny[a + right + down]) / 4.0
+
+
+## Adds a tube of rings, rounded by shared corners, with slopes taken from the shape.
+func _tube(job: Job, rings: Array[PackedVector3Array], lights: PackedFloat32Array) -> void:
+	var start := job.points.size()
+	var round_ := rings[0].size()
+	for r in rings.size():
+		for i in round_:
+			var along := rings[mini(r + 1, rings.size() - 1)][i] - rings[maxi(r - 1, 0)][i]
+			var around := rings[r][(i + 1) % round_] - rings[r][posmod(i - 1, round_)]
+			var normal := around.cross(along)
+			if normal.length_squared() < 0.0001:
+				normal = along
+			normal = normal.normalized()
+			var middle := Vector3.ZERO
+			for p in rings[r]:
+				middle += p / round_
+			if normal.dot(rings[r][i] - middle) < 0.0:
+				normal = -normal
+			job.points.append(rings[r][i])
+			job.normals.append(normal)
+			job.colors.append(Color(1, 1, 1, lights[r]))
+	for r in rings.size() - 1:
+		for i in round_:
+			var a := start + r * round_ + i
+			var b := start + r * round_ + (i + 1) % round_
+			job.order.append_array([a, b, a + round_, b, b + round_, a + round_])
+
+
+func _real_spire(job: Job, o: Surface.Obstacle, from: Vector2) -> void:
+	var foot := o.at - Vector3(from.x, 0, from.y)
+	var rings: Array[PackedVector3Array] = []
+	var lights := PackedFloat32Array()
+	var levels := 12
+	for level in levels + 1:
+		var up := float(level) / levels
+		var ring := PackedVector3Array()
+		var narrow := lerpf(1.0, 0.45, up) * (0.90 + 0.10 * sin(up * 17.0 + o.at.x))
+		if level == levels:
+			narrow *= 0.45
+		for side in 14:
+			var way := o.basis * Vector3.RIGHT.rotated(Vector3.UP, TAU * side / 14.0)
+			var bulge := 0.94 + 0.13 * sin(side * 2.7 + o.at.z) * cos(up * 9.0 + side) 
+			ring.append(foot + way * o.radius * narrow * bulge + Vector3(0, o.height * up, 0))
+		rings.append(ring)
+		lights.append(_sunlit(from, foot + Vector3(0, o.height * up + 4.0, 0)))
+	var tip := PackedVector3Array()
+	tip.resize(14)
+	tip.fill(foot + Vector3(0, o.height + 2.0, 0))
+	rings.append(tip)
+	lights.append(lights[-1])
+	_tube(job, rings, lights)
+
+
+func _real_bridge(job: Job, o: Surface.Obstacle, from: Vector2) -> void:
+	var place := Transform3D(o.basis, o.at - Vector3(from.x, 0, from.y) + Vector3(0, o.height, 0))
+	var light := _sunlit(from, place.origin + Vector3(0, o.half.y + 2.0, 0))
+	var rings: Array[PackedVector3Array] = []
+	var lights := PackedFloat32Array()
+	for i in 29:
+		var t := i / 14.0 - 1.0
+		var foot := pow(absf(t), 4.0) * 80.0 # thicker where it meets the walls
+		var ring := PackedVector3Array()
+		for side in 14:
+			var a := TAU * side / 14.0
+			# A rounded box
+			var c := Vector2(signf(cos(a)) * pow(absf(cos(a)), 0.5), signf(sin(a)) * pow(absf(sin(a)), 0.5))
+			var worn := 0.93 + 0.07 * sin(i * 1.9 + side * 2.3 + o.at.x)
+			ring.append(place * Vector3(t * o.half.x, c.y * o.half.y * worn - (foot if c.y < 0.0 else 0.0), c.x * o.half.z * worn))
+		rings.append(ring)
+		lights.append(light)
+	_tube(job, rings, lights)
+
+
+## Stones and trees, more of them where the ground is flat enough.
+func _strew(job: Job, from: Vector2) -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = hash([_land.dice, job.chunk.x, job.chunk.y, 5])
+	job.extras = [PackedFloat32Array(), PackedFloat32Array(), PackedFloat32Array(), PackedFloat32Array()]
+	for n in _real.boulders + _real.trees:
+		var x := rng.randf() * SIDE
+		var z := rng.randf() * SIDE
+		var size := rng.randf_range(0.5, 1.0) * pow(rng.randf(), 3.0) * 7.0 + 0.8
+		var turn := rng.randf() * TAU
+		var kind := rng.randi() % 3
+		var g := _land.height(from.x + x, from.y + z)
+		var slope := Vector2(_land.height(from.x + x + 6.0, from.y + z) - g, _land.height(from.x + x, from.y + z + 6.0) - g).length() / 6.0
+		var basis := Basis(Vector3.UP, turn)
+		if n >= _real.boulders:
+			if slope > 0.55 or g < 130.0 or g > Surface.DEPTH + _look.peaks * 0.34:
+				continue
+			kind = 3
+			size = rng.randf_range(0.7, 1.35)
+			basis = basis.scaled(Vector3(size, size * rng.randf_range(0.9, 1.25), size))
+			g -= 0.8
+		elif slope > 0.8:
+			continue
+		else:
+			basis = basis.scaled(Vector3(size, size * rng.randf_range(0.5, 0.9), size))
+			g -= size * 0.12
+		var sun := _sunlit(from, Vector3(x, g + 2.0, z))
+		job.extras[kind].append_array([basis.x.x, basis.y.x, basis.z.x, x, basis.x.y, basis.y.y, basis.z.y, g, basis.x.z, basis.y.z, basis.z.z, z, 1.0, 1.0, 1.0, sun])
+
+
+## A fir: ragged skirts of branches around a trunk, about 13 m tall.
+static func _make_tree() -> ArrayMesh:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 6
+	for level in 5:
+		var low := 1.6 + level * 2.1
+		var high := low + 3.6
+		var wide := 3.3 - level * 0.58
+		for side in 9:
+			var a := TAU * (side + level * 0.4) / 9.0
+			var b := TAU * (side + 1 + level * 0.4) / 9.0
+			var m := (a + b) * 0.5
+			var reach := wide * rng.randf_range(0.8, 1.15)
+			var tip := Vector3(cos(m) * reach, low - 0.5, sin(m) * reach)
+			var top := Vector3(0, high, 0)
+			for tri: Array in [[top, Vector3(cos(a) * wide * 0.62, low + 0.4, sin(a) * wide * 0.62), tip], [top, tip, Vector3(cos(b) * wide * 0.62, low + 0.4, sin(b) * wide * 0.62)]]:
+				for p: Vector3 in tri:
+					st.set_normal(Vector3(p.x, 1.4, p.z).normalized())
+					st.set_color(Color(1, 1, 1) * clampf(Vector2(p.x, p.z).length() / wide * 0.75 + 0.25, 0.0, 1.0))
+					st.add_vertex(p)
+	for side in 5:
+		var a := TAU * side / 5.0
+		var b := TAU * (side + 1) / 5.0
+		for p: Vector3 in [Vector3(cos(a) * 0.3, 0, sin(a) * 0.3), Vector3(cos(b) * 0.3, 0, sin(b) * 0.3), Vector3(0, 6, 0)]:
+			st.set_normal(Vector3(p.x, 0.2, p.z).normalized())
+			st.set_color(Color(0.2, 0.0, 0.0))
+			st.add_vertex(p)
+	return st.commit()

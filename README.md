@@ -1,9 +1,10 @@
 # Space Commander
-Low-poly space duels with six degrees of freedom. Godot 4.8, no plugins.
+Space duels with six degrees of freedom. Godot 4.8, no plugins.
 
 - Duels against the AI, or 1v1 up to 4v4 over the local network
 - Free flight and race courses on five space maps
 - Low flying over endless canyons and mountains on five planets
+- Two looks: low poly (the default) or realistic, switched on the title page or in settings
 
 **Just want to play?** [Download the game for Windows](https://github.com/Arlati74/space-commander/raw/download/SpaceCommander.zip), unzip it and run `SpaceCommander.exe`.
 
@@ -23,13 +24,16 @@ Picture and sound:
 - `front_end.gd` every menu page; `stage.gd` the turntable; `hud.gd`; `ui.gd` shared style
 - `ship_model.gd`, `mesh_kit.gd` meshes built in code; `space_view.gd` scenery (`map_view.gd` is the shared part); `effects.gd`; `sounds.gd`
 - `surface_view.gd` draws the land for low flying in chunks, built on other threads
+- `style.gd` switches between the two looks; `real_surface_view.gd` and `shaders/real_*` draw the realistic one
 
-Tests (also `test_surface.gd`, and `test_low.gd` with a display): `godot --headless --path . -s tests/test_flight.gd` and `tests/test_duel.gd`. With a display:
+Tests (also `test_surface.gd`, and `test_low.gd` with a display): `godot --headless --path . -s tests/test_flight.gd` and `tests/test_duel.gd`. `test_surface.gd -- PLANET real` tests the finer ground of the realistic look. With a display:
 `-s tests/test_play.gd -- PICTURE_FOLDER` plays from the title page to the results, and
-`-s tests/test_controls.gd -- PICTURE_FOLDER` covers the controller, settings and rebinding.
+`-s tests/test_controls.gd -- PICTURE_FOLDER` covers the controller, settings and rebinding, and
+`-s tests/test_style.gd -- PICTURE_FOLDER` switches looks everywhere.
 Balance: `-s tests/balance.gd -- ships 1` (or `guns`, `skill`) lets the AI fight itself.
 LAN match between several copies: `tools/net_match.sh GODOT FOLDER`.
-Menu pictures come from `tools/make_map_pictures.gd` and `tools/make_planet_pictures.gd`.
+Menu pictures come from `tools/make_map_pictures.gd` and `tools/make_planet_pictures.gd` (add `-- real` for the realistic ones).
+Textures come from `tools/make_textures.py`.
 Sounds come from `tools/make_sounds.py`.
 Build: `godot --headless --path . --export-release Windows build/SpaceCommander.exe`
 

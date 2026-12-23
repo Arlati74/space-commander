@@ -17,8 +17,11 @@ class Job:
 	var points := PackedVector3Array()
 	var normals := PackedVector3Array()
 	var colors := PackedColorArray()
+	var order := PackedInt32Array() ## corners of the triangles; empty for three points each
+	var extras: Array[PackedFloat32Array] = [] ## places of loose stones and trees
 
 var _land: Surface
+var _looks_toward_sun := PackedFloat32Array([35, 80, 140, 220, 320, 480, 750]) ## metres
 var _look: Dictionary
 var _sun := Vector3(0.62, 0.55, 0.42).normalized()
 var _paint: Array[Color] = [] ## top, canyon bed, peaks, then the rock layers
@@ -43,10 +46,22 @@ func _init(land: Surface) -> void:
 		for z in range(-reach, reach + 1):
 			var away := Vector2(x, z).length()
 			if away <= EDGE:
-				_offsets.append(Vector3i(x, z, 1 if away <= FINE else 2 if away <= MIDDLE else 4))
+				for ring in _rings():
+					if away <= ring.x:
+						_offsets.append(Vector3i(x, z, int(ring.y)))
+						break
 	_offsets.sort_custom(func(a: Vector3i, b: Vector3i) -> bool: return a.x * a.x + a.y * a.y < b.x * b.x + b.y * b.y)
 	_add_sky()
 	_add_dust()
+	_dress_up()
+
+
+## How far each fineness reaches, in chunks, and its ground cells per drawn cell.
+func _rings() -> Array[Vector2]:
+	return [Vector2(FINE, 1), Vector2(MIDDLE, 2), Vector2(EDGE, 4)]
+
+
+func _dress_up() -> void:
 	var shade := Color(_look.shade)
 	_ground_material = _material(preload("res://shaders/ground.gdshader"), {"sun": _sun, "sun_light": Color(_look.light) * 0.92, "sky_light": shade, "depth": Surface.DEPTH})
 
@@ -177,6 +192,8 @@ func _finish(job: Job) -> void:
 	arrays[Mesh.ARRAY_VERTEX] = job.points
 	arrays[Mesh.ARRAY_NORMAL] = job.normals
 	arrays[Mesh.ARRAY_COLOR] = job.colors
+	if job.order:
+		arrays[Mesh.ARRAY_INDEX] = job.order
 	var mesh := ArrayMesh.new()
 	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
 	if _pieces.has(job.chunk):
@@ -184,7 +201,12 @@ func _finish(job: Job) -> void:
 	else:
 		_pieces[job.chunk] = _show(mesh, _ground_material, self)
 		_pieces[job.chunk].position = _corner(job.chunk)
+	_place_extras(job, _pieces[job.chunk])
 	_steps[job.chunk] = job.step
+
+
+func _place_extras(_job: Job, _piece: MeshInstance3D) -> void:
+	pass
 
 
 func _notification(what: int) -> void:
@@ -246,7 +268,7 @@ func _build(job: Job) -> void:
 func _sunlit(from: Vector2, p: Vector3) -> float:
 	var light := 1.0
 	var highest: float = Surface.DEPTH + 100.0 + _look.peaks
-	for away: float in [35.0, 80.0, 140.0, 220.0, 320.0, 480.0, 750.0]:
+	for away in _looks_toward_sun:
 		var at := p + _sun * away
 		if at.y > highest:
 			break

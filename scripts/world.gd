@@ -26,12 +26,7 @@ func use(map: String) -> void:
 			view.queue_free()
 	if Planets.knows(map):
 		var land := Surface.new(randi() % 1000000, Planets.resolve(map))
-		var drawn := SurfaceView.new(land)
-		arena = land
-		view = drawn
-		add_child(view)
-		drawn.fill(land.spawn.origin)
-		glow = glow
+		_show_land(land, land.spawn.origin)
 		return
 	if not _built.has(map):
 		var solid := Arena.new(map)
@@ -40,6 +35,32 @@ func use(map: String) -> void:
 	view = _built[map][1]
 	add_child(view)
 	glow = glow
+
+
+func _show_land(land: Surface, eye: Vector3) -> void:
+	land.set_detailed(Style.realistic)
+	var drawn: SurfaceView = RealSurfaceView.new(land) if Style.realistic else SurfaceView.new(land)
+	arena = land
+	view = drawn
+	add_child(view)
+	drawn.fill(eye)
+	glow = glow
+
+
+## Draws the same place again after the style has changed.
+func restyle(eye: Vector3) -> void:
+	for pair: Array in _built.values():
+		pair[1].queue_free()
+	_built.clear()
+	remove_child(view)
+	if arena is Surface:
+		view.free() # finishes the work it had handed out
+		_show_land(arena, eye)
+	else:
+		view = SpaceView.new(arena)
+		_built[arena.map] = [arena, view]
+		add_child(view)
+		glow = glow
 
 
 func _notification(what: int) -> void:

@@ -24,6 +24,8 @@ class Obstacle:
 
 var origin := Vector2i.ZERO
 var dice := 1
+var detailed := false ## finer ground, for the realistic style
+var spacing := CELL ## metres between the points the ground is made of
 var planet: String
 var shape: Dictionary ## from Planets
 var _floor: float
@@ -59,6 +61,12 @@ func _init(seed_value := 1, on := "mesa") -> void:
 	spawn = start_near(Vector3.ZERO)
 
 
+## The realistic style draws finer ground, and what is drawn must be solid.
+func set_detailed(value: bool) -> void:
+	detailed = value
+	spacing = CELL * 0.5 if value else CELL
+
+
 ## A ship as it flies here: much faster, and gripping the air in turns.
 static func tuned(ship_id: String) -> ShipStats:
 	var s := ShipStats.by_id(ship_id)
@@ -89,7 +97,10 @@ func height(x: float, z: float) -> float:
 	var rise := clampf((d + rough * 16.0 - _floor) / _wall, 0.0, 1.0)
 	# Two steps with a ledge between them, as in layered rock
 	var shape := 0.5 * smoothstep(0.0, 0.42, rise) + 0.5 * smoothstep(0.55, 1.0, rise)
-	return lerpf(hills * 25.0 + rough * 5.0, plain + rough * 9.0, shape)
+	var y := lerpf(hills * 25.0 + rough * 5.0, plain + rough * 9.0, shape)
+	if detailed: # ribs and gullies down the walls
+		y += _rough.get_noise_2d(x * 2.7, z * 2.7) * 26.0 * shape * (1.0 - shape) * 4.0 + _rough.get_noise_2d(x * 3.1, z * 3.1) * 1.2
+	return y
 
 
 ## Metres of mountain on top of the plain. They stand back from the canyon rims.
@@ -168,10 +179,10 @@ func shift() -> Vector3:
 
 ## The ground exactly as drawn: height, and the normal of the triangle there.
 func ground(x: float, z: float) -> Vector4:
-	var gx := floorf(x / CELL)
-	var gz := floorf(z / CELL)
-	var u := x / CELL - gx
-	var v := z / CELL - gz
+	var gx := floorf(x / spacing)
+	var gz := floorf(z / spacing)
+	var u := x / spacing - gx
+	var v := z / spacing - gz
 	var h10 := _point(gx + 1, gz)
 	var h01 := _point(gx, gz + 1)
 	var rise: Vector2
@@ -184,12 +195,12 @@ func ground(x: float, z: float) -> Vector4:
 		var h11 := _point(gx + 1, gz + 1)
 		rise = Vector2(h11 - h01, h11 - h10)
 		y = h11 - rise.x * (1.0 - u) - rise.y * (1.0 - v)
-	var normal := Vector3(-rise.x, CELL, -rise.y).normalized()
+	var normal := Vector3(-rise.x, spacing, -rise.y).normalized()
 	return Vector4(normal.x, normal.y, normal.z, y)
 
 
 func _point(gx: float, gz: float) -> float:
-	return height((gx + origin.x) * CELL, (gz + origin.y) * CELL)
+	return height(gx * spacing + origin.x * CELL, gz * spacing + origin.y * CELL)
 
 
 func above_ground(at: Vector3) -> float:
@@ -309,7 +320,9 @@ func start_near(at: Vector3) -> Transform3D:
 
 ## Moves the world so that `at` is near zero again. Returns by how much.
 func recentre(at: Vector3) -> Vector3:
-	var cells := Vector2i(roundi(at.x / (CELL * CHUNK)), roundi(at.z / (CELL * CHUNK))) * CHUNK
+	# In steps that the patterns on the ground also repeat by
+	var step := CELL * CHUNK * 4
+	var cells := Vector2i(roundi(at.x / step), roundi(at.z / step)) * CHUNK * 4
 	origin += cells
 	return Vector3(cells.x, 0, cells.y) * CELL
 

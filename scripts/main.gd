@@ -138,6 +138,13 @@ func _apply_settings() -> void:
 	var view := get_viewport()
 	view.scaling_3d_scale = settings.render_scale
 	view.msaa_3d = settings.antialias as Viewport.MSAA
+	if Style.realistic != settings.realistic:
+		Style.use(settings.realistic)
+		world.restyle(camera.position)
+		world.view.show_arena(session.duel != null)
+		world.view.show_gates(session.duel != null and session.duel.practice)
+		world.view.highlight_gate(session.next_gate)
+		menu.take_pictures()
 	world.glow = settings.bloom
 	Sounds.set_volume(settings.volume)
 	if session.duel:

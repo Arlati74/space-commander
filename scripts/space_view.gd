@@ -58,6 +58,9 @@ func _add_sky() -> void:
 	environment.ambient_light_color = Color(0.55, 0.63, 0.80)
 	environment.ambient_light_energy = 0.42
 	_add_sun(_sky.sun, _sky.light)
+	if Style.realistic:
+		_add_real_sky()
+		return
 	_add_nebula()
 	_add_stars()
 
@@ -71,6 +74,42 @@ func _add_sky() -> void:
 	glare.albedo_color = (_sky.light as Color).lerp(Color.WHITE, 0.4)
 	_show(disc, glare, _far).position = _sky.sun.normalized() * 8000.0
 	_add_planet()
+
+
+func _add_real_sky() -> void:
+	var air := ProceduralSkyMaterial.new()
+	air.sky_top_color = (_sky.cloud[0] as Color) * 0.35
+	air.sky_horizon_color = (_sky.cloud[1] as Color) * 0.5
+	air.ground_horizon_color = air.sky_horizon_color
+	air.ground_bottom_color = _sky.base
+	_reflect(air)
+	environment.ambient_light_energy = 0.62
+	_soften(2.0, 260.0)
+	var noise := Style.texture("noise")
+	var dome := SphereMesh.new()
+	dome.radius = 10500.0
+	dome.height = 21000.0
+	dome.radial_segments = 48
+	_show(dome, _material(load("res://shaders/real_space_sky.gdshader"), {"base": _sky.base, "cloud_a": _sky.cloud[0], "cloud_b": _sky.cloud[1], "sun_light": _sky.light,
+		"sun": _sky.sun.normalized(), "thick": _sky.thick, "offset": _sky.seed * 0.137, "noise": noise}), _far)
+	var disc := SphereMesh.new()
+	disc.radius = 95.0
+	disc.height = 190.0
+	var glare := StandardMaterial3D.new()
+	glare.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	glare.albedo_color = (_sky.light as Color).lerp(Color.WHITE, 0.6) * 4.0
+	_show(disc, glare, _far).position = _sky.sun.normalized() * 8000.0
+	var ball := SphereMesh.new()
+	ball.radius = _sky.size
+	ball.height = _sky.size * 2.0
+	ball.radial_segments = 96
+	ball.rings = 48
+	var tones := PackedColorArray(_sky.planet.map(func(c: String) -> Color: return Color(c)))
+	var planet := _show(ball, _material(load("res://shaders/real_planet.gdshader"), {"colors": tones, "air": Color(_sky.planet[2]).lightened(0.25), "noise": noise}), _far)
+	planet.position = _sky.at
+	planet.rotation = Vector3(0.35, 0.8, 0.3)
+	if _sky.ring:
+		_add_ring()
 
 
 ## A dome with a colour at every corner, blended across the faces.
@@ -139,11 +178,14 @@ func _add_planet() -> void:
 	var paint := func(d: Vector3) -> Color:
 		var land := 0.5 + noise.get_noise_3dv(d * Vector3(1.2, 2.6, 1.2)) * 1.1
 		return snow.sample(clampf(land + maxf(absf(d.y) - 0.72, 0.0) * 3.0, 0.0, 1.0))
-	var planet := _show(MeshKit.globe(_sky.size, 4, paint), _hull_material(1.6), _far)
+	var planet := _show(MeshKit.globe(_sky.size, 4, paint), Style.hull(1.6), _far)
 	planet.position = _sky.at
 	planet.rotation = Vector3(0.35, 0.8, 0.3)
-	if not _sky.ring:
-		return
+	if _sky.ring:
+		_add_ring()
+
+
+func _add_ring() -> void:
 	var dark := Color(_sky.planet[0]).lerp(Color.BLACK, 0.2)
 	var pale := Color(_sky.planet[3])
 	var rng := RandomNumberGenerator.new()
@@ -151,32 +193,36 @@ func _add_planet() -> void:
 	var bands := SurfaceTool.new()
 	bands.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var inner: float = _sky.size * 1.26
+	var thin := 0.22 if Style.realistic else 1.0
 	while inner < _sky.size * 1.94:
-		var outer := inner + rng.randf_range(35.0, 170.0)
+		var outer := inner + rng.randf_range(35.0, 170.0) * thin
 		bands.set_color(dark.lerp(pale, rng.randf()))
 		for i in 96:
 			var a := Vector3(cos(TAU * i / 96), 0, sin(TAU * i / 96))
 			var b := Vector3(cos(TAU * (i + 1) / 96), 0, sin(TAU * (i + 1) / 96))
 			for p: Vector3 in [a * inner, b * inner, b * outer, a * inner, b * outer, a * outer]:
 				bands.add_vertex(p)
-		inner = outer + rng.randf_range(12.0, 60.0)
+		inner = outer + rng.randf_range(12.0, 60.0) * thin * thin
 	var material := StandardMaterial3D.new()
 	material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	material.vertex_color_use_as_albedo = true
 	material.vertex_color_is_srgb = true
 	material.cull_mode = BaseMaterial3D.CULL_DISABLED
 	var ring := _show(bands.commit(), material, _far)
-	ring.position = planet.position
+	ring.position = _sky.at
 	ring.rotation = Vector3(0.42, 0.0, 0.38)
 
 
 func _add_rocks(arena: Arena) -> void:
-	var material := _hull_material(0.5, _sky.rock)
+	var material := Style.rock(0.5, _sky.rock)
 	for variant in 6: # the last is smooth, for rocks so big that dents would show
 		var group := arena.rocks.filter(func(r: Arena.Rock) -> bool: return r.variant == variant)
 		var multi := MultiMesh.new()
 		multi.transform_format = MultiMesh.TRANSFORM_3D
-		multi.mesh = MeshKit.rock(variant * 7 + 1) if variant < 5 else MeshKit.rock(40, 3, 0.45)
+		if Style.realistic:
+			multi.mesh = MeshKit.smooth_rock(variant * 7 + 1) if variant < 5 else MeshKit.smooth_rock(40, 5, 0.45)
+		else:
+			multi.mesh = MeshKit.rock(variant * 7 + 1) if variant < 5 else MeshKit.rock(40, 3, 0.45)
 		multi.instance_count = group.size()
 		for i in group.size():
 			multi.set_instance_transform(i, Transform3D(group[i].basis.scaled(Vector3.ONE * group[i].radius), group[i].position))
@@ -200,7 +246,7 @@ func _add_station(arena: Arena) -> void:
 		var paint: Color = [Color(0.50, 0.57, 0.66), Color(0.78, 0.42, 0.18), Color(1.0, 0.70, 0.30)][b.kind]
 		kit.box(b.transform, b.half * 2.0, paint, b.kind == 2)
 	if arena.blocks:
-		_show(kit.commit(), _hull_material(0.4, _sky.hull), _solids)
+		_show(kit.commit(), Style.hull(0.4, _sky.hull, 40.0), _solids)
 
 
 func _add_gates(arena: Arena) -> void:

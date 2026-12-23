@@ -24,23 +24,31 @@ var _bars: Array[StatBar] = []
 var _info: Array[Label] = []
 var _pictures := {} ## thumbnails, rendered once
 var _step_skin: Callable ## set while skins can be changed
+var _gun_views := {}
 var _views := {} ## ship -> the small world its thumbnail is taken in
 
 
 func _ready() -> void:
+	take_pictures()
+	_center()
+
+
+## The thumbnails of ships and blasters, again when the style changes.
+func take_pictures() -> void:
 	for id in ShipStats.IDS:
 		_photograph_ship(id)
 	for id in Blaster.IDS:
+		if _gun_views.has(id):
+			_gun_views[id].render_target_update_mode = SubViewport.UPDATE_ONCE
+			continue
 		var gun := MeshInstance3D.new()
 		gun.mesh = ShipModel.build_gun(id)
-		var material := ShaderMaterial.new()
-		material.shader = preload("res://shaders/hull.gdshader")
-		gun.material_override = material
+		gun.material_override = Style.hull(0.35, Color.WHITE, 2.5)
 		gun.position.z = -2.2
 		var holder := Node3D.new()
 		holder.add_child(gun)
 		_pictures[id] = _photograph(holder, 5.4 / 1.5)
-	_center()
+		_gun_views[id] = holder.get_parent()
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -79,12 +87,21 @@ func show_title() -> void:
 	_open("title", false)
 	_put(Ui.label("SPACE COMMANDER", 170, Ui.WHITE, Ui.TITLE), Vector2(110, 90))
 	_put(Ui.label("SPACE DUELS", 54, Ui.ORANGE, Ui.TITLE), Vector2(122, 270))
-	var first := _button("DUEL VS AI", Vector2(110, 420), Vector2(520, 84), func() -> void: choose_ship("ai"))
-	_button("MULTIPLAYER", Vector2(94, 520), Vector2(520, 72), func() -> void: show_lobbies())
-	_button("FREE FLIGHT", Vector2(78, 608), Vector2(520, 72), func() -> void: choose_ship("practice"))
-	_button("LOW FLYING", Vector2(62, 696), Vector2(520, 72), func() -> void: choose_ship("low"))
-	_button("SETTINGS", Vector2(46, 784), Vector2(520, 72), func() -> void: show_settings(show_title))
-	_button("QUIT", Vector2(30, 872), Vector2(520, 72), func() -> void: quit.emit())
+	var first := _button("DUEL VS AI", Vector2(110, 396), Vector2(520, 84), func() -> void: choose_ship("ai"))
+	var rows: Array[Button] = [first,
+		_button("MULTIPLAYER", Vector2(95, 492), Vector2(520, 66), func() -> void: show_lobbies()),
+		_button("FREE FLIGHT", Vector2(82, 570), Vector2(520, 66), func() -> void: choose_ship("practice")),
+		_button("LOW FLYING", Vector2(69, 648), Vector2(520, 66), func() -> void: choose_ship("low"))]
+	var style := OptionRow.new("GRAPHICS", _style_name)
+	style.stepped.connect(func(way: int) -> void:
+		_switch_style(way)
+		settings.save_file()
+		settings_changed.emit())
+	_add_row(style, Vector2(56, 732), 520)
+	rows.append(style)
+	rows.append(_button("SETTINGS", Vector2(43, 804), Vector2(520, 66), func() -> void: show_settings(show_title)))
+	rows.append(_button("QUIT", Vector2(30, 882), Vector2(520, 66), func() -> void: quit.emit()))
+	_chain(rows)
 	preview.emit(settings.ship, settings.loadout(), settings.skin(settings.ship))
 	_footer([["accept", "SELECT"]])
 	_focus(first)
@@ -232,7 +249,7 @@ func show_maps(back: Callable, go: Callable, planets := false) -> void:
 	for i in ids.size():
 		var id := ids[i]
 		var known := all.has(id)
-		var tile := _tile(Vector2(110 + (i % 3) * 575 - floorf(i / 3.0) * 56, 250 + floorf(i / 3.0) * 372), Vector2(550, 350), Planets.title(id) if planets else Maps.title(id), "", Planets.picture(id) if planets else Maps.picture(id))
+		var tile := _tile(Vector2(110 + (i % 3) * 575 - floorf(i / 3.0) * 56, 250 + floorf(i / 3.0) * 372), Vector2(550, 350), Planets.title(id) if planets else Maps.title(id), "", Planets.picture(id, settings.realistic) if planets else Maps.picture(id, settings.realistic))
 		var note := Ui.label(all[id].blurb if known else "Let the game pick one.", 25, Ui.ICE)
 		note.size = Vector2(500, 60)
 		_put(note, Vector2(12, 312), tile)
@@ -277,27 +294,36 @@ func show_settings(back: Callable) -> void:
 	add.call(0, 7, "STICK INVERT PITCH", func() -> String: return on.call(settings.invert_stick), func(_w: int) -> void: settings.invert_stick = not settings.invert_stick)
 	add.call(0, 8, "CONTROLLER THROTTLE", func() -> String: return "STAYS SET" if settings.set_throttle else "HOLD", func(_w: int) -> void: settings.set_throttle = not settings.set_throttle)
 	add.call(0, 9, "VIBRATION", func() -> String: return on.call(settings.vibration), func(_w: int) -> void: settings.vibration = not settings.vibration)
-	add.call(1, 0, "VIEW", func() -> String: return "COCKPIT" if settings.cockpit_view else "CHASE", func(_w: int) -> void: settings.cockpit_view = not settings.cockpit_view)
-	add.call(1, 1, "FIELD OF VIEW", func() -> String: return "%d" % settings.fov, func(w: int) -> void: settings.fov = step.call(settings.fov, w, 5.0, 60.0, 110.0))
-	add.call(1, 2, "VOLUME", func() -> String: return percent.call(settings.volume), func(w: int) -> void: settings.volume = step.call(settings.volume, w, 0.1, 0.0, 1.0))
-	add.call(1, 3, "3D RESOLUTION", func() -> String: return percent.call(settings.render_scale), func(w: int) -> void: settings.render_scale = clampf(settings.render_scale + w * 0.125, 0.5, 1.0))
-	add.call(1, 4, "SMOOTH EDGES", func() -> String: return ["OFF", "2X", "4X"][settings.antialias], func(w: int) -> void: settings.antialias = posmod(settings.antialias + w, 3))
-	add.call(1, 5, "GLOW", func() -> String: return on.call(settings.bloom), func(_w: int) -> void: settings.bloom = not settings.bloom)
-	add.call(1, 6, "FULLSCREEN", func() -> String: return on.call(settings.fullscreen), func(_w: int) -> void: settings.fullscreen = not settings.fullscreen)
-	add.call(1, 7, "FRAME RATE", func() -> String: return "%d" % settings.frame_rate if settings.frame_rate > 0 else "MATCH SCREEN", func(w: int) -> void:
+	add.call(1, 0, "GRAPHICS STYLE", _style_name, _switch_style)
+	add.call(1, 1, "VIEW", func() -> String: return "COCKPIT" if settings.cockpit_view else "CHASE", func(_w: int) -> void: settings.cockpit_view = not settings.cockpit_view)
+	add.call(1, 2, "FIELD OF VIEW", func() -> String: return "%d" % settings.fov, func(w: int) -> void: settings.fov = step.call(settings.fov, w, 5.0, 60.0, 110.0))
+	add.call(1, 3, "VOLUME", func() -> String: return percent.call(settings.volume), func(w: int) -> void: settings.volume = step.call(settings.volume, w, 0.1, 0.0, 1.0))
+	add.call(1, 4, "3D RESOLUTION", func() -> String: return percent.call(settings.render_scale), func(w: int) -> void: settings.render_scale = clampf(settings.render_scale + w * 0.125, 0.5, 1.0))
+	add.call(1, 5, "SMOOTH EDGES", func() -> String: return ["OFF", "2X", "4X"][settings.antialias], func(w: int) -> void: settings.antialias = posmod(settings.antialias + w, 3))
+	add.call(1, 6, "GLOW", func() -> String: return on.call(settings.bloom), func(_w: int) -> void: settings.bloom = not settings.bloom)
+	add.call(1, 7, "FULLSCREEN", func() -> String: return on.call(settings.fullscreen), func(_w: int) -> void: settings.fullscreen = not settings.fullscreen)
+	add.call(1, 8, "FRAME RATE", func() -> String: return "%d" % settings.frame_rate if settings.frame_rate > 0 else "MATCH SCREEN", func(w: int) -> void:
 		var rates := GameSettings.FRAME_RATES
 		settings.frame_rate = rates[posmod(rates.find(settings.frame_rate) + w, rates.size())])
-	add.call(1, 8, "SHOW FPS", func() -> String: return on.call(settings.show_fps), func(_w: int) -> void: settings.show_fps = not settings.show_fps)
+	add.call(1, 9, "SHOW FPS", func() -> String: return on.call(settings.show_fps), func(_w: int) -> void: settings.show_fps = not settings.show_fps)
 	var name_row := OptionRow.new("PILOT NAME", func() -> String: return settings.username.to_upper())
 	name_row.stepped.connect(func(_w: int) -> void: show_name.call_deferred(show_settings.bind(back)))
-	_add_row(name_row, Vector2(110 + 870 - 81, 224 + 9 * 61), 800)
+	_add_row(name_row, Vector2(110 + 870 - 90, 224 + 10 * 61), 800)
 	rows.append(name_row)
 	rows.append(_button("CHANGE BUTTONS AND KEYS", Vector2(110 - 81, 848), Vector2(560, 76), func() -> void: show_bindings(show_settings.bind(back))))
-	rows.append(_button("DONE", Vector2(110 - 81 + 590, 848), Vector2(300, 76), func() -> void: _back.call()))
+	rows.append(_button("DONE", Vector2(110 - 81 + 590, 848), Vector2(240, 76), func() -> void: _back.call()))
 	# Up and down run through the left column, then the right one, then the buttons.
 	_chain(rows)
 	_footer([["accept", "CHANGE"], ["back", "BACK"]])
 	_focus(rows[0])
+
+
+func _style_name() -> String:
+	return "REALISTIC" if settings.realistic else "LOW POLY"
+
+
+func _switch_style(_way: int) -> void:
+	settings.realistic = not settings.realistic
 
 
 ## Every action with its controller and keyboard binding.

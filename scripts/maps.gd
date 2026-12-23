@@ -38,8 +38,8 @@ static func title(id: String) -> String:
 	return ALL[id].name if ALL.has(id) else "RANDOM"
 
 
-static func picture(id: String) -> Texture2D:
-	return load("res://art/maps/%s.png" % (id if ALL.has(id) else "random"))
+static func picture(id: String, real := false) -> Texture2D:
+	return load("res://art/maps/%s%s.png" % ["real_" if real else "", id if ALL.has(id) else "random"])
 
 
 static func build(a: Arena) -> void:

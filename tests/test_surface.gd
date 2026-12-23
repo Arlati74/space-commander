@@ -5,6 +5,7 @@ extends SceneTree
 const CanyonPilot := preload("res://tests/canyon_pilot.gd")
 const DT := 1.0 / 60.0
 var failures := 0
+var detailed := "real" in OS.get_cmdline_user_args() ## the finer ground of the realistic style
 
 
 func check(ok: bool, what: String) -> void:
@@ -15,7 +16,7 @@ func check(ok: bool, what: String) -> void:
 func _initialize() -> void:
 	_same_everywhere(); _solid(); _speed()
 	# Every planet; each can be asked for alone, so that they can run side by side.
-	var only := OS.get_cmdline_user_args()
+	var only := Array(OS.get_cmdline_user_args()).filter(func(a: String) -> bool: return a != "real")
 	for planet in Planets.IDS:
 		if only.is_empty() or planet in only:
 			for ship in ShipStats.IDS:
@@ -47,6 +48,7 @@ func _solid() -> void:
 
 func _solid_on(planet: String) -> void:
 	var land := Surface.new(3, planet)
+	land.set_detailed(detailed)
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 2
 	var sunk := 0
@@ -101,6 +103,7 @@ func _follow(planet: String, ship: String, boost: bool) -> void:
 	var causes := {}
 	for seed_value in 4:
 		var land := Surface.new(seed_value + 10, planet)
+		land.set_detailed(detailed)
 		var f := FlightModel.new(Surface.tuned(ship))
 		f.position = land.spawn.origin
 		f.rotation = land.spawn.basis.get_rotation_quaternion()

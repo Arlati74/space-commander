@@ -4,6 +4,7 @@ extends Node3D
 
 var environment := Environment.new()
 var _far := Node3D.new() ## keeps its distance from the camera
+var _sun_lamp: DirectionalLight3D
 var _dust: ShaderMaterial
 var _dust_node: MeshInstance3D
 
@@ -42,6 +43,7 @@ func _add_sun(toward: Vector3, light: Color) -> void:
 	sun.light_color = light
 	sun.light_energy = 1.05
 	add_child(sun)
+	_sun_lamp = sun
 	add_child(_far)
 
 
@@ -62,8 +64,25 @@ func _show(mesh: Mesh, material: Material, parent: Node3D) -> MeshInstance3D:
 	return node
 
 
-static func _hull_material(rim: float, tint := Color.WHITE) -> ShaderMaterial:
-	return _material(preload("res://shaders/hull.gdshader"), {"rim": rim, "tint": tint})
+## What shiny things mirror, in the realistic style.
+func _reflect(air: Material) -> void:
+	var sky := Sky.new()
+	sky.sky_material = air
+	sky.radiance_size = Sky.RADIANCE_SIZE_128
+	environment.sky = sky
+
+
+## The realistic style's camera and lamp: gentler highlights, and shadows close by.
+func _soften(sun: float, shadows: float) -> void:
+	environment.reflected_light_source = Environment.REFLECTION_SOURCE_SKY
+	environment.tonemap_mode = Environment.TONE_MAPPER_FILMIC
+	environment.tonemap_white = 3.0
+	environment.glow_hdr_threshold = 1.1
+	_sun_lamp.light_energy = sun
+	_sun_lamp.shadow_enabled = true
+	_sun_lamp.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL
+	_sun_lamp.directional_shadow_max_distance = shadows
+	_sun_lamp.shadow_blur = 1.5
 
 
 func _add_dust() -> void:

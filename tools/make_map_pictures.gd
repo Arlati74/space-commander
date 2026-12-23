@@ -1,6 +1,6 @@
 extends SceneTree
 ## Takes the pictures shown in the map menu. Needs a display.
-## godot --path . --resolution 1100x590 -s tools/make_map_pictures.gd
+## godot --path . --resolution 1100x590 -s tools/make_map_pictures.gd [-- real]
 
 const VIEWS := { ## camera place and what it looks at
 	"relay": [Vector3(330, 190, 260), Vector3(-30, 20, -330)],
@@ -11,7 +11,13 @@ const VIEWS := { ## camera place and what it looks at
 }
 
 
+var style := ""
+
+
 func _initialize() -> void:
+	if "real" in OS.get_cmdline_user_args():
+		Style.use(true)
+		style = "real_"
 	_run.call_deferred()
 
 
@@ -35,7 +41,7 @@ func _run() -> void:
 		var picture := root.get_texture().get_image()
 		picture.resize(550, 295, Image.INTERPOLATE_LANCZOS)
 		picture.convert(Image.FORMAT_RGB8)
-		picture.save_png("res://art/maps/%s.png" % id)
+		picture.save_png("res://art/maps/%s%s.png" % [style, id])
 		strips.append(picture)
 	# Random: a slice of each
 	var mixed := Image.create_empty(550, 295, false, Image.FORMAT_RGB8)
@@ -43,5 +49,5 @@ func _run() -> void:
 		for x in 550:
 			var n := clampi(int((x + (y - 147) * 0.3) / 110.0), 0, 4)
 			mixed.set_pixel(x, y, strips[n].get_pixel(clampi(x - n * 110 + 220, 0, 549), y))
-	mixed.save_png("res://art/maps/random.png")
+	mixed.save_png("res://art/maps/%srandom.png" % style)
 	quit()
