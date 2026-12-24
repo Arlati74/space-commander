@@ -7,9 +7,164 @@
     "Low Flying keeps a separate best distance and best score for each map"
   ],
   "launcher": {
-    "version": "1.1",
-    "url": "https://raw.githubusercontent.com/Arlati74/space-commander/97c7aa885c23a87cb9e01d9c63b2de62361224c5/SpaceCommanderLauncher.exe",
-    "size": 8223744,
-    "sha256": "6897c3b5b4dff5ee5d1a160ca7062902785ffdc5356b1ebd1bfde5eddf21eae5"
-  }
+    "version": "2.0",
+    "url": "https://raw.githubusercontent.com/Arlati74/space-commander/3b92ddd69dc949cc10748be08ebc1ff7abc9fe0a/SpaceCommanderLauncher.exe",
+    "size": 10057728,
+    "sha256": "1e1e292091fc1556369089fae2ec97bf2d4d263f80fd9ff12d460fb7f243a7f7"
+  },
+  "history": [
+    {
+      "version": "0.19",
+      "notes": [
+        "Play with friends over the internet: send them your lobby's join code",
+        "They pick MULTIPLAYER, then JOIN WITH CODE. No router setup",
+        "Works for duels and Low Flying races"
+      ]
+    },
+    {
+      "version": "0.18",
+      "notes": [
+        "Low Flying races: pick RACE as the mode in a multiplayer lobby",
+        "Crash, or fall too far behind in points, and you lose the round",
+        "The host sets how far behind is too far, 10000 to start with",
+        "Fill empty seats with AI to race on your own"
+      ]
+    },
+    {
+      "version": "0.17",
+      "notes": [
+        "Paint your ship: pick a decal, then any three colors for it",
+        "Find it on the ship page under COLORS AND NUMBER",
+        "Other players see your colors online"
+      ]
+    },
+    {
+      "version": "0.16.1",
+      "notes": [
+        "Wind turbines in the Green Highlands now spin, and their blades are solid where you see them"
+      ]
+    },
+    {
+      "version": "0.16",
+      "notes": [
+        "Every paint job is redrawn: flames, tiger stripes, dragon scales and more",
+        "Six new ones, so each ship has eight",
+        "Put your own number on your ship: it's on the ship page, and others see it online"
+      ]
+    },
+    {
+      "version": "0.15.3",
+      "notes": [
+        "Climbing aboard is one shot from the first step to the controls",
+        "The pilot now walks up along a gantry beside the ship"
+      ]
+    },
+    {
+      "version": "0.15.2",
+      "notes": [
+        "Free flight rings are solid and bold, and easy to see in any light and from any angle",
+        "Fixed: with realistic graphics, the sky covered rings, engine flames and dome glass",
+        "In low flying, flames and dust now show against the sky too"
+      ]
+    },
+    {
+      "version": "0.15.1",
+      "notes": [
+        "Climbing aboard is now one shot, with no fade before you take over",
+        "You fly from the same cockpit the pilot climbs into, different on every ship"
+      ]
+    },
+    {
+      "version": "0.15",
+      "notes": [
+        "Settings now have tabs: gameplay, display, controller, keyboard and mouse",
+        "Every setting explains what it does, and buttons and keys are one simple list",
+        "Hold a direction to scroll, click Back, and menus remember where you were",
+        "Graphics presets: low, medium and high"
+      ]
+    },
+    {
+      "version": "0.14.1",
+      "notes": [
+        "Crashes in Low Flying are over in 2 seconds, and fire skips them almost at once",
+        "New in 0.14: your ship tears into burning pieces when it is destroyed"
+      ]
+    },
+    {
+      "version": "0.14",
+      "notes": [
+        "Crashes are now a real show: your ship tears into burning pieces that tumble on, in slow motion",
+        "The engine core goes up in a second blast. Press fire to skip and fly again",
+        "Ships shot down in duels break apart the same way"
+      ]
+    },
+    {
+      "version": "0.13",
+      "notes": [
+        "New Low Flying map: the Death Star, endless trenches with 28 kinds of obstacle",
+        "Red zones: stay half a second and a turret locks on and shoots",
+        "Shoot turrets for points, and look for the exhaust ports"
+      ]
+    },
+    {
+      "version": "0.12",
+      "notes": [
+        "New map: Shattered Dome, a farming city under broken glass, split in two",
+        "New map: Fallen Titan, a giant warship in six pieces you can fly through",
+        "The AI finds its way around cover instead of waiting behind it"
+      ]
+    },
+    {
+      "version": "0.11.2",
+      "notes": [
+        "Low Flying: the faster you boost, the more each trick pays",
+        "Tricks at top boost speed are SUPER and pay 30% more on top"
+      ]
+    },
+    {
+      "version": "0.11.1",
+      "notes": [
+        "Low Flying: tricks at boosted speed earn 50% more points",
+        "Boosted means at least 50 m/s above your ship's normal top speed"
+      ]
+    },
+    {
+      "version": "0.11.0",
+      "notes": [
+        "Low Flying: 27 kinds of obstacle to fly through and around",
+        "Crashed starships, giant trees, ice gates, crystals and more",
+        "Rivers, lava, narrows, side canyons and scenery on every planet",
+        "Score points for close calls and flying through gaps"
+      ]
+    },
+    {
+      "version": "0.10.2",
+      "notes": [
+        "The pilot now hops into the seat",
+        "No more gap under the dashboard at a wide field of view"
+      ]
+    },
+    {
+      "version": "0.10.1",
+      "notes": [
+        "The ships now have a real cockpit inside: seat, walls, screens, stick and throttle",
+        "The view from the seat has instruments to match"
+      ]
+    },
+    {
+      "version": "0.10.0",
+      "notes": [
+        "Your pilot walks up and climbs into the ship before a match",
+        "Skip it with any button, or turn it off in settings"
+      ]
+    },
+    {
+      "version": "0.9.1",
+      "notes": [
+        "Controller: hold LT and push the left stick to roll",
+        "Optional realistic look, switched on the title page",
+        "Low flying over mountains, with five planets to choose from"
+      ]
+    }
+  ]
 }
