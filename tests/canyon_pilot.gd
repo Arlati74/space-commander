@@ -1,62 +1,148 @@
 extends RefCounted
-## A simple pilot that follows the canyons, for tests. Looks for the way through
-## obstacles as a person would: straight on if it can, round or under if it must.
+## A simple pilot that follows the canyons, for tests. Looks a second and a half ahead
+## and picks a way round, under or over what stands there, as a person would.
 
-const ASIDE: Array[float] = [0.0, 25.0, -25.0, 50.0, -50.0, 75.0, -75.0]
-const UP: Array[float] = [65.0, 40.0, 95.0, 130.0, 175.0, 220.0]
+const ASIDE: Array[float] = [-88.0, -66.0, -44.0, -22.0, 0.0, 22.0, 44.0, 66.0, 88.0]
+const UP: Array[float] = [30.0, 50.0, 70.0, 92.0, 115.0, 140.0, 170.0, 205.0]
+const LAYERS := 7
+const LOOKS := 3 ## places checked between one layer and the next
+const EVERY := 6 ## ticks between new plans: nobody thinks faster than 0.1 s
+
+class Plan:
+	var points: Array[Vector3] = [] ## the way, in whole-world metres
+	var age := 0
+
+static var _plans := {} ## flight model -> its plan
 
 
 static func think(land: Surface, f: FlightModel, boost: bool) -> ShipInput:
 	var speed := f.velocity.length()
-	var middle := land.canyon_ahead(f.position, f.forward(), maxf(speed * 0.8, 120.0))
-	var goal := _way_through(land, f, middle, speed)
-	var local := f.rotation.inverse() * (goal - f.position).normalized()
+	var plan: Plan = _plans.get(f)
+	if plan == null or plan.age >= EVERY or f.position.distance_to(plan.points[0] - land.shift()) > 150.0:
+		if _plans.size() > 8:
+			_plans.clear()
+		plan = _look_ahead(land, f, speed, plan)
+		_plans[f] = plan
+	plan.age += 1
+	var goal := _along(plan, f.position + land.shift(), maxf(speed * (0.42 + clampf(speed - 350.0, 0.0, 350.0) * 0.0006), 85.0)) - land.shift()
+	var want := (goal - f.position).normalized()
+	# Point past it, as the ship slides: its speed follows the nose only slowly.
+	want = (want + (want - f.velocity / maxf(speed, 1.0)) * 0.7).normalized()
+	var local := f.rotation.inverse() * want
 	# Ease off before a sharp bend, as a person would.
-	var later := land.canyon_ahead(goal, goal - f.position, speed * 0.9) - goal
-	var bend := absf(Vector2(goal.x - f.position.x, goal.z - f.position.z).angle_to(Vector2(later.x, later.z)))
+	var middle := land.canyon_ahead(f.position, f.forward(), maxf(speed * 0.8, 120.0))
+	var later := land.canyon_ahead(middle, middle - f.position, speed * 0.9) - middle
+	var bend := absf(Vector2(middle.x - f.position.x, middle.z - f.position.z).angle_to(Vector2(later.x, later.z)))
 	var input := ShipInput.new()
 	input.thrust.z = 1.0 if bend < 0.55 else 0.45
-	input.boost = boost and bend < 0.4
+	input.boost = boost and bend < 0.4 and _straight(plan) > 0.95
 	input.turn.y = clampf(atan2(local.x, -local.z) * 3.5, -1, 1)
 	input.turn.x = clampf(atan2(local.y, -local.z) * 3.5, -1, 1)
 	input.turn.z = clampf((f.rotation * Vector3.RIGHT).y * 2.0, -1, 1)
 	return input
 
 
-static func _way_through(land: Surface, f: FlightModel, middle: Vector3, speed: float) -> Vector3:
-	var ahead := middle - f.position
-	var right := Vector3(-ahead.z, 0, ahead.x).normalized()
+## How straight the plan is, 1 for a line.
+static func _straight(plan: Plan) -> float:
+	var least := 1.0
+	for n in range(1, 5):
+		least = minf(least, (plan.points[n] - plan.points[n - 1]).normalized().dot((plan.points[n + 1] - plan.points[n]).normalized()))
+	return least
+
+
+## The point on the plan that is so far ahead of a place.
+static func _along(plan: Plan, from: Vector3, far: float) -> Vector3:
+	for n in range(1, plan.points.size()):
+		var next := plan.points[n]
+		if next.distance_to(from) >= far:
+			var last := plan.points[n - 1]
+			var a := last.distance_to(from)
+			return last.lerp(next, clampf((far - a) / maxf(next.distance_to(from) - a, 1.0), 0.0, 1.0))
+	return plan.points[-1]
+
+
+## Finds the cheapest way through a grid of places across the canyon, layer by layer.
+static func _look_ahead(land: Surface, f: FlightModel, speed: float, before: Plan) -> Plan:
+	var step := clampf(speed * 0.24, 50.0, 150.0)
 	var things: Array[Surface.Obstacle] = []
-	for o in land.near(f.position + ahead * 0.5) + land.near(middle):
-		var to := o.at - land.shift() - f.position
-		if o not in things and to.length() < speed * 1.7 + o.reach:
-			things.append(o)
-	var best := middle + Vector3(0, 65, 0)
-	var least := INF
-	for up in UP:
-		for aside in ASIDE:
-			var goal := middle + right * aside + Vector3(0, up, 0)
-			var cost := absf(aside) * 0.25 + absf(up - 65.0) * 0.3
-			var way := (goal - f.position).normalized()
-			cost += way.distance_to(f.velocity / maxf(speed, 1.0)) * 40.0
-			if things or aside != 0.0:
-				var tight := 40.0
-				var from := speed * 0.1
-				while from < minf(speed * 1.5, ahead.length() * 1.3):
-					var p := f.position + way * from
-					for o in things:
-						var place := p - (o.at - land.shift())
-						if place.length() - o.reach < tight:
-							for part in o.parts:
-								if part.hard:
-									tight = minf(tight, part.gap(place).w)
-					from += 22.0
-				if aside != 0.0:
-					tight = minf(tight, land.above_ground(goal))
-				cost += maxf(0.0, 32.0 - tight) * 12.0
-			if cost < least:
-				least = cost
-				best = goal
-			if things.is_empty():
-				return best
-	return best
+	var middle := land.canyon_ahead(f.position, f.velocity if speed > 40.0 else f.forward(), 1.0)
+	var heading := f.velocity if speed > 40.0 else f.forward()
+	var count := ASIDE.size() * UP.size()
+	var layers: Array[PackedVector3Array] = []
+	var came: Array[PackedInt32Array] = []
+	var costs := PackedFloat32Array()
+	for layer in LAYERS:
+		var tight := PackedFloat32Array()
+		tight.resize(count)
+		tight.fill(60.0)
+		var places := PackedVector3Array()
+		for look in LOOKS:
+			var next := land.canyon_ahead(middle, heading, step / LOOKS)
+			heading = next - middle
+			middle = next
+			for o in land.near(middle):
+				if o not in things:
+					things.append(o)
+			var along := Vector3(heading.x, 0, heading.z).normalized()
+			var right := Vector3(-along.z, 0, along.x)
+			places.clear()
+			var ground := PackedFloat32Array()
+			for aside in ASIDE:
+				var p := middle + right * aside
+				ground.append(land.ground(p.x, p.z).w)
+			for up in UP:
+				for aside in ASIDE:
+					places.append(middle + right * aside + Vector3(0, up, 0))
+			for n in count:
+				tight[n] = minf(tight[n], places[n].y - ground[n % ASIDE.size()])
+			for o in things:
+				var foot := o.at - land.shift()
+				if absf((foot - middle).dot(along)) > o.reach + 40.0:
+					continue
+				for part in o.parts:
+					var size := part.box.length() if part.box != Vector3.ZERO else maxf(part.ra, part.rb)
+					var a := (part.a + foot - middle).dot(along)
+					var b := (part.b + foot - middle).dot(along)
+					if part.hard and minf(a, b) < size + 25.0 and maxf(a, b) > -size - 25.0:
+						for n in count:
+							if tight[n] > 0.0:
+								tight[n] = minf(tight[n], part.gap(places[n] - foot).w)
+		var now := PackedFloat32Array()
+		var from := PackedInt32Array()
+		var meant := _along(before, f.position + land.shift(), places[count / 2].distance_to(f.position)) - land.shift() if before else Vector3.INF
+		for n in count:
+			var column := n % ASIDE.size()
+			var row := n / ASIDE.size()
+			var cost := absf(ASIDE[column]) * 0.03 + absf(UP[row] - 70.0) * 0.05 + pow(maxf(30.0 - tight[n], 0.0), 2.0) * 0.15
+			if before and layer < LAYERS - 2: # no dithering between left and right
+				cost += minf(meant.distance_to(places[n]), 60.0) * 0.8
+			if tight[n] < 13.0:
+				cost += 1500.0
+			var best := INF
+			var by := 0
+			if layer == 0: # how far off where the ship is going anyway
+				var there := f.position + f.velocity.normalized() * (places[n] - f.position).length()
+				best = pow(there.distance_to(places[n]) / step, 2.0) * 160.0 * maxf(speed / 320.0, 1.0)
+			else:
+				for y in range(maxi(row - 2, 0), mini(row + 3, UP.size())):
+					for x in range(maxi(column - 2, 0), mini(column + 3, ASIDE.size())):
+						var way := Vector2(ASIDE[column] - ASIDE[x], UP[row] - UP[y]) / step
+						var total := costs[y * ASIDE.size() + x] + way.length_squared() * 45.0 * maxf(speed / 320.0, 1.0)
+						if total < best:
+							best = total
+							by = y * ASIDE.size() + x
+			now.append(best + cost)
+			from.append(by)
+		costs = now
+		layers.append(places.duplicate())
+		came.append(from)
+	var plan := Plan.new()
+	var at := 0
+	for n in count:
+		if costs[n] < costs[at]:
+			at = n
+	for layer in range(LAYERS - 1, -1, -1):
+		plan.points.push_front(layers[layer][at] + land.shift())
+		at = came[layer][at]
+	plan.points.push_front(f.position + land.shift())
+	return plan

@@ -14,6 +14,7 @@ const CRASH := 65.0 ## m/s straight into the ground that destroys the ship
 const CEILING := 1700.0 ## above the plain; the air gets too thin beyond
 const SPEED_UP := 2.1 ## how much faster ships are here than in space
 const PUSH_UP := 4.6 ## and how much stronger their thrusters
+const APART := 330.0 ## from one of the Features in a canyon to the next, at least
 
 class Obstacle:
 	var at: Vector3 ## foot, in whole-world metres
@@ -146,8 +147,10 @@ func _feature(chunk: Vector2i) -> Obstacle:
 	site.land = self
 	site.wall = _wall
 	var spot := _middle(middle)
-	if Rect2(Vector2(chunk) * side, Vector2(side, side)).has_point(spot) and absf(_paths.get_noise_2d(spot.x, spot.y)) < 0.01:
+	if _in_main_canyon(chunk, spot):
 		if rng.randf() > shape.busy or _to_middle(_forks, spot.x, spot.y) < 450.0: # canyons that meet are left open
+			return null
+		if _crowded(chunk, spot, APART, true):
 			return null
 		var across := _slope(spot).normalized()
 		site.across = Vector3(across.x, 0, across.y)
@@ -156,10 +159,37 @@ func _feature(chunk: Vector2i) -> Obstacle:
 		spot = middle + Vector2(rng.randf_range(-120, 120), rng.randf_range(-120, 120))
 		if rng.randf() > shape.busy * 0.5 or _to_middle(_paths, spot.x, spot.y) < _floor + _wall * 2.6 or _to_middle(_forks, spot.x, spot.y) < _floor + _wall * 2.6:
 			return null
+		var here := height(spot.x, spot.y)
+		for away: Vector2 in [Vector2(95, 0), Vector2(-95, 0), Vector2(0, 95), Vector2(0, -95)]:
+			if absf(height(spot.x + away.x, spot.y + away.y) - here) > 45.0: # too steep to stand on
+				return null
 		site.across = Vector3.RIGHT.rotated(Vector3.UP, rng.randf() * TAU)
 	site.along = site.across.cross(Vector3.UP)
 	site.at = Vector3(spot.x, height(spot.x, spot.y), spot.y)
 	return Features.build(site, shape.canyon if site.room > 0.0 else shape.open, rng)
+
+
+func _in_main_canyon(chunk: Vector2i, spot: Vector2) -> bool:
+	var side := CHUNK * CELL
+	return Rect2(Vector2(chunk) * side, Vector2(side, side)).has_point(spot) and absf(_paths.get_noise_2d(spot.x, spot.y)) < 0.01
+
+
+## Does a chunk beside this one put something from Features into the canyon near a
+## place? Of two that are too close, the `earlier` chunk's one stays.
+func _crowded(chunk: Vector2i, spot: Vector2, apart: float, earlier := false) -> bool:
+	var rng := RandomNumberGenerator.new()
+	for x in range(-1, 2):
+		for z in range(-1, 2):
+			var other := chunk + Vector2i(x, z)
+			if other == chunk or (earlier and other > chunk):
+				continue
+			rng.seed = hash([dice, other.x, other.y, 77])
+			if rng.randf() > shape.busy:
+				continue
+			var there := _middle((Vector2(other) + Vector2(0.5, 0.5)) * CHUNK * CELL)
+			if there.distance_to(spot) < apart and _in_main_canyon(other, there) and _to_middle(_forks, there.x, there.y) >= 450.0:
+				return true
+	return false
 
 
 func _spires(chunk: Vector2i) -> Array[Obstacle]:
@@ -176,6 +206,8 @@ func _spires(chunk: Vector2i) -> Array[Obstacle]:
 		if want_bridge and d < 60.0 and _to_middle(_forks, x, z) > 500.0:
 			# Slide onto the middle, and lay the bridge from wall to wall.
 			var spot := _middle(Vector2(x, z))
+			if _crowded(chunk, spot, 280.0):
+				return out
 			var across := _slope(spot).normalized()
 			o.basis = Basis(Vector3.UP, atan2(-across.y, across.x) + rng.randf_range(-0.2, 0.2))
 			o.half = Vector3(_floor + _wall * 0.75, rng.randf_range(10, 15), rng.randf_range(14, 24))
@@ -184,6 +216,8 @@ func _spires(chunk: Vector2i) -> Array[Obstacle]:
 			out.append(o)
 			return out
 		if d > _floor * 0.5 and d < _floor * 0.86 and rng.randf() < shape.spires: # to one side, so that the other stays open
+			if _crowded(chunk, Vector2(x, z), 280.0): # it would block the way out of what stands there
+				return out
 			o.radius = rng.randf_range(11, 20)
 			o.height = rng.randf_range(70, 190)
 		elif d > _floor + _wall * 2.0 and rng.randf() < 0.16:

@@ -19,6 +19,7 @@ func _initialize() -> void:
 	var only := Array(OS.get_cmdline_user_args()).filter(func(a: String) -> bool: return a != "real")
 	for planet in Planets.IDS:
 		if only.is_empty() or planet in only:
+			_ways_through(planet)
 			for ship in ShipStats.IDS:
 				_follow(planet, ship, false)
 			_follow(planet, "skua", true)
@@ -135,3 +136,123 @@ func _follow(planet: String, ship: String, boost: bool) -> void:
 				f.position -= land.recentre(f.position)
 	print("      %s: %s%s: %.0f km, top %.0f m/s, %d crashes, %d scrapes, slow for %d ticks, hit %s" % [planet, ship, " boosting" if boost else "", flown / 1000.0, top, crashes, scrapes, stuck, causes])
 	check(crashes <= flown / 1000.0 / (3.0 if boost else 6.0), "%s%s can follow the canyons" % [ship, " boosting" if boost else ""])
+
+
+## Every kind of obstacle, many times over: is there a way through that is 90 m wide
+## or high (and 40 m the other way), without sharp turns, and does it keep to its place?
+func _ways_through(planet: String) -> void:
+	var land := Surface.new(12, planet)
+	land.set_detailed(detailed)
+	land.shape = land.shape.duplicate(true)
+	land.shape.busy = 1.0
+	var kinds: Dictionary = land.shape.canyon.duplicate()
+	for all: Dictionary in Planets.ALL.values():
+		for kind: String in all.canyon:
+			if kind in RockFeatures.KINDS:
+				kinds[kind] = 1.0
+	var plain: Dictionary = land.shape.open
+	var chunks: Array[Vector2i] = []
+	land.shape.open = {}
+	land.shape.canyon = {"arch": 1.0}
+	for n in 900:
+		var chunk := Vector2i(n % 30 - 15, n / 30 - 15)
+		if land.obstacles(chunk).any(func(o: Surface.Obstacle) -> bool: return o.kind != ""):
+			chunks.append(chunk)
+	var widest := 0.0
+	var most := 0
+	var slowest := 0.0
+	for kind: String in kinds:
+		land.shape.canyon = {kind: 1.0}
+		var closed := PackedInt32Array()
+		var tried := 0
+		var spent := 0
+		for n in 14:
+			land.dice = 100 + n
+			var chunk := chunks[n * 7 % chunks.size()]
+			var from := Time.get_ticks_usec()
+			var made := land._feature(chunk)
+			spent += Time.get_ticks_usec() - from
+			if not made: # its neighbour goes first
+				continue
+			tried += 1
+			widest = maxf(widest, made.reach)
+			most = maxi(most, made.parts.size())
+			if not _open_way(land, made):
+				closed.append(land.dice)
+		slowest = maxf(slowest, spent / 14000.0)
+		check(tried > 3 and closed.is_empty(), "%s: a clear way through every %s, %d tried, closed: %s" % [planet, kind, tried, closed])
+	for kind: String in plain:
+		land.shape.canyon = {}
+		land.shape.open = {kind: 1.0}
+		for n in 250:
+			for o in land.obstacles(Vector2i(n % 25 - 12, n / 25 - 5)):
+				if o.kind == kind:
+					widest = maxf(widest, o.reach)
+					most = maxi(most, o.parts.size())
+	check(widest <= 230.0, "%s: every part is within 230 m of the foot: %.0f" % [planet, widest])
+	print("      at most %d parts, the slowest kind takes %.2f ms" % [most, slowest])
+
+
+## Slides an opening of 90 by 40 m, lying or standing, along the canyon through an
+## obstacle. It may move aside or up by half of what it moves forward.
+func _open_way(land: Surface, o: Surface.Obstacle) -> bool:
+	const STEP := 10.0
+	const WIDE := 38
+	const HIGH := 17 ## well below the rim: through, not over
+	var site := Features.Site.new()
+	var across := land._slope(Vector2(o.at.x, o.at.z)).normalized()
+	site.land = land
+	site.at = o.at
+	site.room = land.shape.floor
+	site.across = Vector3(across.x, 0, across.y)
+	site.along = site.across.cross(Vector3.UP)
+	var could := {} # where the opening may be: lying or standing, column, row
+	for slice in 24:
+		var cut := RockFeatures.Cut.new(site, (slice - 11.5) * STEP * 2.0)
+		# How many cells are blocked left of and below each corner
+		var blocked := PackedByteArray()
+		blocked.resize(WIDE * HIGH)
+		for x in WIDE:
+			var rock := cut.foot((x - (WIDE - 1) * 0.5) * STEP).y
+			for y in HIGH:
+				blocked[y * WIDE + x] = int((y + 1) * STEP < rock + STEP)
+		for part in o.parts:
+			if not part.hard:
+				continue
+			var size := part.box.length() if part.box != Vector3.ZERO else maxf(part.ra, part.rb)
+			var near := Vector3.INF # the box around the part, seen along the canyon
+			var far := -Vector3.INF
+			for end: Vector3 in [part.a, part.b]:
+				var p := end - cut.middle
+				var seen := Vector3(p.dot(cut.across), p.y, p.dot(cut.along))
+				near = near.min(seen - Vector3.ONE * (size + STEP))
+				far = far.max(seen + Vector3.ONE * (size + STEP))
+			if near.z > 0.0 or far.z < 0.0:
+				continue
+			for x in range(maxi(ceili(near.x / STEP + (WIDE - 1) * 0.5), 0), mini(floori(far.x / STEP + (WIDE - 1) * 0.5), WIDE - 1) + 1):
+				for y in range(maxi(ceili(near.y / STEP) - 1, 0), mini(floori(far.y / STEP) - 1, HIGH - 1) + 1):
+					if not blocked[y * WIDE + x] and part.gap(cut.flat((x - (WIDE - 1) * 0.5) * STEP, (y + 1) * STEP)).w < STEP:
+						blocked[y * WIDE + x] = 1
+		var sums := PackedInt32Array()
+		sums.resize((WIDE + 1) * (HIGH + 1))
+		for y in HIGH:
+			for x in WIDE:
+				sums[(y + 1) * (WIDE + 1) + x + 1] = blocked[y * WIDE + x] + sums[y * (WIDE + 1) + x + 1] + sums[(y + 1) * (WIDE + 1) + x] - sums[y * (WIDE + 1) + x]
+		var can := {}
+		# Every cell has 10 m of air around it, so 8 of them in a row make 90 m.
+		for form: Vector2i in [Vector2i(8, 3), Vector2i(3, 8)]:
+			for y in HIGH - form.y + 1:
+				for x in WIDE - form.x + 1:
+					var low := y * (WIDE + 1) + x
+					var top := (y + form.y) * (WIDE + 1) + x
+					if sums[top + form.x] - sums[top] - sums[low + form.x] + sums[low]:
+						continue
+					var place := Vector3i(form.x, x, y)
+					var reached := slice == 0
+					for ox in range(-1, 2):
+						for oy in range(-1, 2):
+							reached = reached or could.has(place + Vector3i(0, ox, oy))
+					if reached:
+						can[place] = true
+		could = can
+	return not could.is_empty()
