@@ -66,7 +66,7 @@ func _add_sky() -> void:
 	environment.background_color = Color(_look.zenith)
 	environment.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 	environment.ambient_light_color = Color(_look.shade)
-	environment.ambient_light_energy = 0.55
+	environment.ambient_light_energy = 1.7
 	environment.fog_enabled = true
 	environment.fog_mode = Environment.FOG_MODE_DEPTH
 	environment.fog_light_color = Color(_look.horizon)
@@ -85,7 +85,7 @@ func _add_sky() -> void:
 		air.ground_horizon_color = air.sky_horizon_color
 		air.ground_bottom_color = Color("20252d")
 		_reflect(air)
-		_soften(2.1, 420.0)
+		_soften(2.7, 420.0)
 		var dome := SphereMesh.new()
 		dome.radius = 10500.0
 		dome.height = 21000.0
@@ -454,6 +454,8 @@ func _build(job: Job) -> void:
 			elif part.glow < 0.5:
 				light = _sunlit(from, foot + (part.a + part.b) * 0.5 + _sun * (minf(part.box.length(), 60.0) + maxf(part.ra, part.rb) + 2.0))
 			_piece(into, part, foot, light)
+	if trench and job.step < 4:
+		_trim(deck, job.chunk, ups, sunny, bends)
 	if job.step == 1:
 		_strew(plating, from, ups, sunny, bends, trench)
 
@@ -650,6 +652,44 @@ func _bit(kind: String) -> ArrayMesh:
 			for z: float in [-7.0, 7.0]:
 				box.call(Vector3(0, 1.0, z), Vector3(6, 1.6, 0.9), dim)
 	return _deck_mesh(deck)
+
+
+## Where the wall of the trench stands in a row of cells: (cell line, its height).
+static func _wall_line(ups: PackedFloat32Array, z: int, side: float) -> Vector2:
+	const N := Surface.CHUNK
+	var x := Station.LIP if side < 0.0 else N - Station.LIP - 1
+	while ups[z * N + x] > 80.0 and absi(x - N / 2) > 3:
+		x += 1 if side < 0.0 else -1
+	var line := x if side < 0.0 else x + 1
+	return Vector2(line, ups[z * N + (line - 1 if side < 0.0 else line)])
+
+
+## Pipes that run along the walls of the trench, and pillars with lamps. They stand out so
+## little that they need not be solid.
+func _trim(deck: Deck, chunk: Vector2i, ups: PackedFloat32Array, sunny: PackedFloat32Array, bends: PackedFloat32Array) -> void:
+	const N := Surface.CHUNK
+	const C := Surface.CELL
+	for side: float in [-1.0, 1.0]:
+		var dice := _station._roll(chunk.x * 2 + int(side) + 300, chunk.y + 60) >> 5
+		var pipes := [Vector2(34.0 + dice % 60, 2.4), Vector2(41.0 + dice % 60, 1.5), Vector2(128.0 + (dice >> 8) % 80, 3.2)]
+		var tones: Array[Color] = [StationWorks.PALE, StationWorks.RED, [StationWorks.YELLOW, StationWorks.HULL, StationWorks.PALE][(dice >> 16) % 3]]
+		for z in N:
+			var wall := _wall_line(ups, z, side)
+			var a := Vector3(wall.x * C + bends[z], 0, z * C)
+			var b := Vector3(wall.x * C + bends[z + 1], 0, (z + 1) * C)
+			var sun := 0.0 if side * _sun.x > 0.0 else sunny[z * N + clampi(int(wall.x) - (0 if side < 0.0 else 1), 0, N - 1)]
+			for k in 3:
+				if wall.y > pipes[k].x + 8.0:
+					var off := Vector3(-side * (pipes[k].y + 0.8), pipes[k].x, 0)
+					var pipe := Solid.drum(a + off, b + off, pipes[k].y, pipes[k].y).painted(tones[k])
+					pipe.sides = 6
+					_piece(deck, pipe, Vector3.ZERO, sun)
+			if posmod(z + chunk.y, 5) == 2 and wall.y > 90.0:
+				var tall := wall.y * 0.5 - 4.0
+				var foot := (a + b) * 0.5
+				_piece(deck, Solid.block(foot + Vector3(-side * 1.5, tall, 0), Vector3(4.0, tall, 5.0)).painted(StationWorks.HULL.darkened(0.12)), Vector3.ZERO, sun)
+				_piece(deck, Solid.block(foot + Vector3(-side * 5.6, tall * 1.15, 0), Vector3(0.4, tall * 0.55, 0.8)).painted(StationWorks.WARM if (dice >> 20) % 3 else StationWorks.COLD, 0.0, 1.0), Vector3.ZERO, sun)
+				_piece(deck, Solid.block(foot + Vector3(-side * 2.0, 9, 0), Vector3(6.0, 9, 8.0)).painted(StationWorks.DARK), Vector3.ZERO, sun)
 
 
 ## Machinery on decks, and on the walls of the trench.

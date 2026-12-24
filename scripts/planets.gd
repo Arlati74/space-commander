@@ -70,9 +70,9 @@ const ALL := {
 		"busy": 0.92, "canyon": {"beams": 1.3, "portal": 0.9, "bulkhead": 1.2, "doors": 1.2, "pylons": 1.0, "baffles": 1.0, "pipes": 0.9, "conduit": 0.8, "tunnel": 1.1, "crane": 0.9, "lasers": 1.2, "fan": 1.1,
 			"rings": 1.0, "pistons": 1.0, "reactor": 0.9, "spikes": 0.8, "cargo": 0.8, "tram": 0.8, "divider": 0.8, "catwalks": 0.9},
 		"open": {"dish": 1.2, "shield_domes": 1.0, "gate": 1.0, "gun_tower": 1.2, "masts": 0.9, "hangar": 0.9, "landing_pad": 0.7, "turret_row": 0.8},
-		"top": "8f969f", "bed": "5b626c", "peak": "a5acb4", "rock": ["7a818b", "878e97", "6c737d"], "zenith": "05070d", "horizon": "0b1019", "light": "fff3e2", "shade": "7486a6", "moon": "9fb4c8",
+		"top": "8f969f", "bed": "5b626c", "peak": "a5acb4", "rock": ["7a818b", "878e97", "6c737d"], "zenith": "05070d", "horizon": "0b1019", "light": "fff3e2", "shade": "7d89a0", "moon": "9fb4c8",
 		"real": {"surfaces": ["ground", "ground", "ground"], "stone": ["3a3e44", "8c929a"], "plain": ["5a5f66", "8d939b"], "river": ["3a3e44", "6d737b"], "summit": ["5a5f66", "9aa0a8"],
-			"layers": 0.0, "cover": 0.0, "air": ["05070d", "0b1019"], "sun": "fff3e2", "ambient": "7486a6", "boulders": 0, "trees": 0}},
+			"layers": 0.0, "cover": 0.0, "air": ["05070d", "0b1019"], "sun": "fff3e2", "ambient": "7d89a0", "boulders": 0, "trees": 0}},
 }
 
 

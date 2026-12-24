@@ -330,10 +330,10 @@ func _fan() -> void:
 	for n in 3:
 		var way := Vector3.UP.rotated(Vector3.BACK, TAU * n / 3.0)
 		var middle := Vector3(0, 122, 0) + way * (long * 0.5 + 6.0)
-		var blade := _box(middle.x, middle.y, 0, Vector3(11, long * 0.5 - 5.0, 4), HULL).moving(how)
+		var blade := _box(middle.x, middle.y, 0, Vector3(11, long * 0.5 - 5.0, 4), PALE).moving(how)
 		blade.basis = _turn(0.0) * Basis(Vector3.BACK, TAU * n / 3.0) * Basis(Vector3.UP, 0.45)
 		var tip := Vector3(0, 122, 0) + way * (long - 6.0)
-		var end := _box(tip.x, tip.y, 0, Vector3(13, 5, 6), RED).moving(how)
+		var end := _box(tip.x, tip.y, 0, Vector3(13, 5, 6), HOT, 1.0).moving(how)
 		end.basis = _turn(0.0) * Basis(Vector3.BACK, TAU * n / 3.0)
 	_pipe(Vector3(0, 122, -16), Vector3(0, 122, 12), 16, DARK, 0.0, 19)
 	_pipe(Vector3(0, 122, -18), Vector3(0, 122, -16), 9, HOT, 1.0)
