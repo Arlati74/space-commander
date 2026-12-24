@@ -1,11 +1,12 @@
 {
-  "version": "0.15.1",
-  "url": "https://raw.githubusercontent.com/Arlati74/space-commander/c5113d2878c69cc5e52d91fce66a36f290fc3c99/SpaceCommander.zip",
-  "size": 86969627,
-  "sha256": "9589b8aef2476b07d8177f3b3df3004f56fbbd106f6b92bcd53c79d7ac627b73",
+  "version": "0.15.2",
+  "url": "https://raw.githubusercontent.com/Arlati74/space-commander/f6c26482e74898164ea603241fae97802d892f82/SpaceCommander.zip",
+  "size": 86971232,
+  "sha256": "fa0ea57d5cb3e329fabcbe8932962a7017424503134c95b0bf27047a179bd578",
   "notes": [
-    "Climbing aboard is now one shot, with no fade before you take over",
-    "You fly from the same cockpit the pilot climbs into, different on every ship"
+    "Free flight rings are solid and bold, and easy to see in any light and from any angle",
+    "Fixed: with realistic graphics, the sky covered rings, engine flames and dome glass",
+    "In low flying, flames and dust now show against the sky too"
   ],
   "launcher": {
     "version": "1.1",
