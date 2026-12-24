@@ -40,6 +40,7 @@ func _dress_up() -> void:
 	for n in 3:
 		_stones.append(MeshKit.smooth_rock(n * 5 + 2, 3, 0.9))
 		_far_stones.append(MeshKit.smooth_rock(n * 5 + 2, 2, 0.9))
+	_paint_material = _material(load("res://shaders/real_feature.gdshader"), {"stone": Style.texture("rock"), "plate": Style.texture("hull")})
 	if _real.trees > 0:
 		_tree = _make_tree()
 		_tree_material = _material(load("res://shaders/real_tree.gdshader"))
@@ -92,8 +93,7 @@ func follow(eye: Vector3, velocity: Vector3) -> void:
 
 
 func _place_extras(job: Job, piece: MeshInstance3D) -> void:
-	for old in piece.get_children():
-		old.queue_free()
+	super(job, piece)
 	for n in job.extras.size():
 		if job.extras[n].is_empty():
 			continue
@@ -113,6 +113,8 @@ func _place_extras(job: Job, piece: MeshInstance3D) -> void:
 # On other threads ----------------------------------------------------------------------------------
 
 func _build(job: Job) -> void:
+	job.indexed = true
+	job.painted.indexed = true
 	var cell := _cell() * job.step
 	var n := roundi(SIDE / cell)
 	var from := Vector2(job.chunk) * SIDE
@@ -156,7 +158,10 @@ func _build(job: Job) -> void:
 			if k < n:
 				job.order.append_array([i, i + line[1], start + k, i + line[1], start + k + 1, start + k])
 	for o in _land.obstacles(job.chunk):
-		if o.radius > 0.0:
+		if o.kind:
+			for part in o.parts:
+				_real_part(job, part, o.at - Vector3(from.x, 0, from.y), from)
+		elif o.radius > 0.0:
 			_real_spire(job, o, from)
 		else:
 			_real_bridge(job, o, from)
@@ -175,7 +180,7 @@ func _fill_between(sunny: PackedFloat32Array, row: int) -> void:
 
 
 ## Adds a tube of rings, rounded by shared corners, with slopes taken from the shape.
-func _tube(job: Job, rings: Array[PackedVector3Array], lights: PackedFloat32Array) -> void:
+func _tube(job: Shape, rings: Array[PackedVector3Array], lights: PackedFloat32Array, tone := Color.WHITE) -> void:
 	var start := job.points.size()
 	var round_ := rings[0].size()
 	for r in rings.size():
@@ -193,7 +198,7 @@ func _tube(job: Job, rings: Array[PackedVector3Array], lights: PackedFloat32Arra
 				normal = -normal
 			job.points.append(rings[r][i])
 			job.normals.append(normal)
-			job.colors.append(Color(1, 1, 1, lights[r]))
+			job.colors.append(Color(tone, lights[r]))
 	for r in rings.size() - 1:
 		for i in round_:
 			var a := start + r * round_ + i
@@ -244,6 +249,64 @@ func _real_bridge(job: Job, o: Surface.Obstacle, from: Vector2) -> void:
 		rings.append(ring)
 		lights.append(light)
 	_tube(job, rings, lights)
+
+
+## One solid part of an obstacle: rounded if it is rock, sharp-edged if it was built.
+func _real_part(job: Job, part: Solid, foot: Vector3, from: Vector2) -> void:
+	if part.box != Vector3.ZERO and part.rough < 0.3:
+		_part(job, part, foot, from)
+		return
+	var into: Shape = job.painted if part.tint.a > 0.0 else job
+	var rings: Array[PackedVector3Array] = []
+	var lights := PackedFloat32Array()
+	var place := foot + part.a
+	var coarse := job.step >= 4
+	if part.box != Vector3.ZERO: # a rounded block, standing on its thickest side
+		var sides := 8 if coarse else 14
+		var levels := 4 if coarse else 9
+		for level in levels + 1:
+			var angle := PI * (float(level) / levels - 0.5)
+			var wide := pow(maxf(cos(angle), 0.0), 0.35)
+			var ring := PackedVector3Array()
+			for side in sides:
+				var a := TAU * side / sides
+				var c := Vector2(signf(cos(a)) * pow(absf(cos(a)), 0.5), signf(sin(a)) * pow(absf(sin(a)), 0.5)) * wide
+				var worn := 1.0 - part.rough * 0.07 * (1.0 + sin(level * 1.9 + side * 2.3 + foot.x))
+				ring.append(place + part.basis * (Vector3(c.x * worn, sin(angle), c.y * worn) * part.box))
+			rings.append(ring)
+			lights.append(1.0)
+		lights.fill(_sunlit(from, place + Vector3(0, part.box.length() + 2.0, 0)))
+	else:
+		var way := (part.b - part.a).normalized()
+		var length := part.a.distance_to(part.b)
+		var right := way.cross(Vector3.UP if absf(way.y) < 0.9 else Vector3.RIGHT).normalized()
+		var up := right.cross(way)
+		var sides := 6 if coarse else 12
+		var bands := clampi(roundi(length / maxf(part.ra, part.rb)), 1, 3 if coarse else 8) if part.rough > 0.3 else 1
+		var ends := [[-0.8, 0.45], [-0.45, 0.82]] if part.rough > 0.3 else [[0.0, 0.0]]
+		var spots: Array[Vector3] = [] # along the bar, in rounded ends, share of the radius
+		for end: Array in ends:
+			spots.append(Vector3(0.0, end[0], end[1]))
+		for band in bands + 1:
+			spots.append(Vector3(float(band) / bands, 0.0, 1.0))
+		for end: Array in ends:
+			spots.insert(spots.size() if end == ends[0] else spots.size() - 1, Vector3(1.0, -end[0], end[1]))
+		for spot in spots:
+			var radius := lerpf(part.ra, part.rb, spot.x)
+			var middle := place.lerp(foot + part.b, spot.x) + way * radius * spot.y
+			var ring := PackedVector3Array()
+			for side in sides:
+				var a := TAU * side / sides
+				var worn := 1.0 - part.rough * 0.07 * (1.0 + sin(side * 2.7 + middle.x * 0.13) * cos(middle.y * 0.11 + middle.z * 0.13 + side))
+				ring.append(middle + (right * cos(a) + up * sin(a)) * radius * spot.z * worn)
+			rings.append(ring)
+			lights.append(_sunlit(from, middle + Vector3(0, radius + 3.0, 0)))
+	_tube(into, rings, lights, part.tint if part.tint.a > 0.0 else Color.WHITE)
+	if part.tint.a > 0.0:
+		into.extra.resize(into.points.size())
+		var first := into.points.size() - rings.size() * rings[0].size()
+		for n in range(first, into.points.size()):
+			into.extra[n] = Vector2(part.glow, part.rough)
 
 
 ## Stones and trees, more of them where the ground is flat enough.

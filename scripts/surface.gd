@@ -21,6 +21,9 @@ class Obstacle:
 	var radius: float ## at the foot of a spire; 0 for a bridge
 	var basis := Basis.IDENTITY ## bridge: X runs across the canyon
 	var half: Vector3 ## bridge
+	var kind := "" ## what Features made; empty for a plain spire or bridge
+	var parts: Array[Solid] = [] ## what is solid, relative to `at`
+	var reach := 0.0 ## radius around `at` that holds all parts
 
 var origin := Vector2i.ZERO
 var dice := 1
@@ -118,8 +121,48 @@ func _mountain(x: float, z: float, to_canyon: float) -> float:
 	return tall * _peaks + _rough.get_noise_2d(x * 0.55 + 900.0, z * 0.55) * 95.0 * minf(tall * 3.0, 1.0)
 
 
-## The spires and bridges that belong to a chunk.
+## Everything solid that stands in a chunk: something from Features where the dice
+## say so, otherwise perhaps a spire or a bridge.
 func obstacles(chunk: Vector2i) -> Array[Obstacle]:
+	var made := _feature(chunk)
+	if made:
+		return [made]
+	var out := _spires(chunk)
+	for o in out:
+		if o.radius > 0.0:
+			o.parts = [Solid.bar(Vector3.ZERO, Vector3(0, o.height - o.radius * 0.35, 0), o.radius, o.radius * 0.45)]
+		else:
+			o.parts = [Solid.block(Vector3(0, o.height, 0), o.half, o.basis)]
+		o.reach = o.parts[0].reach()
+	return out
+
+
+func _feature(chunk: Vector2i) -> Obstacle:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = hash([dice, chunk.x, chunk.y, 77])
+	var side := CHUNK * CELL
+	var middle := (Vector2(chunk) + Vector2(0.5, 0.5)) * side
+	var site := Features.Site.new()
+	site.land = self
+	site.wall = _wall
+	var spot := _middle(middle)
+	if Rect2(Vector2(chunk) * side, Vector2(side, side)).has_point(spot) and absf(_paths.get_noise_2d(spot.x, spot.y)) < 0.01:
+		if rng.randf() > shape.busy or _to_middle(_forks, spot.x, spot.y) < 450.0: # canyons that meet are left open
+			return null
+		var across := _slope(spot).normalized()
+		site.across = Vector3(across.x, 0, across.y)
+		site.room = _floor
+	else:
+		spot = middle + Vector2(rng.randf_range(-120, 120), rng.randf_range(-120, 120))
+		if rng.randf() > shape.busy * 0.5 or _to_middle(_paths, spot.x, spot.y) < _floor + _wall * 2.6 or _to_middle(_forks, spot.x, spot.y) < _floor + _wall * 2.6:
+			return null
+		site.across = Vector3.RIGHT.rotated(Vector3.UP, rng.randf() * TAU)
+	site.along = site.across.cross(Vector3.UP)
+	site.at = Vector3(spot.x, height(spot.x, spot.y), spot.y)
+	return Features.build(site, shape.canyon if site.room > 0.0 else shape.open, rng)
+
+
+func _spires(chunk: Vector2i) -> Array[Obstacle]:
 	var out: Array[Obstacle] = []
 	var rng := RandomNumberGenerator.new()
 	rng.seed = hash([dice, chunk.x, chunk.y])
@@ -249,25 +292,17 @@ func collide(ship: FlightModel) -> float:
 			impact = maxf(impact, _bounce(ship, normal))
 	var moved := shift()
 	for o in near(ship.position):
-		if o.radius > 0.0:
-			var to := ship.position - (o.at - moved)
-			var reach := o.radius * lerpf(1.0, 0.45, clampf(to.y / o.height, 0.0, 1.0)) + radius
-			var flat := Vector3(to.x, 0, to.z)
-			if to.y < o.height + radius * 0.5 and flat.length_squared() < reach * reach:
-				var out := flat.normalized() if flat.length_squared() > 0.01 else Vector3.RIGHT
-				ship.position += out * (reach - flat.length())
+		var from := ship.position - (o.at - moved)
+		if from.length_squared() > (o.reach + radius) * (o.reach + radius):
+			continue
+		for part in o.parts:
+			if not part.hard:
+				continue
+			var g := part.gap(ship.position - (o.at - moved))
+			if g.w < radius:
+				var out := Vector3(g.x, g.y, g.z)
+				ship.position += out * (radius - g.w)
 				impact = maxf(impact, _bounce(ship, out))
-		else:
-			var place := Transform3D(o.basis, o.at - moved + Vector3(0, o.height, 0))
-			var local := place.affine_inverse() * ship.position
-			var nearest := local.clamp(-o.half, o.half)
-			var gap := local - nearest
-			if gap.length_squared() < radius * radius:
-				var out := gap.normalized() if gap.length_squared() > 0.0001 else Vector3(0, signf(local.y + 0.001), 0)
-				if gap.length_squared() <= 0.0001:
-					nearest.y = o.half.y * out.y
-				ship.position = place * (nearest + out * radius)
-				impact = maxf(impact, _bounce(ship, place.basis * out))
 	return impact
 
 
@@ -278,6 +313,18 @@ func contain(ship: FlightModel, dt: float) -> void:
 		ship.velocity.y -= minf(over * 2.0, 500.0) * dt
 
 
+## Metres from a place to the nearest solid thing standing on the land, up to `most`.
+func room_around(at: Vector3, most := 200.0) -> float:
+	var moved := shift()
+	for o in near(at):
+		var local := at - (o.at - moved)
+		if local.length() - o.reach < most:
+			for part in o.parts:
+				if part.hard:
+					most = minf(most, part.gap(local).w)
+	return most
+
+
 ## For shots. Long steps while high above the ground, short ones near it.
 func ray(from: Vector3, direction: Vector3, reach: float, _padding := 0.0) -> float:
 	var along := 0.0
@@ -285,8 +332,35 @@ func ray(from: Vector3, direction: Vector3, reach: float, _padding := 0.0) -> fl
 		var p := from + direction * along
 		var gap := above_ground(p)
 		if gap < 0.0:
-			return along
+			reach = along
+			break
 		along += clampf(gap * 0.5, 8.0, 80.0)
+	var moved := shift()
+	var seen := {}
+	for look: float in [0.0, 700.0, 1400.0]:
+		if look > reach + 400.0:
+			break
+		for o in near(from + direction * look):
+			if seen.has(o):
+				continue
+			seen[o] = true
+			var foot := from - (o.at - moved)
+			var pass_by := clampf(-foot.dot(direction), 0.0, reach)
+			if (foot + direction * pass_by).length() > o.reach:
+				continue
+			for part in o.parts:
+				if not part.hard:
+					continue
+				var t := maxf(pass_by - o.reach, 0.0)
+				var end := minf(pass_by + o.reach, reach)
+				for n in 40:
+					var g := part.gap(foot + direction * t).w
+					if g < 0.5:
+						reach = t
+						break
+					t += maxf(g, 1.0)
+					if t > end:
+						break
 	return reach
 
 
@@ -305,11 +379,9 @@ func start_near(at: Vector3) -> Transform3D:
 			var place := Vector3(spot.x, y, spot.y) - shift()
 			var facing := Vector3(way.x, 0, way.y)
 			var open := ray(place, facing, 900.0)
-			for o in near(place + facing * 250.0) + near(place + facing * 600.0):
-				var to := o.at - shift() - place
-				var ahead := to.dot(facing)
-				if ahead > -60.0 and ahead < 800.0 and Vector2(to.x, to.z).distance_to(Vector2(facing.x, facing.z) * ahead) < 60.0:
-					open = minf(open, maxf(ahead, 0.0))
+			for step in 9:
+				if room_around(place + facing * step * 60.0, 60.0) < 24.0:
+					open = minf(open, step * 60.0)
 			if open > most:
 				most = open
 				best = Transform3D(Basis.looking_at(facing), place)

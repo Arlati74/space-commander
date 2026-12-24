@@ -10,14 +10,21 @@ const CLOSE := 3.5
 const ADDED_PER_SECOND := 240.0
 const SIDE := Surface.CHUNK * Surface.CELL ## side of a chunk
 
-class Job:
+## The corners of a mesh being put together.
+class Shape:
+	var points := PackedVector3Array()
+	var normals := PackedVector3Array()
+	var colors := PackedColorArray() ## alpha is how much sun reaches the place
+	var order := PackedInt32Array() ## corners of the triangles; empty for three points each
+	var extra := PackedVector2Array() ## of painted things: light given off, roughness
+	var indexed := false ## whether `order` is in use
+
+
+class Job extends Shape:
 	var chunk: Vector2i
 	var step: int ## ground cells per drawn cell
 	var task := -1
-	var points := PackedVector3Array()
-	var normals := PackedVector3Array()
-	var colors := PackedColorArray()
-	var order := PackedInt32Array() ## corners of the triangles; empty for three points each
+	var painted := Shape.new() ## parts with a colour of their own
 	var extras: Array[PackedFloat32Array] = [] ## places of loose stones and trees
 
 var _land: Surface
@@ -26,6 +33,7 @@ var _look: Dictionary
 var _sun := Vector3(0.62, 0.55, 0.42).normalized()
 var _paint: Array[Color] = [] ## top, canyon bed, peaks, then the rock layers
 var _ground_material: ShaderMaterial
+var _paint_material: ShaderMaterial
 var _offsets: Array[Vector3i] = [] ## x, z and step, nearest first
 var _pieces := {} ## chunk -> its node
 var _steps := {} ## chunk -> the step it is drawn with
@@ -64,6 +72,7 @@ func _rings() -> Array[Vector2]:
 func _dress_up() -> void:
 	var shade := Color(_look.shade)
 	_ground_material = _material(preload("res://shaders/ground.gdshader"), {"sun": _sun, "sun_light": Color(_look.light) * 0.92, "sky_light": shade, "depth": Surface.DEPTH})
+	_paint_material = _material(preload("res://shaders/feature.gdshader"), {"sun": _sun, "sun_light": Color(_look.light) * 0.92, "sky_light": shade})
 
 
 func _add_sky() -> void:
@@ -187,15 +196,7 @@ func _finish(job: Job) -> void:
 	WorkerThreadPool.wait_for_task_completion(job.task)
 	if Vector2(job.chunk - _middle).length() > EDGE + 1.5:
 		return
-	var arrays := []
-	arrays.resize(Mesh.ARRAY_MAX)
-	arrays[Mesh.ARRAY_VERTEX] = job.points
-	arrays[Mesh.ARRAY_NORMAL] = job.normals
-	arrays[Mesh.ARRAY_COLOR] = job.colors
-	if job.order:
-		arrays[Mesh.ARRAY_INDEX] = job.order
-	var mesh := ArrayMesh.new()
-	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+	var mesh := _mesh_of(job)
 	if _pieces.has(job.chunk):
 		_pieces[job.chunk].mesh = mesh
 	else:
@@ -205,8 +206,27 @@ func _finish(job: Job) -> void:
 	_steps[job.chunk] = job.step
 
 
-func _place_extras(_job: Job, _piece: MeshInstance3D) -> void:
-	pass
+static func _mesh_of(shape: Shape) -> ArrayMesh:
+	var arrays := []
+	arrays.resize(Mesh.ARRAY_MAX)
+	arrays[Mesh.ARRAY_VERTEX] = shape.points
+	arrays[Mesh.ARRAY_NORMAL] = shape.normals
+	arrays[Mesh.ARRAY_COLOR] = shape.colors
+	if shape.extra:
+		arrays[Mesh.ARRAY_TEX_UV] = shape.extra
+	if shape.order:
+		arrays[Mesh.ARRAY_INDEX] = shape.order
+	var mesh := ArrayMesh.new()
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+	return mesh
+
+
+## What a chunk carries besides its ground. Called again when it is drawn finer.
+func _place_extras(job: Job, piece: MeshInstance3D) -> void:
+	for old in piece.get_children():
+		old.queue_free()
+	if job.painted.points:
+		_show(_mesh_of(job.painted), _paint_material, piece)
 
 
 func _notification(what: int) -> void:
@@ -258,7 +278,10 @@ func _build(job: Job) -> void:
 				job.normals.append(normal)
 				job.colors.append(tone)
 	for o in _land.obstacles(job.chunk):
-		if o.radius > 0.0:
+		if o.kind:
+			for part in o.parts:
+				_part(job, part, o.at - Vector3(from.x, 0, from.y), from)
+		elif o.radius > 0.0:
 			_spire(job, o, from)
 		else:
 			_bridge(job, o, from)
@@ -302,7 +325,7 @@ func _tone(at: Vector3, up: float, grain: float) -> Color:
 	return tone.lightened(grain * 0.10) if grain > 0.0 else tone.darkened(-grain * 0.10)
 
 
-func _facet(job: Job, a: Vector3, b: Vector3, c: Vector3, tone: Color, middle: Vector3) -> void:
+func _facet(job: Shape, a: Vector3, b: Vector3, c: Vector3, tone: Color, middle: Vector3) -> void:
 	var normal := (c - a).cross(b - a).normalized()
 	if normal.dot((a + b + c) / 3.0 - middle) < 0.0:
 		normal = -normal
@@ -310,6 +333,8 @@ func _facet(job: Job, a: Vector3, b: Vector3, c: Vector3, tone: Color, middle: V
 		job.points.append(p)
 		job.normals.append(normal)
 		job.colors.append(tone)
+		if job.indexed:
+			job.order.append(job.points.size() - 1)
 
 
 func _spire(job: Job, o: Surface.Obstacle, from: Vector2) -> void:
@@ -362,3 +387,69 @@ func _bridge(job: Job, o: Surface.Obstacle, from: Vector2) -> void:
 			var middle := (slices[i][0] + slices[i][2] + slices[i + 1][0] + slices[i + 1][2]) / 4.0
 			_facet(job, slices[i][side], slices[i][next], slices[i + 1][side], tone, middle)
 			_facet(job, slices[i][next], slices[i + 1][next], slices[i + 1][side], tone, middle)
+
+
+## Draws one solid part of an obstacle. Corners lie on or just inside what is solid.
+func _part(job: Job, part: Solid, foot: Vector3, from: Vector2) -> void:
+	var into: Shape = job.painted if part.tint.a > 0.0 else job
+	var before := into.points.size()
+	var rng := RandomNumberGenerator.new()
+	rng.seed = hash([foot, part.a, part.b])
+	if part.box != Vector3.ZERO:
+		var light := _sunlit(from, foot + part.a + Vector3(0, part.box.length() + 2.0, 0))
+		var corners := PackedVector3Array()
+		for n in 8:
+			var corner := Vector3(-1 if n & 1 else 1, -1 if n & 2 else 1, -1 if n & 4 else 1)
+			corners.append(foot + part.a + part.basis * (corner * part.box * (1.0 - part.rough * rng.randf_range(0.0, 0.16))))
+		var faces := [[0, 2, 6, 4], [1, 3, 7, 5], [0, 1, 5, 4], [2, 3, 7, 6], [0, 1, 3, 2], [4, 5, 7, 6]]
+		for n in 6:
+			var f: Array = faces[n]
+			var tone := _part_tone(part, n == 2, foot.y + part.a.y, n)
+			tone.a = light
+			_facet(into, corners[f[0]], corners[f[1]], corners[f[2]], tone, foot + part.a)
+			_facet(into, corners[f[0]], corners[f[2]], corners[f[3]], tone, foot + part.a)
+	else:
+		var way := (part.b - part.a).normalized()
+		var length := part.a.distance_to(part.b)
+		var right := way.cross(Vector3.UP if absf(way.y) < 0.9 else Vector3.RIGHT).normalized()
+		var up := right.cross(way)
+		var sides := part.sides if job.step == 1 else maxi(4, part.sides - 2)
+		var bands := clampi(roundi(length / (maxf(part.ra, part.rb) * 2.2)), 1, 6) if part.rough > 0.3 and job.step < 4 else 1
+		var rings: Array[PackedVector3Array] = []
+		var lights := PackedFloat32Array()
+		for level in bands + 1:
+			var t := float(level) / bands
+			var middle := foot + part.a.lerp(part.b, t)
+			var radius := lerpf(part.ra, part.rb, t)
+			var ring := PackedVector3Array()
+			for side in sides:
+				var angle := TAU * side / sides
+				ring.append(middle + (right * cos(angle) + up * sin(angle)) * radius * (1.0 - part.rough * rng.randf_range(0.0, 0.16)))
+			rings.append(ring)
+			lights.append(_sunlit(from, middle + Vector3(0, radius + 3.0, 0)))
+		for level in bands:
+			var middle := foot + part.a.lerp(part.b, (level + 0.5) / bands)
+			for side in sides:
+				var next := (side + 1) % sides
+				var outward := ((rings[level][side] + rings[level + 1][next]) * 0.5 - middle).normalized()
+				var tone := _part_tone(part, outward.y > 0.85, middle.y, side)
+				tone.a = lights[level]
+				_facet(into, rings[level][side], rings[level][next], rings[level + 1][side], tone, middle)
+				_facet(into, rings[level][next], rings[level + 1][next], rings[level + 1][side], tone, middle)
+		for end: int in [0, bands]:
+			var middle := foot + (part.a if end == 0 else part.b)
+			var out := -way if end == 0 else way
+			var tip := middle + out * (part.ra if end == 0 else part.rb) * 0.45 * part.rough
+			var tone := _part_tone(part, out.y > 0.7, middle.y, 1)
+			tone.a = lights[end]
+			for side in sides:
+				_facet(into, rings[end][side], rings[end][(side + 1) % sides], tip, tone, middle - out * 5.0)
+	if part.tint.a > 0.0:
+		for n in into.points.size() - before:
+			into.extra.append(Vector2(part.glow, part.rough))
+
+
+func _part_tone(part: Solid, on_top: bool, y: float, n: int) -> Color:
+	if part.tint.a > 0.0:
+		return part.tint.darkened(0.07 * (n % 3)) if part.glow < 0.5 else part.tint
+	return _paint[0] if on_top else _paint[3 + posmod(floori(y / 27.0) + n % 2, 3)]

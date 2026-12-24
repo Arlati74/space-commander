@@ -52,7 +52,7 @@ func _solid_on(planet: String) -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 2
 	var sunk := 0
-	var types := [0, 0]
+	var types := {}
 	for n in 100:
 		var f := FlightModel.new(Surface.tuned("kestrel"))
 		f.position = Vector3(rng.randf_range(-6000, 6000), 0, rng.randf_range(-6000, 6000))
@@ -69,7 +69,8 @@ func _solid_on(planet: String) -> void:
 	for x in range(-20, 20):
 		for z in range(-20, 20):
 			for o in land.obstacles(Vector2i(x, z)):
-				types[int(o.radius == 0.0)] += 1
+				var kind := o.kind if o.kind else "spire" if o.radius > 0.0 else "bridge"
+				types[kind] = types.get(kind, 0) + 1
 	var tallest := 0.0
 	var high := 0
 	for n in 4000:
@@ -77,7 +78,7 @@ func _solid_on(planet: String) -> void:
 		tallest = maxf(tallest, h)
 		high += int(h > Surface.DEPTH + 250.0)
 	print("      %s: tallest %.0f m, mountains on %d%% of the land" % [planet, tallest, high / 40])
-	print("      %d spires and %d bridges in 1600 chunks" % types)
+	print("      in 1600 chunks: %s" % types)
 
 
 func _speed() -> void:
@@ -116,9 +117,10 @@ func _follow(planet: String, ship: String, boost: bool) -> void:
 				crashes += 1
 				var by := "wall"
 				for o in land.near(f.position):
-					var gap := o.at - land.shift() - f.position
-					if Vector2(gap.x, gap.z).length() < (o.radius + 25.0 if o.radius > 0.0 else 200.0) and (o.radius > 0.0 or absf(gap.y + o.height) < 40.0):
-						by = "spire" if o.radius > 0.0 else "bridge"
+					var place := f.position - (o.at - land.shift())
+					for part in o.parts:
+						if part.hard and part.gap(place).w < f.stats.collision_radius + 6.0:
+							by = o.kind if o.kind else "spire" if o.radius > 0.0 else "bridge"
 				causes[by] = causes.get(by, 0) + 1
 				var again := land.start_near(f.position)
 				f.position = again.origin

@@ -1,0 +1,80 @@
+class_name Solid
+extends RefCounted
+## One solid piece of an obstacle in low flying: a tapered bar with round ends, or a
+## box. Its place is in metres from the obstacle's foot. What is drawn is made from the same numbers.
+
+var a: Vector3 ## one end of a bar, or the middle of a box
+var b: Vector3 ## the other end
+var ra := 0.0 ## radius of a bar at a and at b
+var rb := 0.0
+var box := Vector3.ZERO ## half the size of a box; zero for a bar
+var basis := Basis.IDENTITY ## which way a box is turned
+
+# Looks
+var tint := Color(0, 0, 0, 0) ## clear means the planet's own rock
+var glow := 0.0 ## how much light it gives off, 0 to 1; only with a tint
+var rough := 1.0 ## how uneven: 1 for rock, 0 for things people built
+var sides := 7 ## of a bar, in the low poly look
+var hard := true ## false to fly through it: leaves, light, banners
+
+
+static func bar(from: Vector3, to: Vector3, from_radius: float, to_radius: float) -> Solid:
+	var s := Solid.new()
+	s.a = from
+	s.b = to
+	s.ra = from_radius
+	s.rb = to_radius
+	return s
+
+
+static func block(middle: Vector3, half: Vector3, turned := Basis.IDENTITY) -> Solid:
+	var s := Solid.new()
+	s.a = middle
+	s.b = middle
+	s.box = half
+	s.basis = turned
+	return s
+
+
+## Paints it as something other than the planet's rock. Returns itself.
+func painted(color: Color, unevenness := 0.0, light := 0.0) -> Solid:
+	tint = Color(color, 1.0)
+	rough = unevenness
+	glow = light
+	return self
+
+
+func soft() -> Solid:
+	hard = false
+	return self
+
+
+## How far a place is from the surface (negative inside), and the way out: (x, y, z, distance).
+func gap(p: Vector3) -> Vector4:
+	if box == Vector3.ZERO:
+		var along := b - a
+		var t := clampf((p - a).dot(along) / maxf(along.length_squared(), 0.0001), 0.0, 1.0)
+		var off := p - a - along * t
+		var far := off.length()
+		var way := off / far if far > 0.001 else Vector3.UP
+		return Vector4(way.x, way.y, way.z, far - lerpf(ra, rb, t))
+	var local := basis.inverse() * (p - a)
+	var over := local.abs() - box
+	var out: Vector3
+	var d: float
+	if over.x <= 0.0 and over.y <= 0.0 and over.z <= 0.0:
+		var axis := over.max_axis_index()
+		out = Vector3.ZERO
+		out[axis] = 1.0 if local[axis] >= 0.0 else -1.0
+		d = over[axis]
+	else:
+		out = local - local.clamp(-box, box)
+		d = out.length()
+		out /= d
+	out = basis * out
+	return Vector4(out.x, out.y, out.z, d)
+
+
+## Radius around the foot that holds all of it.
+func reach() -> float:
+	return a.length() + box.length() if box != Vector3.ZERO else maxf(a.length() + ra, b.length() + rb)
