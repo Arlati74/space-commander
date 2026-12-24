@@ -22,7 +22,7 @@ var room: float ## metres from the middle to the nearest wall
 var wall: float ## and to a place well inside it
 
 
-static func build(at: Features.Site, kinds: Dictionary, dice: RandomNumberGenerator) -> Surface.Obstacle:
+static func build(works: StationWorks, at: Features.Site, kinds: Dictionary, dice: RandomNumberGenerator) -> Surface.Obstacle:
 	var total := 0.0
 	for weight: float in kinds.values():
 		total += weight
@@ -30,7 +30,6 @@ static func build(at: Features.Site, kinds: Dictionary, dice: RandomNumberGenera
 	for kind: String in kinds:
 		pick -= kinds[kind]
 		if pick <= 0.0:
-			var works := StationWorks.new()
 			works.site = at
 			works.rng = dice
 			works.room = at.room

@@ -10,6 +10,7 @@ uniform vec3 horizon : source_color;
 uniform vec3 zenith : source_color;
 uniform vec3 tone : source_color;
 uniform vec3 deep : source_color;
+uniform float seen_below = 0.0; // 1 where one can be under it
 uniform float glow = 0.0;
 uniform float shine = 1.0;
 varying vec3 place;
@@ -47,4 +48,12 @@ void fragment() {
 	float heat = pow(1.0 - smoothstep(0.0, 0.17, gap), 1.7) * mix(0.55, 1.0, smoothstep(0.3, 0.7, c.r));
 	vec3 lava = mix(deep * 0.07, deep * 1.2, smoothstep(0.0, 0.55, heat)) + tone * smoothstep(0.45, 1.0, heat) * 1.1;
 	ALBEDO = mix(water, lava, glow);
+	if (seen_below > 0.5 && CAMERA_POSITION_WORLD.y < place.y) {
+		vec3 from = normalize(place - CAMERA_POSITION_WORLD);
+		float over = clamp(from.y, 0.0, 1.0);
+		float fine = texture(noise, place.xz / 96.0 + vec2(TIME * 0.02, TIME * 0.013)).r;
+		float big = texture(noise, place.xz / 240.0 - vec2(TIME * 0.008, TIME * 0.011)).g;
+		float net = pow(1.0 - clamp(abs(fine + big - 1.0) * 5.0, 0.0, 1.0), 2.0);
+		ALBEDO = mix(deep * 0.35, tone * 0.85, smoothstep(0.05, 0.8, over)) + vec3(0.6, 0.95, 0.9) * net * 0.7 * over + sun_light * pow(clamp(dot(from, sun), 0.0, 1.0), 40.0) * 1.6;
+	}
 }

@@ -105,9 +105,12 @@ func _init(seed_value := 1, on := "mesa") -> void:
 	spawn = start_near(Vector3.ZERO)
 
 
-## The land of a planet, or the battle station.
+## The land of a planet, the battle station, or the drowned city.
 static func make(seed_value: int, on := "mesa") -> Surface:
-	return Station.new(seed_value, on) if on == "station" else Surface.new(seed_value, on)
+	match on:
+		"station": return Station.new(seed_value, on)
+		"atlantis": return Atlantis.new(seed_value, on)
+	return Surface.new(seed_value, on)
 
 
 ## The realistic style draws finer ground, and what is drawn must be solid.
@@ -524,6 +527,22 @@ func _point(gx: float, gz: float) -> float:
 
 func above_ground(at: Vector3) -> float:
 	return at.y - ground(at.x, at.z).w
+
+
+## The ground under a place, as in `ground`. Where the way runs below the ground, that of the way.
+func ground_below(at: Vector3) -> Vector4:
+	return ground(at.x, at.z)
+
+
+## Metres of air at a place the way could lead through, less than 0 if none. `rock` is the
+## height of the ground there.
+func free_at(at: Vector3, rock: float) -> float:
+	return at.y - rock
+
+
+## In a tunnel below the ground.
+func in_tunnel(_at: Vector3) -> bool:
+	return false
 
 
 ## Is there canyon here? For the little map.

@@ -147,7 +147,7 @@ func _ways_through(planet: String) -> void:
 	land.shape.busy = 1.0
 	var kinds: Dictionary = land.shape.canyon.duplicate()
 	for all: Dictionary in Planets.ALL.values():
-		for kind: String in all.canyon if planet != "station" else {}:
+		for kind: String in all.canyon if not land is Station else {}:
 			if kind in RockFeatures.KINDS:
 				kinds[kind] = 1.0
 	var plain: Dictionary = land.shape.open

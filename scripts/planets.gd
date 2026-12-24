@@ -4,7 +4,7 @@ extends RefCounted
 ## the realistic style: textures for plain, river bed and summits, and [dark, light] colours.
 
 const RANDOM := "random planet"
-const IDS: Array[String] = ["mesa", "frost", "highland", "dusk", "ash", "station"]
+const IDS: Array[String] = ["mesa", "frost", "highland", "dusk", "ash", "station", "atlantis"]
 ## Shape: `floor` is half a canyon's width and `wall` the width of its slope, in
 ## metres; `peaks` how high mountains rise above the plain; `ranges` how much of the
 ## land they cover, 0 to 1; `sharp` 1 for rounded and more for pointed mountains;
@@ -73,6 +73,19 @@ const ALL := {
 		"top": "8f969f", "bed": "5b626c", "peak": "a5acb4", "rock": ["7a818b", "878e97", "6c737d"], "zenith": "05070d", "horizon": "0b1019", "light": "fff3e2", "shade": "7d89a0", "moon": "9fb4c8",
 		"real": {"surfaces": ["ground", "ground", "ground"], "stone": ["3a3e44", "8c929a"], "plain": ["5a5f66", "8d939b"], "river": ["3a3e44", "6d737b"], "summit": ["5a5f66", "9aa0a8"],
 			"layers": 0.0, "cover": 0.0, "air": ["05070d", "0b1019"], "sun": "fff3e2", "ambient": "7d89a0", "boulders": 0, "trees": 0}},
+	# Built on the same grid as the battle station: see Atlantis. `deep` lists what stands in the tunnel under the sea.
+	"atlantis": {"name": "ATLANTIS", "blurb": "A city that is one great machine. The way dives under the sea.",
+		"floor": 144.0, "wall": 20.0, "peaks": 170.0, "ranges": 0.0, "sharp": 1.0, "spires": 0.0, "bridges": 0.0,
+		"gullies": 0.0, "river": false, "lone": "table", "lone_cell": 1500.0,
+		"scenery": {}, "mix": ["e4dccb", "7cc9c6"], "plant": "6fae4e",
+		"busy": 0.9, "canyon": {"gears": 1.3, "ring_gates": 1.1, "colonnade": 1.1, "pendulums": 1.2, "great_doors": 1.1, "colossus": 1.1, "hall": 1.0, "aqueduct": 1.0, "oracles": 1.3, "islands": 1.0,
+			"bridges": 0.8, "obelisks": 0.9, "orrery": 1.0, "wheels": 1.0, "arches": 0.7, "fleet": 0.7, "sun_wheel": 1.0, "jaws": 1.0, "waves": 1.1},
+		"deep": {"iris": 1.0, "tolling": 1.0, "sunlines": 1.0, "hoops": 0.8},
+		"open": {"temple": 1.4, "great_dome": 1.2, "ziggurat": 1.0, "statue": 1.0, "sky_ring": 1.0, "lighthouse": 0.8, "crystals": 0.8},
+		"water": {"tone": "4fd0c0", "deep": "1f9fa8", "glow": 0.0, "shine": 1.0},
+		"top": "efe9dc", "bed": "c9f0ee", "peak": "ffffff", "rock": ["efe9dc", "e2d9c8", "f5f0e6"], "zenith": "2b86cf", "horizon": "d8f0ee", "light": "fff0cf", "shade": "8fb0cc", "moon": "f2e6cf",
+		"real": {"surfaces": ["ground", "sand", "ground"], "stone": ["b8ae9c", "efe8da"], "plain": ["b9ae9b", "efe8da"], "river": ["a8dcdc", "e8fbfa"], "summit": ["d8d0c0", "ffffff"],
+			"layers": 0.0, "cover": 0.42, "air": ["2f7cc0", "cfe6ea"], "sun": "fff0d4", "ambient": "9fbcd2", "boulders": 0, "trees": 0}},
 }
 
 

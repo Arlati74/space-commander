@@ -12,6 +12,12 @@ const RUN := 48.0 ## metres of a zone drawn as one straight piece
 ## Corners with what the deck shaders need: UV in metres; UV2 is light and kind.
 class Deck extends Shape:
 	var more := PackedVector2Array()
+	var layers := {} ## name -> another Deck, drawn with a material of its own
+
+	func layer(name: String) -> Deck:
+		if not layers.has(name):
+			layers[name] = Deck.new()
+		return layers[name]
 
 
 class Plating extends Job:
@@ -201,18 +207,22 @@ func _show_guards(eye: Vector3, _moved: bool) -> void:
 			continue
 		there[port.id] = true
 		if not _ports.has(port.id):
-			var made := Deck.new()
-			for k in 3: # nested rings around a bright hole
-				var ring := Solid.drum(Vector3(0, -4, 0), Vector3(0, 3.0 - k * 0.4, 0), 14.0 - k * 4.0, 13.0 - k * 4.0).painted([StationWorks.DARK, StationWorks.PALE, StationWorks.COLD][k], 0.0, 1.0 if k == 2 else 0.0)
-				_piece(made, ring, Vector3.ZERO, 1.0)
-			var beam := Solid.drum(Vector3(0, 3, 0), Vector3(0, 60, 0), 0.7, 0.1).painted(StationWorks.COLD, 0.0, 1.0)
-			_piece(made, beam, Vector3.ZERO, 1.0)
-			_ports[port.id] = _show(_deck_mesh(made), _ground_material, self)
+			_ports[port.id] = _show(_port_mesh(), _ground_material, self)
 		_ports[port.id].position = port.turret - _station.shift()
 	for id: Vector3i in _ports.keys():
 		if not there.has(id):
 			_ports[id].queue_free()
 			_ports.erase(id)
+
+
+func _port_mesh() -> ArrayMesh:
+	var made := Deck.new()
+	for k in 3: # nested rings around a bright hole
+		var ring := Solid.drum(Vector3(0, -4, 0), Vector3(0, 3.0 - k * 0.4, 0), 14.0 - k * 4.0, 13.0 - k * 4.0).painted([StationWorks.DARK, StationWorks.PALE, StationWorks.COLD][k], 0.0, 1.0 if k == 2 else 0.0)
+		_piece(made, ring, Vector3.ZERO, 1.0)
+	var beam := Solid.drum(Vector3(0, 3, 0), Vector3(0, 60, 0), 0.7, 0.1).painted(StationWorks.COLD, 0.0, 1.0)
+	_piece(made, beam, Vector3.ZERO, 1.0)
+	return _deck_mesh(made)
 
 
 func _make_guard(zone: Station.Zone) -> Guard:
@@ -361,7 +371,7 @@ func _build(job: Job) -> void:
 	for z in N + 1:
 		bends.append(_station.bend(from.y + z * C))
 	var trench := Station.has_trench(job.chunk)
-	var cross := Station.has_cross(job.chunk)
+	var cross := _station.has_cross(job.chunk)
 	# How much sun reaches the middle of each cell
 	var sunny := PackedFloat32Array()
 	sunny.resize(N * N)

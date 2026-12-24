@@ -9,6 +9,7 @@ uniform vec3 horizon : source_color;
 uniform vec3 zenith : source_color;
 uniform vec3 tone : source_color;
 uniform vec3 deep : source_color;
+uniform float seen_below = 0.0; // 1 where one can be under it
 uniform float glow = 0.0; // 1 for lava
 uniform float shine = 1.0; // how much of the sky it mirrors
 varying vec3 place;
@@ -34,4 +35,11 @@ void fragment() {
 	water = mix(water, sun_light * (0.35 + 0.5 * lit), (1.0 - glow) * shine * (1.0 - smoothstep(0.3, 1.3, UV.x)) * 0.55); // foam along the banks
 	vec3 lava = mix(paint, deep * 0.45, smoothstep(0.25, 0.9, sin(turn) * 0.5 + 0.5) * 0.6) * 1.5;
 	ALBEDO = mix(water, lava, glow);
+	if (seen_below > 0.5 && CAMERA_POSITION_WORLD.y < place.y) {
+		// From below: bright ripples, brightest overhead and toward the sun
+		float over = clamp(from.y, 0.0, 1.0);
+		float wave = sin(place.x * 0.0851 + TIME * 1.1) + sin(place.z * 0.1112 - TIME * 0.9 + place.x * 0.0327) + sin((place.x + place.z) * 0.0589 + TIME * 0.7);
+		float net = smoothstep(0.55, 0.0, abs(wave));
+		ALBEDO = mix(deep * 0.75, tone * 1.15 + 0.10, smoothstep(0.05, 0.75, over)) + vec3(0.75, 1.0, 0.95) * net * 0.30 * over + sun_light * smoothstep(0.90, 1.0, dot(from, sun)) * 0.8;
+	}
 }

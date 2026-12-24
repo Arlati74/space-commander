@@ -16,6 +16,7 @@ const MOST_COMBO := 5
 const SKIM := 20.0 ## metres under the hull that count as skimming
 const SKIM_AFTER := 0.7 ## seconds of it before points start
 const SKIM_POINTS := 25.0 ## each second, at cruise speed
+const DIVE := 1200.0 ## metres of tunnel in one go that pay when leaving it
 const SIDE := 100.0 ## metres to a part beside the ship for it to be a side of a gap
 const ABOVE := 115.0 ## and to one overhead
 
@@ -34,6 +35,7 @@ var _ground_wall := false
 var _ground_armed := true
 var _ground_wait := 0.0
 var _skim_time := 0.0
+var _deep := 0.0 ## metres flown in the tunnel so far
 var _stunned := 0.0 ## seconds after a bump in which nothing counts
 
 
@@ -64,6 +66,7 @@ func crash() -> void:
 	rush = 0
 	_skim_time = 0.0
 	_stunned = 0.0
+	_deep = 0.0
 	_passes.clear()
 	_ground_min = INF
 	_ground_armed = true
@@ -105,6 +108,12 @@ func step(from: Vector3, to: Vector3, land: Surface, radius: float, dt: float, c
 	var forward := travel / length
 	_obstacles(from, to, forward, length, speed, land, radius, out)
 	_ground(to, forward, speed, land, radius, dt, out)
+	if land.in_tunnel(to):
+		_deep += length
+	elif _deep > 0.0:
+		if _deep > DIVE:
+			out.append(_pay("dive", 500.0, 1.0, speed))
+		_deep = 0.0
 	return out
 
 
@@ -204,7 +213,7 @@ func _ground(at: Vector3, forward: Vector3, speed: float, land: Surface, radius:
 		_skim_time = 0.0
 		_ground_min = INF
 		return
-	var g := land.ground(at.x, at.z)
+	var g := land.ground_below(at)
 	var under := at.y - g.w
 	if under - radius < SKIM and _stunned <= 0.0:
 		_skim_time += dt

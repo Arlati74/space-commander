@@ -105,7 +105,7 @@ static func look_ahead(land: Surface, position: Vector3, velocity: Vector3, forw
 				for aside in ASIDE:
 					places.append(middle + right * aside + Vector3(0, up, 0))
 			for n in count:
-				tight[n] = minf(tight[n], places[n].y - ground[n % ASIDE.size()])
+				tight[n] = minf(tight[n], land.free_at(places[n], ground[n % ASIDE.size()]))
 			for o in things:
 				var foot := o.at - land.shift()
 				if absf((foot - middle).dot(along)) > o.reach + 40.0:

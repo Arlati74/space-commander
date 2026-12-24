@@ -144,12 +144,10 @@ func _strike(duel: Duel, who: int, at: Vector3, from: Vector3, damage: float, be
 
 static func _touches_beam(ship: FlightModel, land: Station) -> bool:
 	for o in land.near(ship.position):
-		if o.kind != "lasers":
-			continue
 		var place := ship.position + land.shift() - o.at
 		if place.length() < o.reach + 30.0:
 			for part in o.parts:
-				if part.burns and part.gap(place).w < ship.stats.collision_radius * 0.7:
+				if part.burns and (part.motion == null or part.motion.hot(Solid.clock)) and part.gap(place).w < ship.stats.collision_radius * 0.7:
 					return true
 	return false
 

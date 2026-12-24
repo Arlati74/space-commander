@@ -67,8 +67,8 @@ func hit_marker(kill: bool) -> void:
 
 ## Points earned by flying low.
 func trick(kind: String, points: int, times: int, rush := 0) -> void:
-	var name: String = {"close": "CLOSE CALL", "thread": "THREADED", "wall": "WALL KISS", "ground": "GROUND KISS", "turret": "TURRET DESTROYED", "port": "EXHAUST PORT HIT"}[kind]
-	_tricks.push_front({"text": "%s%s  +%d" % [RUSH[rush], name, points], "big": kind in ["thread", "turret", "port"] or rush == 2, "times": times, "age": 0.0})
+	var name: String = {"close": "CLOSE CALL", "thread": "THREADED", "wall": "WALL KISS", "ground": "GROUND KISS", "turret": "TURRET DESTROYED", "port": "EXHAUST PORT HIT", "crystal": "SUN CRYSTAL SHATTERED", "dive": "DEEP DIVE"}[kind]
+	_tricks.push_front({"text": "%s%s  +%d" % [RUSH[rush], name, points], "big": kind in ["thread", "turret", "port", "crystal", "dive"] or rush == 2, "times": times, "age": 0.0})
 	if _tricks.size() > 3:
 		_tricks.pop_back()
 	_score_bump = 1.0
@@ -474,7 +474,7 @@ func _turret_warning(mid: Vector2) -> void:
 			if spot != null and away < 1600.0 and not session.land.broken.has(port.id):
 				var seen := Color(Ui.ICE, smoothstep(1600.0, 1200.0, away))
 				draw_arc(spot, 18.0, 0, TAU, 24, seen, 3.0, true)
-				_text(spot + Vector2(0, -30), "EXHAUST PORT", 24, seen, 0.5)
+				_text(spot + Vector2(0, -30), session.land.port_name, 24, seen, 0.5)
 	var guard := session.turrets
 	if guard.zone == null and guard.lock <= 0.0:
 		return

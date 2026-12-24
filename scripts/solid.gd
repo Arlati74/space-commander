@@ -11,13 +11,50 @@ class Motion:
 	var hub := Vector3.ZERO ## or it turns about a line through here
 	var axle := Vector3.UP
 	var spin := 0.0 ## radians per second
+	var swing := 0.0 ## or it swings about that line, so many radians to both sides
+	var course := Vector3.ZERO ## or it goes from one side of its place to the other, over and over,
+	var sink := 0.0 ## coming up from this far below and going down again at the end
+	var beat := 0.0 ## seconds from one flash of light to the next; it is hot for a `share` of them
+	var share := 0.3
+	var charge := false ## not the flash itself, but the light that swells before it
 
 	## Where it has got to, waiting a little at both ends of a slide.
 	func pose(time: float) -> Transform3D:
 		if spin != 0.0:
 			var turned := Basis(axle, fposmod(time * spin + phase, TAU))
 			return Transform3D(turned, hub - turned * hub)
+		if swing != 0.0:
+			var turned := Basis(axle, swing * sin(time * pace + phase))
+			return Transform3D(turned, hub - turned * hub)
+		if course != Vector3.ZERO:
+			var t := fposmod((time * pace + phase) / TAU, 1.0)
+			var up := smoothstep(0.0, 0.16, t) * (1.0 - smoothstep(0.84, 1.0, t))
+			return Transform3D(Basis.IDENTITY, course * (t * 2.0 - 1.0) + Vector3(0, -sink * (1.0 - up), 0))
 		return Transform3D(Basis.IDENTITY, drift * clampf(sin(time * pace + phase) * 1.4, -1.0, 1.0))
+
+	## Does a flash burn right now?
+	func hot(time: float) -> bool:
+		return beat == 0.0 or fposmod(time / beat + phase, 1.0) < share
+
+	## How it is drawn: as `pose`, but light swells and fades. A thin line shows where the next flash goes.
+	func seen(time: float) -> Transform3D:
+		if beat == 0.0:
+			return pose(time)
+		var t := fposmod(time / beat + phase, 1.0)
+		var soon := smoothstep(share + 0.1, 1.0, t)
+		var size := 1.0 - smoothstep(share * 0.8, share, t)
+		var scaled: Basis
+		if charge:
+			size = maxf(lerpf(0.35, 0.9, soon), size * 1.25)
+			scaled = Basis.from_scale(Vector3.ONE * size)
+		else:
+			size = maxf(size, 0.12 if t > 1.0 - share * 1.5 else 0.001)
+			var line := axle.abs()
+			scaled = Basis.from_scale(Vector3.ONE * size + line * (1.0 - size)) # only used along X, Y or Z of `turned`
+			scaled = turned * scaled * turned.inverse()
+		return Transform3D(scaled, hub - scaled * hub)
+
+	var turned := Basis.IDENTITY ## which way a flash lies
 
 static var clock := 0.0 ## seconds; moving parts go by this
 
@@ -157,9 +194,9 @@ func _drum_gap(p: Vector3) -> Vector4:
 func reach() -> float:
 	if motion == null:
 		return _reach(Vector3.ZERO)
-	if motion.spin != 0.0:
+	if motion.spin != 0.0 or motion.swing != 0.0:
 		return motion.hub.length() + _reach(motion.hub)
-	return _reach(Vector3.ZERO) + motion.drift.length()
+	return _reach(Vector3.ZERO) + motion.drift.length() + Vector2(motion.course.length(), motion.sink).length()
 
 
 func _reach(from: Vector3) -> float:

@@ -6,7 +6,6 @@ extends Surface
 ## stays crisp. Chunks are counted on that grid, and heights belong to whole cells.
 
 const TRENCH := 4 ## chunks from one long trench to the next
-const CROSS := 5 ## and from one cross trench to the next
 const CROSS_AT := 2
 const LIP := 4 ## cells of a chunk beside the trench in it, on both sides
 const HALF := (CHUNK * 0.5 - LIP) * CELL ## half the width of a trench
@@ -26,6 +25,8 @@ class Zone:
 	func holds(p: Vector3) -> bool:
 		return p.x > low.x and p.x < high.x and p.y > low.y and p.y < high.y and p.z > low.z and p.z < high.z
 
+var cross_every := 5 ## chunks from one cross trench to the next
+var port_name := "EXHAUST PORT"
 var broken := {} ## ids of turrets and ports shot to pieces
 var _plates := {} ## chunk -> the heights of its cells
 var _lock := Mutex.new() ## the plates are read from many threads
@@ -82,8 +83,8 @@ static func has_trench(chunk: Vector2i) -> bool:
 	return posmod(chunk.x, TRENCH) == 0
 
 
-static func has_cross(chunk: Vector2i) -> bool:
-	return posmod(chunk.y, CROSS) == CROSS_AT
+func has_cross(chunk: Vector2i) -> bool:
+	return posmod(chunk.y, cross_every) == CROSS_AT
 
 
 ## Is a long trench pinched to two thirds of its width in this chunk?
@@ -169,8 +170,8 @@ static func nearest_trench(u: float) -> float:
 	return (roundi((u / SIDE - 0.5) / TRENCH) * TRENCH + 0.5) * SIDE
 
 
-static func nearest_cross(z: float) -> float:
-	return (roundi((z / SIDE - 0.5 - CROSS_AT) / CROSS) * CROSS + CROSS_AT + 0.5) * SIDE
+func nearest_cross(z: float) -> float:
+	return (roundi((z / SIDE - 0.5 - CROSS_AT) / cross_every) * cross_every + CROSS_AT + 0.5) * SIDE
 
 
 func _middle(p: Vector2) -> Vector2:
@@ -346,7 +347,12 @@ func _feature(chunk: Vector2i) -> Obstacle:
 		site.wall = (HALF * _square(z) if has_trench(chunk) else HALF) + 16.0 # reaches well into the walls
 	else:
 		site.at.y = height(site.at.x, z)
-	return StationWorks.build(site, shape.canyon if site.room > 0.0 else shape.open, rng)
+	return StationWorks.build(_works(), site, shape.canyon if site.room > 0.0 else shape.open, rng)
+
+
+## Who builds here.
+func _works() -> StationWorks:
+	return StationWorks.new()
 
 
 ## The zones of turrets that could matter around a place.

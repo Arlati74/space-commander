@@ -147,11 +147,11 @@ func blast(at: Vector3, drift: Vector3, size: float, land: Surface = null) -> vo
 		puff.drag = 2.6
 		puff.rise = 9.0 if land else 0.0
 	if land: # dust runs out along the ground
-		var low := at.y - land.ground(at.x, at.z).w < size * 3.0
+		var low := at.y - land.ground_below(at).w < size * 3.0
 		for n in 30 if low else 0:
 			var way := Vector3.RIGHT.rotated(Vector3.UP, TAU * (n + randf()) / 30.0)
 			var foot := at + way * size * 0.8
-			foot.y = land.ground(foot.x, foot.z).w + size * 0.2
+			foot.y = land.ground_below(foot).w + size * 0.2
 			var puff := blaze.add(foot, way * size * randf_range(6.0, 11.0) + Vector3.UP * randf_range(1.0, 7.0), lump * randf_range(0.5, 1.0), randf_range(1.2, 2.4), 0.0, _ground_color(land, foot).lightened(randf_range(0.0, 0.2)))
 			puff.drag = 2.4
 
@@ -218,7 +218,7 @@ func _ring(at: Vector3, reach: float, land: Surface) -> void:
 
 ## Burnt ground, laid over the land where the ship went in.
 func _scorch(land: Surface, at: Vector3, size: float) -> void:
-	if land.above_ground(at) > size * 2.0:
+	if land.above_ground(at) > size * 2.0 or land is Atlantis and land.in_canyon(at): # water and glass do not burn
 		return
 	const STEPS := 14
 	var reach := size * 3.4
@@ -262,10 +262,12 @@ func kick_up(land: Surface, ship: FlightModel, dt: float) -> void:
 	var under := land.above_ground(ship.position) - ship.stats.collision_radius
 	if under > DUSTY:
 		return
-	if land is Station: # no dust on bare metal, but static jumps over
+	if land.in_tunnel(ship.position):
+		return
+	if land is Station and not land is Atlantis: # no dust on bare metal, but static jumps over
 		if randf() < dt * 22.0:
 			var foot := ship.position + ship.velocity * 0.02
-			foot.y = land.ground(foot.x, foot.z).w + 0.6
+			foot.y = land.ground_below(foot).w + 0.6
 			sparks(foot, ship.velocity * 0.75, Color(0.55, 0.9, 1.0), 2, 26.0, 0.3, 0.35)
 		return
 	var strength := (1.0 - maxf(under, 0.0) / DUSTY) * clampf((speed - 80.0) / 220.0, 0.0, 1.0)
@@ -279,7 +281,7 @@ func kick_up(land: Surface, ship: FlightModel, dt: float) -> void:
 			return
 		var side := 1.0 if randf() < 0.5 else -1.0
 		var at := ship.position + forward * randf_range(-5.0, 4.0) + right * side * randf_range(2.0, 7.0)
-		at.y = land.ground(at.x, at.z).w + randf_range(0.0, 1.5)
+		at.y = land.ground_below(at).w + randf_range(0.0, 1.5)
 		var puff := Bit.new()
 		puff.position = at
 		# Carried along for a moment, so that it can be seen falling behind

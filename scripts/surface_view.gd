@@ -86,6 +86,8 @@ func _init(land: Surface) -> void:
 
 ## The right view of a land in the style that is on.
 static func make(land: Surface) -> SurfaceView:
+	if land is Atlantis:
+		return AtlantisView.new(land)
 	if land is Station:
 		return StationView.new(land)
 	return RealSurfaceView.new(land) if Style.realistic else SurfaceView.new(land)
@@ -178,7 +180,7 @@ func _move_parts() -> void:
 		if Vector2(chunk - _middle).length() > MIDDLE:
 			continue
 		for m: Mover in _movers[chunk]:
-			var pose := m.motion.pose(time)
+			var pose := m.motion.seen(time)
 			m.node.transform = Transform3D(pose.basis, m.foot + pose.origin - pose.basis * m.foot)
 
 
