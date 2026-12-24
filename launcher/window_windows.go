@@ -6,6 +6,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"sync/atomic"
 	"syscall"
 	"time"
 	"unsafe"
@@ -126,6 +127,8 @@ type Window struct {
 	hover   int
 	focus   int // -1 until the keyboard is used
 	inside  bool
+	self    string // the launcher's own file
+	busy    atomic.Bool
 }
 
 var window *Window
@@ -206,12 +209,12 @@ func (w *Window) press(b Button) {
 	case doInstall:
 		go w.app.install()
 	case doCheck:
-		go w.app.check(context.Background())
+		go w.look(true, true)
 	case doCancel:
 		w.app.stop()
 	case doPlay:
 		if err := play(w.app.store); err != nil {
-			go w.app.check(context.Background()) // it may need installing again
+			go w.look(false, false) // it may need installing again
 			complain("The game could not be started.\n\n" + err.Error() + "\n\nIf your antivirus removed it, allow it there and install it again.")
 			return
 		}
@@ -342,17 +345,32 @@ func only(wait bool) bool {
 	}
 }
 
-// start looks for updates, first for the launcher and then for the game.
-func (w *Window) start(self string, updated bool) {
-	if self != "" {
-		for i := 0; i < 20 && os.Remove(self+".old") != nil && updated; i++ {
+// start tidies up after a launcher update and looks for new versions.
+func (w *Window) start(updated bool) {
+	if w.self != "" {
+		for i := 0; i < 20 && os.Remove(w.self+".old") != nil && updated; i++ {
 			time.Sleep(100 * time.Millisecond)
 		}
 	}
-	ctx := context.Background()
-	m := w.app.check(ctx)
-	// Only once per start, whatever version.json says
-	if m == nil || m.Launcher == nil || updated || self == "" || !newer(m.Launcher.Version, version) {
+	// A launcher that has just replaced itself must not do so again by itself,
+	// whatever version.json says
+	w.look(!updated, false)
+}
+
+// look looks for a new game, and for a new launcher too if replace is set.
+// When the player asked, the search stays on screen long enough to be seen.
+func (w *Window) look(replace, asked bool) {
+	if !w.busy.CompareAndSwap(false, true) {
+		return
+	}
+	defer w.busy.Store(false)
+	ctx, self := context.Background(), w.self
+	least := time.Duration(0)
+	if asked {
+		least = 600 * time.Millisecond
+	}
+	m := w.app.check(ctx, least)
+	if m == nil || m.Launcher == nil || !replace || self == "" || !newer(m.Launcher.Version, version) {
 		return
 	}
 	w.app.mu.Lock()
@@ -391,7 +409,7 @@ func main() {
 	}
 	self, _ := os.Executable()
 	app := &App{store: Store{filepath.Join(local, "SpaceCommander")}, changed: func() {}}
-	window = &Window{app: app, hover: -1, focus: -1}
+	window = &Window{app: app, hover: -1, focus: -1, self: self}
 
 	instance, _, _ := getModuleHandle.Call(0)
 	icon := func(size uintptr) uintptr {
@@ -419,7 +437,7 @@ func main() {
 	app.have = app.store.installed()
 	showWindow.Call(hwnd, 5)
 	setForeground.Call(hwnd)
-	go window.start(self, updated)
+	go window.start(updated)
 
 	var msg message
 	for {

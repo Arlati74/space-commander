@@ -14,6 +14,8 @@ var states = map[string]View{
 		Buttons: []Button{{"INSTALL", doInstall, true}}, Hover: -1, Focus: -1},
 	"update": {Phase: ready, Heading: "NEW IN 0.10", Notes: []string{"Your pilot climbs into the ship before each match", "Low flying has mountains and five planets to choose from", "Fixed a crash"}, Status: "Version 0.10 is out,  85 MB download",
 		Buttons: []Button{{"UPDATE", doInstall, true}, {"JUST PLAY", doPlay, false}}, Hover: 1, Focus: 0},
+	"current": {Phase: ready, Heading: "NEW IN 0.10", Notes: []string{"Your pilot climbs into the ship before each match"}, Status: "Version 0.10,  up to date",
+		Buttons: []Button{{"PLAY", doPlay, true}, {"CHECK FOR UPDATES", doCheck, false}}, Hover: -1, Focus: -1},
 	"downloading": {Phase: downloading, Heading: "NEW IN 0.10", Notes: []string{strings.Repeat("a long note that goes on ", 20)}, Status: "Downloading 0.10:  31 of 85 MB",
 		Buttons: []Button{{"CANCEL", doCancel, false}}, Done: 31, Total: 85, Hover: -1, Focus: -1},
 	"problem": {Phase: ready, Status: "Can't reach GitHub. Check your internet connection.", Bad: true,
@@ -26,8 +28,9 @@ func TestPaint(t *testing.T) {
 		p := newPainter(scale)
 		for name, v := range states {
 			picture := p.paint(v)
-			for _, b := range v.Buttons {
-				if room := p.measure(p.button, b.Text); room > otherWidth-20 {
+			for i, b := range v.Buttons {
+				if _, _, w, _ := place(v.Buttons, i); p.measure(p.button, b.Text) > w-20 {
+					room := p.measure(p.button, b.Text)
 					t.Errorf("%q is %.0f wide", b.Text, room)
 				}
 			}

@@ -159,6 +159,8 @@ const (
 	buttonHeight = 58.0
 	mainWidth    = 220.0
 	otherWidth   = 176.0
+	longWidth    = 236.0 // for more than longText letters
+	longText     = 12
 	buttonGap    = 16.0
 )
 
@@ -173,6 +175,8 @@ func place(buttons []Button, i int) (x, y, w, h float64) {
 		}
 		if b.Main {
 			w = mainWidth
+		} else if len(b.Text) > longText {
+			w = longWidth
 		}
 		if n == i {
 			break
