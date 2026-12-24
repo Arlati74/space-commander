@@ -88,6 +88,7 @@ func begin(ship: String, guns: Array[String], foe_ship := "", skill := "", map :
 	world.use(map)
 	var everyone: Array[Fighter] = [Fighter.new(ship, guns, 0, settings.username)]
 	everyone[0].skin = settings.skins[ship]
+	everyone[0].colors = settings.colors[ship].duplicate()
 	everyone[0].number = settings.number
 	if foe_ship != "":
 		var foe_guns: Array[String] = []
@@ -120,6 +121,7 @@ func begin_online(spec: Dictionary) -> void:
 		guns.assign(who.guns)
 		everyone.append(Fighter.new(who.ship, guns, who.team, who.name))
 		everyone[i].skin = who.skin
+		everyone[i].colors = Paint.check(who.get("colors"))
 		everyone[i].number = Net.check_number(who.get("number"))
 		_ids.append(who.id)
 		if who.id == net.my_id:
@@ -174,7 +176,7 @@ func _start(match_up: Duel, seat: int, scene: bool) -> void:
 
 
 static func _skin_of(f: Fighter) -> Dictionary:
-	return Skins.numbered(Skins.RIVAL if f.skin == "rival" else Skins.find(f.stats.id, f.skin), f.number)
+	return Skins.look(Skins.RIVAL if f.skin == "rival" else Skins.find(f.stats.id, f.skin), f.colors, f.number)
 
 
 func end() -> void:

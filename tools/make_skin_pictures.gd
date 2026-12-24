@@ -1,6 +1,6 @@
 extends SceneTree
 ## Shows paint jobs side by side. Needs a display.
-## godot --path . -s tools/make_skin_pictures.gd -- FILE.png [ship] [real] [n=7] [only=tiger] [view=front|back|top|side|below]
+## godot --path . -s tools/make_skin_pictures.gd -- FILE.png [ship] [real] [n=7] [colors=d9202e,,2f62e0] [only=tiger] [view=front|back|top|side|below]
 
 func _initialize() -> void:
 	_run.call_deferred()
@@ -50,7 +50,7 @@ func _run() -> void:
 	for shot: Array in shots:
 		var stats := ShipStats.by_id(shot[0])
 		var began := Time.get_ticks_msec()
-		var model := ShipModel.new(stats, ["pulse"] as Array[String], Skins.numbered(shot[1], int(words.get("n", "0"))))
+		var model := ShipModel.new(stats, ["pulse"] as Array[String], Skins.look(shot[1], words.get("colors", ",,").split(",") as Array, int(words.get("n", "0"))))
 		if n % 2 == 0:
 			print("%s %s: %d ms, %d triangles" % [shot[0], shot[1].id, Time.get_ticks_msec() - began, model.hull.mesh.surface_get_arrays(0)[0].size() / 3])
 		view.add_child(model)

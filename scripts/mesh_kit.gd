@@ -10,6 +10,7 @@ var _vertices := PackedVector3Array()
 var _normals := PackedVector3Array()
 var _colors := PackedColorArray()
 var painter: Callable ## (colour, zone) -> final colour
+var glassy := false ## the part being added is glass; marked for the realistic look
 var zone := "" ## which part of a ship is being built, for its paint job
 var livery: Livery ## shapes painted onto some faces
 var _rng := RandomNumberGenerator.new()
@@ -208,6 +209,7 @@ func face(f: PackedVector3Array, middle: Vector3, color: Color, lit := false) ->
 
 func _emit(p: PackedVector3Array, n: Vector3, color: Color, lit: bool) -> void:
 	var bright := _brightness()
+	glassy = color.r * 3.0 <= color.b and color.b < 0.6 # whatever it is painted
 	var paint: Color = painter.call(color, zone) if painter.is_valid() else color
 	var marks: Array[Livery.Mark] = []
 	if livery and not silent:
@@ -229,7 +231,7 @@ func _brightness() -> float:
 func _triangle(a: Vector3, b: Vector3, c: Vector3, n: Vector3, color: Color, lit: bool, bright: float) -> void:
 	if silent:
 		return
-	var paint := Color(color.r * bright, color.g * bright, color.b * bright, 0.0 if lit else 1.0)
+	var paint := Color(color.r * bright, color.g * bright, color.b * bright, 0.0 if lit else 0.8 if glassy else 1.0)
 	if hole:
 		_cut_hole(PackedVector3Array([a, b, c]), n, paint)
 		return

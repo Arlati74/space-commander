@@ -3,6 +3,7 @@ shader_type spatial;
 uniform float glow = 1.6;
 uniform float rim = 0.35;
 uniform float tile = 6.0;
+uniform bool marked_glass = false; // glass has vertex alpha 0.8, so paint can be any blue
 uniform float metal = 0.0;
 uniform float gloss = 0.0;
 uniform float sheen = 0.0; // paint that turns to another colour when seen at an angle
@@ -35,7 +36,7 @@ void fragment() {
 	vec4 s = texture(surface, uv / tile);
 	vec3 paint = pow(COLOR.rgb, vec3(2.2)) * tint;
 	float lit = step(COLOR.a, 0.5);
-	float glass = step(COLOR.r * 3.0, COLOR.b) * step(COLOR.b, 0.6) * (1.0 - lit);
+	float glass = marked_glass ? step(0.6, COLOR.a) * step(COLOR.a, 0.9) : step(COLOR.r * 3.0, COLOR.b) * step(COLOR.b, 0.6) * (1.0 - lit);
 	float bump = (1.0 - glass) * (1.0 - lit);
 	vec2 lean = (s.rg * 2.0 - 1.0) * bump;
 	vec3 turned = normalize(n + across * lean.x + along * lean.y);

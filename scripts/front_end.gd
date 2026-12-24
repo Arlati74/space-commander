@@ -140,23 +140,78 @@ func show_ships() -> void:
 	skin_row.stepped.connect(func(_way: int) -> void:
 		_photograph_ship(skin_row.ship)
 		_describe_ship(ShipStats.by_id(skin_row.ship)))
-	_add_row(skin_row, Vector2(330, 722), 1015)
-	var number_row := NumberRow.new(settings)
-	number_row.stepped.connect(func(_way: int) -> void:
-		var shown := settings.number
-		await get_tree().create_timer(0.12).timeout
-		if shown == settings.number and page == "ships": # painted once the number stands still
-			take_ship_pictures()
-			_describe_ship(ShipStats.by_id(skin_row.ship)))
-	_add_row(number_row, Vector2(340, 660), 500)
-	number_row.focus_neighbor_bottom = skin_row.get_path()
-	skin_row.focus_neighbor_top = number_row.get_path()
-	_put(Ui.label("YOUR NUMBER ON THE HULL. YOU CAN TYPE IT TOO", 26, Ui.ICE, Ui.STRONG), Vector2(872, 670))
+	_add_row(skin_row, Vector2(330, 722), 640)
+	var paint := _button("COLORS AND NUMBER", Vector2(990, 722), Vector2(355, 54), func() -> void:
+		settings.ship = skin_row.ship
+		show_paint(), 32)
+	paint.focus_neighbor_left = skin_row.get_path()
+	paint.focus_neighbor_top = skin_row.get_path()
+	# Left and right change the decal, so the button is one further up
+	skin_row.focus_neighbor_top = paint.get_path()
+	paint.focus_neighbor_bottom = skin_row.get_path()
 	for tile in tiles:
 		tile.focus_neighbor_top = skin_row.get_path()
 	_shoulders = skin_row.step
-	_footer([["accept", "SELECT"], ["skin", "CHANGE SKIN"], ["back", "BACK"]])
+	_footer([["accept", "SELECT"], ["skin", "CHANGE DECAL"], ["back", "BACK"]])
 	_focus(chosen)
+
+
+## Decal, three colours and a number, with the ship turning beside them.
+func show_paint() -> void:
+	_open("paint", false, _leave_paint)
+	var stats := ShipStats.by_id(settings.ship)
+	_heading("PAINT THE " + stats.display_name, "PICK A DECAL, THEN ANY THREE COLORS")
+	var rows: Array[Button] = []
+	var decal := SkinRow.new(settings)
+	decal.show_ship(stats.id)
+	rows.append(decal)
+	for part in 3:
+		rows.append(ColorRow.new(settings, stats.id, part))
+	rows.append(NumberRow.new(settings))
+	for i in rows.size():
+		var row: OptionRow = rows[i]
+		row.stepped.connect(func(_way: int) -> void:
+			for other: Button in rows:
+				other.queue_redraw()
+			_repaint())
+		_add_row(row, Vector2(110 - i * 14, 236 + i * 98 - (34 if i > 0 else 0)), 780)
+		if row is ColorRow:
+			row.size.y = 86
+	var mix := _button("RANDOM COLORS", Vector2(40, 700), Vector2(380, 62), func() -> void:
+		for part in 3:
+			settings.colors[stats.id][part] = Paint.PALETTE.pick_random()[0]
+		_repaint(rows), 34)
+	var own := _button("ORIGINAL COLORS", Vector2(434, 700), Vector2(380, 62), func() -> void:
+		settings.colors[stats.id] = Paint.NONE.duplicate()
+		_repaint(rows), 34)
+	var done := _button("DONE", Vector2(24, 780), Vector2(780, 72), _leave_paint, 40)
+	rows.append(mix)
+	rows.append(done)
+	_chain(rows)
+	own.focus_neighbor_top = rows[4].get_path()
+	own.focus_neighbor_bottom = done.get_path()
+	own.focus_neighbor_left = mix.get_path()
+	mix.focus_neighbor_right = own.get_path()
+	_shoulders = decal.step
+	_footer([["accept", "SELECT"], ["skin", "CHANGE DECAL"], ["back", "BACK"]])
+	preview.emit(stats.id, settings.loadout(), settings.skin(stats.id))
+	_focus(decal)
+
+
+func _leave_paint() -> void:
+	settings.save_file()
+	take_ship_pictures()
+	show_ships()
+
+
+## Shows the new paint once the choice stands still for a moment.
+func _repaint(rows: Array[Button] = []) -> void:
+	for row in rows:
+		row.queue_redraw()
+	var wanted: String = settings.skin(settings.ship).id
+	await get_tree().create_timer(0.1).timeout
+	if page == "paint" and settings.skin(settings.ship).id == wanted:
+		preview.emit(settings.ship, settings.loadout(), settings.skin(settings.ship))
 
 
 func show_guns() -> void:
