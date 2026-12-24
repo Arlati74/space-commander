@@ -3,7 +3,7 @@ Space duels with six degrees of freedom. Godot 4.8, no plugins.
 
 - Duels against the AI, or 1v1 up to 4v4 over the local network
 - Free flight and race courses on five space maps
-- Low flying over endless canyons and mountains on five planets
+- Low flying over endless canyons and mountains on five planets, with arches, wrecks and other things to fly through, and a score for close calls
 - Your pilot walks up and climbs aboard before a match (skip it with any button, or switch it off in settings)
 - Two looks: low poly (the default) or realistic, switched on the title page or in settings
 
@@ -18,6 +18,8 @@ Rules (no nodes, so they can run on a server or in tests):
 - `controls.gd` bindings, layouts and which device is in use; `pilot.gd` turns them into ShipInput
 - `arena.gd` solid objects, gates and spawn points; `maps.gd` the maps in space
 - `surface.gd` the endless land for low flying; `planets.gd` shape and colours of each planet
+- `features.gd` picks the obstacles there; `rock_features.gd` and `landmarks.gd` make them out of `solid.gd` parts; `low_run.gd` scores the flying
+- `scenery.gd` small things on the land that are not solid
 - `net.gd` lobbies and matches over the local network; `wire.gd` what is sent
 
 Picture and sound:
@@ -28,7 +30,7 @@ Picture and sound:
 - `boarding.gd` the opening scene; `pilot_figure.gd` the pilot, posed in code
 - `style.gd` switches between the two looks; `real_surface_view.gd` and `shaders/real_*` draw the realistic one
 
-Tests (also `test_surface.gd`, and `test_low.gd` with a display): `godot --headless --path . -s tests/test_flight.gd` and `tests/test_duel.gd`. `test_surface.gd -- PLANET real` tests the finer ground of the realistic look. With a display:
+Tests (also `test_low_run.gd`, `test_surface.gd`, and `test_low.gd` with a display): `godot --headless --path . -s tests/test_flight.gd` and `tests/test_duel.gd`. `test_surface.gd -- PLANET real` tests the finer ground of the realistic look. With a display:
 `-s tests/test_play.gd -- PICTURE_FOLDER` plays from the title page to the results, and
 `-s tests/test_controls.gd -- PICTURE_FOLDER` covers the controller, settings and rebinding, and
 `-s tests/test_style.gd -- PICTURE_FOLDER` switches looks everywhere, and
