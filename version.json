@@ -1,12 +1,13 @@
 {
-  "version": "0.17",
-  "url": "https://raw.githubusercontent.com/Arlati74/space-commander/8f5dcd9f0072517c97fba066cc797b02186439d0/SpaceCommander.zip",
-  "size": 87027978,
-  "sha256": "aaafbe96759320852a8bce33b787865a48a3a2758a0cd271cfb0380373abc391",
+  "version": "0.18",
+  "url": "https://raw.githubusercontent.com/Arlati74/space-commander/486c3657eb8161859a3b42eabcc02941bc36e0e4/SpaceCommander.zip",
+  "size": 87073512,
+  "sha256": "aa90f5901bc4d3c2e85676dac29d8eab0bcd34a2144d4f76879537b64343c9af",
   "notes": [
-    "Paint your ship: pick a decal, then any three colors for it",
-    "Find it on the ship page under COLORS AND NUMBER",
-    "Other players see your colors online"
+    "Low Flying races: pick RACE as the mode in a multiplayer lobby",
+    "Crash, or fall too far behind in points, and you lose the round",
+    "The host sets how far behind is too far, 10000 to start with",
+    "Fill empty seats with AI to race on your own"
   ],
   "launcher": {
     "version": "1.1",
