@@ -388,7 +388,7 @@ func _feature(chunk: Vector2i) -> Obstacle:
 			return null
 		var across := _slope(spot).normalized()
 		site.across = Vector3(across.x, 0, across.y)
-		site.room = _floor
+		site.room = minf(floor_at(spot.x, spot.y), 170.0) # wide basins stay open beside it
 	else:
 		spot = middle + Vector2(rng.randf_range(-120, 120), rng.randf_range(-120, 120))
 		if rng.randf() > shape.busy * 0.5 or _to_middle(_paths, spot.x, spot.y) < _floor + _wall * 2.6 or _to_middle(_forks, spot.x, spot.y) < _floor + _wall * 2.6:
@@ -444,7 +444,10 @@ func _spires(chunk: Vector2i) -> Array[Obstacle]:
 				return out
 			var across := _slope(spot).normalized()
 			o.basis = Basis(Vector3.UP, atan2(-across.y, across.x) + rng.randf_range(-0.2, 0.2))
-			o.half = Vector3(_floor + _wall * 0.75, rng.randf_range(10, 15), rng.randf_range(14, 24))
+			var room := floor_at(spot.x, spot.y)
+			if room > _floor * 1.2: # too wide here to reach both walls
+				return out
+			o.half = Vector3(room + _wall * 0.75, rng.randf_range(10, 15), rng.randf_range(14, 24))
 			o.height = rng.randf_range(118, 165)
 			o.at = Vector3(spot.x, height(spot.x, spot.y), spot.y)
 			out.append(o)

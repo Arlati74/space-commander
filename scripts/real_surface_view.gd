@@ -211,7 +211,10 @@ func _tube(job: Shape, rings: Array[PackedVector3Array], lights: PackedFloat32Ar
 			var middle := Vector3.ZERO
 			for p in rings[r]:
 				middle += p / round_
-			if normal.dot(rings[r][i] - middle) < 0.0:
+			if rings.size() > 2 and rings[r][0].distance_squared_to(rings[r][round_ / 2]) < 1.0 and (r == 0 or r == rings.size() - 1): # a closed end faces outward
+				var beside := rings[1] if r == 0 else rings[r - 1]
+				normal = (middle - (beside[0] + beside[round_ / 2]) * 0.5).normalized()
+			elif normal.dot(rings[r][i] - middle) < 0.0:
 				normal = -normal
 			job.points.append(rings[r][i])
 			job.normals.append(normal)
@@ -301,7 +304,7 @@ func _real_part(job: Job, part: Solid, foot: Vector3, from: Vector2) -> void:
 		var up := right.cross(way)
 		var sides := 6 if coarse else 12
 		var bands := clampi(roundi(length / maxf(part.ra, part.rb)), 1, 3 if coarse else 8) if part.rough > 0.3 and not ball else 1
-		var ends := [[-0.8, 0.45], [-0.45, 0.82]] if part.rough > 0.3 and not part.flat else [[0.0, 0.0]]
+		var ends := [[-0.95, 0.02], [-0.8, 0.45], [-0.45, 0.82]] if part.rough > 0.3 and not part.flat else [[0.0, 0.0]]
 		var leafy := ball and part.rough > 0.9 and not coarse
 		if leafy:
 			ends = [[-1.0, 0.05], [-0.92, 0.38], [-0.74, 0.67], [-0.47, 0.88], [-0.16, 0.99]]
