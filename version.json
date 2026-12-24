@@ -1,12 +1,12 @@
 {
-  "version": "0.13",
-  "url": "https://raw.githubusercontent.com/Arlati74/space-commander/cbd74bee3345f462b408d4c42bee5deb5bed62c8/SpaceCommander.zip",
-  "size": 86873265,
-  "sha256": "5f3e098a6218333cdfc5ecf72d3f00d4ba728127d4a34ec904f154ac67d90786",
+  "version": "0.14",
+  "url": "https://raw.githubusercontent.com/Arlati74/space-commander/f4b893b12a3b704ac303565a8ad675a6bb70c065/SpaceCommander.zip",
+  "size": 86955293,
+  "sha256": "7487f7888689f07464f259df498f0f8e7301b6f859fc45f60bbb8564662d2fce",
   "notes": [
-    "New Low Flying map: the Death Star, endless trenches with 28 kinds of obstacle",
-    "Red zones: stay half a second and a turret locks on and shoots",
-    "Shoot turrets for points, and look for the exhaust ports"
+    "Crashes are now a real show: your ship tears into burning pieces that tumble on, in slow motion",
+    "The engine core goes up in a second blast. Press fire to skip and fly again",
+    "Ships shot down in duels break apart the same way"
   ],
   "launcher": {
     "version": "1.1",
