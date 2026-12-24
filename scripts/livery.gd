@@ -13,6 +13,7 @@ class Mark:
 	var zones: Array = []
 	var color := Color.WHITE
 	var lit := false
+	var everywhere := false ## also over details that are not painted like the hull
 	var edges := PackedVector3Array() ## inside where x * u + y * v + z <= 0 for all
 	var box := Rect2()
 
@@ -23,6 +24,7 @@ var view := TOP
 var faces := ALL
 var zones: Array = []
 var lit := false
+var everywhere := false
 var single := false ## not repeated on the other side of the ship
 
 
@@ -50,11 +52,12 @@ func over(color: Color, zone: String, n: Vector3) -> Array[Mark]:
 	if zone == "":
 		return out
 	var surface := kind(color, zone)
-	if surface == "" or surface != "hull" and surface not in covered:
+	if surface == "":
 		return out
+	var plain := surface == "hull" or surface in covered
 	for i in range(marks.size() - 1, -1, -1):
 		var m := marks[i]
-		if m.zones and zone not in m.zones:
+		if not plain and not m.everywhere or m.zones and zone not in m.zones:
 			continue
 		var across := n.y if m.view == TOP else n.x
 		if m.faces == PLUS and across < 0.3 or m.faces == MINUS and across > -0.3:
@@ -154,6 +157,7 @@ func shape(points: PackedVector2Array, color: Color) -> void:
 	m.zones = zones
 	m.color = color
 	m.lit = lit
+	m.everywhere = everywhere
 	var middle := Vector2.ZERO
 	m.box = Rect2(points[0], Vector2.ZERO)
 	for p in points:
@@ -313,6 +317,7 @@ static func _digit(d: int) -> Array:
 func number(value: int, at: Vector2, height: float, right: Vector2, up: Vector2, ink: Color, edge: Color) -> void:
 	var text := str(value)
 	single = true
+	everywhere = true
 	var tall := height / (1.0 + THICK) * (1.15 if text.length() == 1 else 1.0)
 	var pitch := DIGIT_WIDTH + THICK + 0.10
 	var wide := pitch * text.length() - THICK - 0.10
@@ -332,4 +337,5 @@ func number(value: int, at: Vector2, height: float, right: Vector2, up: Vector2,
 					points[0] += (first - points[1]).normalized() * 0.075 * tall
 					points[-1] += (last - points[-2]).normalized() * 0.075 * tall
 				stroke(points, [thick * tall], edge if layer == 0 else ink, lines[l + 1])
+	everywhere = false
 	single = false
