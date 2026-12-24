@@ -1,12 +1,10 @@
 {
-  "version": "0.16",
-  "url": "https://raw.githubusercontent.com/Arlati74/space-commander/40c1bfac7834fd24dc88da88b8f4a9140d3b490e/SpaceCommander.zip",
-  "size": 87017707,
-  "sha256": "5f377875c9d66d280bef41c350b1895e07bd9a264be8ad87c378c1591e9fffea",
+  "version": "0.16.1",
+  "url": "https://raw.githubusercontent.com/Arlati74/space-commander/ac80a98d09978a413705a51ea5dce14c0ef272ef/SpaceCommander.zip",
+  "size": 87019425,
+  "sha256": "2fbbfb8ef5f7c794cc2940d242d9e08d47449dc2ab57d69ab3620e4f6df92bfc",
   "notes": [
-    "Every paint job is redrawn: flames, tiger stripes, dragon scales and more",
-    "Six new ones, so each ship has eight",
-    "Put your own number on your ship: it's on the ship page, and others see it online"
+    "Wind turbines in the Green Highlands now spin, and their blades are solid where you see them"
   ],
   "launcher": {
     "version": "1.1",
