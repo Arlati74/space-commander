@@ -74,6 +74,13 @@ func _init(land: Surface) -> void:
 	_dress_up()
 
 
+## The right view of a land in the style that is on.
+static func make(land: Surface) -> SurfaceView:
+	if land is Station:
+		return StationView.new(land)
+	return RealSurfaceView.new(land) if Style.realistic else SurfaceView.new(land)
+
+
 ## How far each fineness reaches, in chunks, and its ground cells per drawn cell.
 func _rings() -> Array[Vector2]:
 	return [Vector2(FINE, 1), Vector2(MIDDLE, 2), Vector2(EDGE, 4)]
@@ -168,8 +175,7 @@ func _corner(chunk: Vector2i) -> Vector3:
 
 
 func _plan(eye: Vector3) -> void:
-	var whole := eye + Vector3(_origin.x, 0, _origin.y) * Surface.CELL
-	var middle := Vector2i(floori(whole.x / SIDE), floori(whole.z / SIDE))
+	var middle := _land.chunk_at(eye)
 	if middle == _middle:
 		return
 	_middle = middle

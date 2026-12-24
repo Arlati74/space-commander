@@ -5,9 +5,9 @@ extends Node
 const VOICES := 16
 const LEVEL := { ## decibels, on top of the master volume
 	"pulse": -13.0, "repeater": -15.0, "cannon": -7.0, "scatter": -9.0, "shield_hit": -5.0, "hull_hit": -7.0,
-	"hit_confirm": 0.0, "impact": -5.0, "explosion": 0.0, "lock_warning": -18.0, "count": -12.0, "go": -9.0,
+	"hit_confirm": 0.0, "impact": -5.0, "explosion": 0.0, "crash": 0.0, "lock_warning": -18.0, "count": -12.0, "go": -9.0,
 	"ui_move": -8.0, "ui_accept": -12.0, "ui_back": -13.0, "win": -5.0, "lose": -6.0,
-	"whoosh": -4.0, "combo": -10.0,
+	"whoosh": -4.0, "combo": -10.0, "alarm": -11.0, "locked": -8.0, "turret": -7.0,
 	"step": -13.0, "canopy": -12.0, "latch": -7.0, "power": -10.0,
 }
 

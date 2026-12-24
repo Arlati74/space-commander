@@ -252,6 +252,30 @@ def explosion():
     return finish(echo(y, 0.11, 0.3, 3, 1500), fout=0.4)
 
 
+def crash():
+    """A ship going to pieces: a crunch, a deep boom, tearing metal, then bits raining down."""
+    r = rng("crash")
+    t = times(3.6)
+    n = len(t)
+    crunch = noise(r, n, 200, 5000, 2) * env(t, 0.002, 0.06) + 0.8 * crackle(r, t, 320, 250, 4500, 0.004) * env(t, 0.004, 0.22)
+    boom = tone(sweep(t, 78, 24, 0.4), (1, 0.45, 0.2)) * env(t, 0.008, 0.8)
+    roll = noise(r, n, 28, 260, 2) * env(t, 0.12, 0.95)
+    groan = np.zeros(n)  # long plates bending
+    for f, at, a in [(196, 0.10, 1.0), (283, 0.32, 0.7), (151, 0.62, 0.8)]:
+        s = times(0.9)
+        bend = f * (1.0 - 0.35 * s / 0.9) * (1.0 + 0.05 * shape(r.standard_normal(len(s)), 0, 30) * 12)
+        place(groan, a * tone(bend, (1, 0.7, 0.6, 0.45, 0.4, 0.3)) * env(s, 0.05, 0.26), at)
+    rain = np.zeros(n)
+    for k in range(16):  # pieces landing, fewer and softer as time goes on
+        at = 0.7 + 2.3 * r.random() ** 1.4
+        f = r.uniform(230, 900)
+        s = times(0.35)
+        hit = partial_bank(s, [(f, 1.0, 0.07), (f * 2.31, 0.6, 0.05), (f * 4.1, 0.3, 0.03)])
+        place(rain, hit * r.uniform(0.3, 1.0) * (1.15 - at / 3.4), at)
+    y = soft(1.5 * boom + 0.6 * crunch + 0.6 * roll + 0.16 * groan, 2.2) + 0.10 * rain
+    return finish(echo(y, 0.16, 0.28, 3, 1800), fout=0.6)
+
+
 # ---------- beeps, UI, jingles ----------
 
 def note(dur, f, partials=(1, 0.3, 0.1), attack=0.004, decay=None, release=0.012, detune=0.0):
@@ -268,6 +292,29 @@ def lock_warning():
     place(y, note(0.11, 988, (1, 0.25, 0.08)), 0.0)
     place(y, note(0.12, 1319, (1, 0.2)), 0.125)
     return finish(y)
+
+
+def alarm():
+    y = np.zeros(len(times(0.34)))
+    for at, f in [(0.0, 740), (0.1, 740), (0.2, 988)]:
+        place(y, note(0.08, f, (1, 0.45, 0.25), 0.002, decay=0.06, release=0.02), at)
+    return finish(y, -3.0)
+
+
+def locked():
+    y = note(0.55, 1245, (1, 0.5, 0.3, 0.15), 0.003, decay=0.6, release=0.05, detune=0.006)
+    t = times(len(y) / SR)[:len(y)]
+    y[:len(t)] *= 0.55 + 0.45 * np.sign(np.sin(2 * np.pi * 18 * t))
+    return finish(y, -3.0, fout=0.03)
+
+
+def turret():
+    r = rng("turret")
+    t = times(0.42)
+    zap = tone(sweep(t, 1500, 170, 0.07), (1, 0.55, 0.35, 0.2)) * env(t, 0.002, 0.10)
+    boom = tone(sweep(t, 210, 60, 0.05), (1, 0.4)) * env(t, 0.002, 0.12)
+    spark = crackle(r, t, 160, 1800, 7000) * env(t, 0.003, 0.08)
+    return finish(soft(zap + 0.8 * boom, 1.6) + 0.12 * spark, fout=0.08)
 
 
 def count():
@@ -382,8 +429,8 @@ def power():
 
 
 SOUNDS = [step, canopy, latch, power, engine_loop, boost_loop, pulse, repeater, cannon, scatter, shield_hit, hull_hit,
-          hit_confirm, impact, explosion, lock_warning, count, go, ui_move, ui_accept,
-          ui_back, win, lose, whoosh, combo]
+          hit_confirm, impact, explosion, crash, lock_warning, count, go, ui_move, ui_accept,
+          ui_back, win, lose, whoosh, combo, alarm, locked, turret]
 
 
 def write(name, x):

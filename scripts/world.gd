@@ -25,7 +25,7 @@ func use(map: String) -> void:
 		if arena is Surface:
 			view.queue_free()
 	if Planets.knows(map):
-		var land := Surface.new(randi() % 1000000, Planets.resolve(map))
+		var land := Surface.make(randi() % 1000000, Planets.resolve(map))
 		_show_land(land, land.spawn.origin)
 		return
 	if not _built.has(map):
@@ -39,7 +39,7 @@ func use(map: String) -> void:
 
 func _show_land(land: Surface, eye: Vector3) -> void:
 	land.set_detailed(Style.realistic)
-	var drawn: SurfaceView = RealSurfaceView.new(land) if Style.realistic else SurfaceView.new(land)
+	var drawn: SurfaceView = SurfaceView.make(land)
 	arena = land
 	view = drawn
 	add_child(view)

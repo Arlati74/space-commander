@@ -147,28 +147,6 @@ func _add_nebula() -> void:
 	_show(dome, material, _far).scale = Vector3.ONE * 10500.0
 
 
-func _add_stars() -> void:
-	var rng := RandomNumberGenerator.new()
-	rng.seed = 11
-	var st := SurfaceTool.new()
-	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	for i in 1500:
-		var at := Vector3(rng.randfn(), rng.randfn(), rng.randfn()).normalized()
-		var tint: Color = [Color(0.75, 0.88, 1.0), Color(1.0, 0.85, 0.65), Color(0.9, 0.95, 1.0)][rng.randi() % 3]
-		var light := pow(rng.randf(), 3.0)
-		var side := at.cross(Vector3.UP if absf(at.y) < 0.9 else Vector3.RIGHT).normalized() * lerpf(7.0, 17.0, light)
-		var up := at.cross(side)
-		st.set_color(tint * lerpf(0.25, 1.0, light))
-		for corner: Vector3 in [side, up, -side, side, -side, -up]: # a small diamond
-			st.add_vertex(at * 9000.0 + corner)
-	var material := StandardMaterial3D.new()
-	material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	material.vertex_color_use_as_albedo = true
-	material.vertex_color_is_srgb = true
-	material.cull_mode = BaseMaterial3D.CULL_DISABLED
-	_show(st.commit(), material, _far)
-
-
 func _add_planet() -> void:
 	var noise := FastNoiseLite.new()
 	noise.seed = _sky.seed + 13

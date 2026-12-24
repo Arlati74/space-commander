@@ -8,7 +8,10 @@ signal finished(won: bool)
 const CORRECTION_FADE := 0.86 ## per tick, how much of a network correction still shows
 const FAR_OUT := 4000.0 ## metres from zero where the endless land is moved back
 const LOW := 120.0 ## metres above the ground that still count as low
-const WRECK_SECONDS := 1.5 ## before a new start after hitting the ground
+const WRECK_SECONDS := 2.0 ## before a new start after hitting the ground
+const WRECK_SKIP := 0.3 ## seconds of that which cannot be skipped, so a held trigger does not
+const WRECK_WATCH := 2.3 ## how long the camera stays with one's own wreck in a match
+const SLOW := 0.3 ## how slowly time runs right after a crash in low flying
 const WATCH_AWAY := Vector3(0, 6, 26)
 
 var settings: GameSettings
@@ -28,6 +31,7 @@ var lap := -1.0
 var land: Surface ## when flying low over a planet, else null
 var run := 0.0 ## metres flown low since the last crash
 var low := LowRun.new() ## points for daring, while flying low
+var turrets := Turrets.new() ## what shoots at whoever flies low over the battle station
 var places: Array[Transform3D] = [] ## every ship, smoothed for drawing
 var watching := -1 ## a team mate to follow after being shot down
 var boarding: Boarding ## the opening scene, while it lasts
@@ -44,7 +48,11 @@ var _old: Array[Transform3D] = []
 var _old_aims := {} ## shot speed -> aiming mark one step ago
 var _slips: Array[Vector3] = [] ## what is left of network corrections: position
 var _twists: Array[Quaternion] = [] ## and rotation
-var _wreck_left := 0.0
+var crash_age := -1.0 ## seconds since the player's own ship blew up, or -1
+var _wreck: Wreck ## what is left of it
+var _wreck_side := Vector3.ZERO ## from the wreck to the camera
+var _wreck_focus := Vector3.ZERO
+var _wreck_cut := 0.0 ## seconds since the camera last changed its place
 var _shake := 0.0
 var _sway := Vector3.ZERO
 var _chase_rotation := Quaternion.IDENTITY
@@ -133,8 +141,9 @@ func _start(match_up: Duel, seat: int, scene: bool) -> void:
 	me = seat
 	for i in duel.fighters.size():
 		var f := duel.fighters[i]
-		_models.append(ShipModel.new(f.stats, f.guns, Skins.RIVAL if f.skin == "rival" else Skins.find(f.stats.id, f.skin), i == me))
+		_models.append(ShipModel.new(f.stats, f.guns, _skin_of(f), i == me))
 		add_child(_models[i])
+		Wreck.cuts(f.stats, _skin_of(f)) # worked out now, not in the middle of a fight
 	_old.resize(duel.fighters.size())
 	places.resize(duel.fighters.size())
 	_slips.resize(duel.fighters.size())
@@ -146,6 +155,7 @@ func _start(match_up: Duel, seat: int, scene: bool) -> void:
 	lap = -1.0
 	run = 0.0
 	low.reset()
+	_rearm()
 	pilot.coupled = true
 	pilot.limiter = 1.0
 	_round = 0
@@ -158,6 +168,10 @@ func _start(match_up: Duel, seat: int, scene: bool) -> void:
 		add_child(boarding)
 	menu_open = false
 	running = true
+
+
+static func _skin_of(f: Fighter) -> Dictionary:
+	return Skins.RIVAL if f.skin == "rival" else Skins.find(f.stats.id, f.skin)
 
 
 func end() -> void:
@@ -178,7 +192,7 @@ func end() -> void:
 		m.queue_free()
 	_models.clear()
 	places.clear()
-	_effects.clear()
+	_forget_wreck()
 	sounds.set_engine(false)
 	_hud.reset()
 
@@ -209,6 +223,25 @@ func _finish_boarding() -> void:
 		_shake = 0.5
 		_hud.toast(Planets.title(land.planet), Ui.WHITE, 3.0)
 		sounds.play("impact", 0.0, 0.7)
+
+
+func _forget_wreck() -> void:
+	_effects.clear()
+	_wreck = null
+	crash_age = -1.0
+
+
+## On to the next run without watching the wreck.
+func skip_crash() -> void:
+	if crash_age > WRECK_SKIP:
+		restart_flight()
+
+
+## Every turret is whole again.
+func _rearm() -> void:
+	turrets.reset()
+	if land is Station:
+		land.broken.clear()
 
 
 func gate_position() -> Vector3:
@@ -244,6 +277,7 @@ func restart_flight() -> void:
 		if land:
 			_keep_run()
 			land.spawn = land.start_near(mine().flight.position)
+			_rearm()
 		duel.restart_round()
 		next_gate = 0
 		lap = -1.0
@@ -285,6 +319,7 @@ func _step_match(dt: float) -> void:
 			duel.fighters[i].input = net.next_input(_ids[i])
 	if online and boarding == null and duel.phase == Duel.Phase.COUNTDOWN and duel.phase_left > Duel.COUNTDOWN and net.all_ready():
 		duel.phase_left = Duel.COUNTDOWN + dt
+	Solid.clock += dt
 	duel.step(dt)
 	for who in _leavers:
 		_hud.feed("%s LEFT" % duel.fighters[who].title.to_upper(), Ui.DIM)
@@ -296,6 +331,9 @@ func _step_match(dt: float) -> void:
 		_show_event(event)
 		if not running:
 			return
+	if land is Station:
+		for event in turrets.step(duel, me, land, dt):
+			_show_event(event)
 	if land:
 		_step_low(from, dt)
 	elif duel.practice:
@@ -377,8 +415,10 @@ func _process(dt: float) -> void:
 			_models[i].show_thrust(f.flight, live)
 		_models[i].aim_guns(f.gimbals)
 		_models[i].animate(live)
-	_effects.draw_bolts(duel.shots, (1.0 - t) / Engine.physics_ticks_per_second)
-	_effects.animate(live)
+	_effects.draw_bolts(duel.shots + turrets.bolts, (1.0 - t) / Engine.physics_ticks_per_second)
+	if crash_age >= 0.0:
+		crash_age += live
+	_effects.animate(live * _pace())
 	if boarding:
 		var late := duel.phase != Duel.Phase.COUNTDOWN or duel.phase_left < 1.0
 		if running and (not boarding.advance(dt) or online and late):
@@ -390,9 +430,18 @@ func _process(dt: float) -> void:
 	elif running:
 		_place_camera(dt)
 	var flight := mine().flight
+	if world.view is StationView:
+		world.view.turrets = turrets
 	world.view.follow(camera.position, flight.velocity if mine().is_alive() and boarding == null else Vector3.ZERO)
 	var engines := boarding == null or boarding.power > 0.0
 	sounds.set_engine(running and mine().is_alive() and engines, clampf(flight.acceleration.length() / flight.stats.accel_forward, 0, 1), flight.boosting, dt)
+
+
+## Time slows down for a moment after a crash in low flying, where nobody else is about.
+func _pace() -> float:
+	if land == null or crash_age < 0.0:
+		return 1.0
+	return lerpf(SLOW, 1.0, smoothstep(0.15, 0.45, crash_age)) if crash_age > 0.05 else 1.0
 
 
 ## Where the aiming mark for shots of this speed belongs in the picture being
@@ -439,7 +488,7 @@ func _new_round() -> void:
 	_old_aims.clear()
 	_chase_rotation = mine().flight.rotation
 	watching = -1
-	_effects.clear()
+	_forget_wreck()
 	_hud.reset()
 	_shake = 0.0
 	pilot.reset()
@@ -480,25 +529,49 @@ func _show_event(e: Dictionary) -> void:
 				if e.speed > Duel.SAFE_IMPACT:
 					sounds.play("impact")
 		"destroyed":
-			var ship := duel.fighters[e.who].flight
-			duel.fighters[e.who].hull = 0.0
-			_effects.explode(ship.position, ship.velocity * 0.4, ship.stats.collision_radius)
-			sounds.play("explosion", 0.0 if e.who == me else minf(ear.distance_to(ship.position), 500.0))
+			var lost := duel.fighters[e.who]
+			lost.hull = 0.0
+			var left := _effects.wreck(lost, _skin_of(lost), duel.arena, func(id: String, at: Vector3, pitch: float) -> void:
+				sounds.play(id, camera.position.distance_to(at), pitch * lerpf(0.7, 1.0, _pace())))
+			sounds.play("explosion", 0.0 if e.who == me else minf(ear.distance_to(lost.flight.position), 500.0))
 			if e.by == me:
 				_hud.hit_marker(true)
 			if e.who == me:
 				controls.rumble(1.0, 1.0, 0.7)
+				sounds.play("crash")
+				_shake = 1.6
+				crash_age = 0.0
+				_wreck = left
+				_place_wreck_camera()
 				_watch_next()
 			_tell_loss(e.who, e.by)
 			if land:
-				_wreck_left = WRECK_SECONDS
 				low.crash()
 				var record := run > settings.best_run and run > 500.0
 				var high := roundi(low.score) > settings.best_score and low.score > 500.0
-				var text := ("NEW BEST RUN  %.1f KM" if record else "CRASHED AFTER %.1f KM") % (run / 1000.0)
+				var text := ("NEW BEST RUN  %.1f KM" if record else "SHOT DOWN AFTER %.1f KM" if e.get("shot") else "CRASHED AFTER %.1f KM") % (run / 1000.0)
 				if high:
 					text += "   -   NEW BEST SCORE  %d" % roundi(low.score)
 				_hud.toast(text, Ui.ORANGE if record or high else Ui.RED, WRECK_SECONDS)
+		"watched":
+			sounds.play("alarm")
+		"locked":
+			sounds.play("locked")
+			controls.rumble(0.3, 0.2, 0.2)
+		"turret_shot":
+			sounds.play("turret", ear.distance_to(e.at) * 0.4, randf_range(0.94, 1.06))
+			_effects.sparks(e.at, Vector3.ZERO, Color(0.5, 1.0, 0.45), 4, 40.0, 1.0, 0.25)
+		"chipped":
+			_hud.hit_marker(false)
+			sounds.play("hit_confirm")
+			_effects.sparks(e.at, Vector3.ZERO, Color(1.0, 0.65, 0.2), 6, 40.0, 0.8, 0.5)
+		"broken":
+			_hud.hit_marker(true)
+			_effects.blast(e.at, Vector3.ZERO, 11.0 if e.port else 6.5, land)
+			sounds.play("explosion", ear.distance_to(e.at) * 0.4, 0.8 if e.port else 1.1)
+			var prize := low.prize("port" if e.port else "turret", e.points, mine().flight.velocity.length())
+			_hud.trick(prize.kind, prize.points, prize.combo, prize.rush)
+			sounds.play("combo", 0.0, 1.5 if e.port else 1.2)
 		"round_over":
 			var won: bool = e.winner == mine().team
 			_hud.shout("DOUBLE KILL" if e.winner < 0 else "ROUND WON" if won else "ROUND LOST", Ui.WHITE if e.winner < 0 else Ui.ORANGE if won else Ui.RED, 2.6)
@@ -538,8 +611,7 @@ func _show_hit(e: Dictionary) -> void:
 
 func _step_low(from: Vector3, dt: float) -> void:
 	if not mine().is_alive():
-		_wreck_left -= dt
-		if _wreck_left <= 0.0:
+		if crash_age > WRECK_SECONDS:
 			restart_flight()
 		return
 	var ship := mine().flight
@@ -557,6 +629,7 @@ func _step_low(from: Vector3, dt: float) -> void:
 		for shot in duel.shots:
 			shot.position += by
 		_effects.shift(by)
+		turrets.shift(by)
 
 
 ## A trick pays off: say so, and let the pilot feel the air go by.
@@ -611,13 +684,8 @@ func _watch_next() -> void:
 
 ## After being shot down: behind a team mate if one is left, else look at an enemy.
 func _watch(dt: float) -> void:
-	if land:
-		var wreck := places[me].origin
-		var away := (camera.position - wreck + Vector3(0, 8, 0)).normalized()
-		var stand := wreck + Vector3(away.x, maxf(away.y, 0.45), away.z).normalized() * 75.0
-		stand.y = maxf(stand.y, land.ground(stand.x, stand.z).w + 5.0)
-		var seen := Transform3D(Basis.IDENTITY, stand).looking_at(wreck)
-		camera.transform = camera.transform.interpolate_with(seen, 1.0 - exp(-5.0 * dt)).orthonormalized()
+	if _wreck and (land or crash_age < WRECK_WATCH):
+		_film_wreck(dt)
 		return
 	if watching >= 0 and not duel.fighters[watching].is_alive():
 		_watch_next()
@@ -634,9 +702,98 @@ func _watch(dt: float) -> void:
 			return
 
 
+## Picks the side with the clearest view of the wreck, a little ahead of it.
+func _place_wreck_camera() -> void:
+	var at := _wreck.core.body.position
+	var way := _wreck.core.body.velocity
+	if land:
+		way.y = 0.0
+	way = way.normalized() if way.length() > 5.0 else (mine().flight.forward() * Vector3(1, 0, 1)).normalized()
+	var side := way.cross(Vector3.UP).normalized() if absf(way.y) < 0.95 else Vector3.RIGHT
+	var far := mine().stats.collision_radius * 3.2 + 12.0
+	var places_to_stand: Array[Vector4] = [] # the way there and how good it is
+	for turn: float in [0.8, -0.8, 1.4, -1.4, 0.2, 2.1, -2.1, 3.0]:
+		for lift: float in [0.28, 0.75]:
+			var off := (way * cos(turn) + side * sin(turn) + Vector3.UP * lift).normalized()
+			# Staying low, ahead and to the side looks best, but not with a wall in the way.
+			var score := _wreck_view(at, off, far) - absf(absf(turn) - 0.8) * 4.0 - lift * 8.0 + randf() * 3.0
+			places_to_stand.append(Vector4(off.x, off.y, off.z, score))
+	places_to_stand.sort_custom(func(a: Vector4, b: Vector4) -> bool: return a.w > b.w)
+	var most := 0.0
+	for p in places_to_stand: # the first with truly free sight, or else the one with the most
+		var off := Vector3(p.x, p.y, p.z)
+		var clear := _sight(at, off, far + 4.0)
+		if clear > most:
+			most = clear
+			_wreck_side = off * clampf(clear - 4.0, 12.0, far)
+		if clear >= far + 4.0:
+			break
+	_wreck_focus = at
+	_wreck_cut = 0.0
+
+
+## How good a place is to film from: metres of free sight, also to the left and right of the wreck.
+func _wreck_view(at: Vector3, off: Vector3, far: float) -> float:
+	var clear := duel.arena.ray(at + off * 3.0, off, far + 5.0)
+	if clear < far * 0.6:
+		return clear - 60.0
+	var stand := at + off * far
+	var score := clear
+	for turn: float in [-0.5, 0.5]:
+		score += 0.8 * duel.arena.ray(stand, (-off).rotated(Vector3.UP, turn), far)
+	return score
+
+
+## Metres of free sight from a wreck, looking closer than a shot does.
+func _sight(at: Vector3, way: Vector3, far: float) -> float:
+	var clear := minf(duel.arena.ray(at + way * 3.0, way, far) + 3.0, far)
+	if land:
+		var along := 4.0
+		while along < clear:
+			if land.above_ground(at + way * along) < 0.5:
+				return along
+			along += 3.0
+	return clear
+
+
+## The camera drifts round the wreck and keeps up with it as it tumbles on.
+func _film_wreck(dt: float) -> void:
+	var live := dt * _pace()
+	var core := _wreck.core.body
+	_wreck_focus = (_wreck_focus + core.velocity * live).lerp(core.position, 1.0 - exp(-6.0 * dt))
+	_wreck_side = _wreck_side.rotated(Vector3.UP, 0.22 * dt) * (1.0 + 0.05 * dt)
+	_wreck_cut += dt
+	var far := _wreck_side.length()
+	var way := _wreck_side / far
+	var clear := _sight(_wreck_focus, way, far + 2.0)
+	if _wreck_cut > 0.15: # the camera itself lags behind the place meant for it
+		var back := camera.position - _wreck_focus
+		if _sight(_wreck_focus, back.normalized(), back.length()) < back.length() - 1.0:
+			clear = 0.0
+	if clear < far and _wreck_cut > 0.3: # something got in the way: cut to a better place
+		_place_wreck_camera()
+		far = _wreck_side.length()
+		way = _wreck_side / far
+		clear = far + 2.0
+	var stand := _wreck_focus + _wreck_side
+	if clear < far:
+		stand = _wreck_focus + way * maxf(clear - 3.0, 10.0) + Vector3.UP * 2.0
+	if land:
+		stand.y = maxf(stand.y, land.ground(stand.x, stand.z).w + 4.0)
+	var here := stand if _wreck_cut < 0.1 else (camera.position + core.velocity * live).lerp(stand, 1.0 - exp(-7.0 * dt))
+	if land:
+		here.y = maxf(here.y, land.ground(here.x, here.z).w + 3.0)
+	var jolt := Vector3(randf_range(-1, 1), randf_range(-1, 1), 0) * minf(_shake * _shake, 1.6) * 0.022
+	camera.transform = Transform3D(Basis.IDENTITY, here).looking_at(_wreck_focus + Vector3.UP * 1.5)
+	camera.basis = camera.basis * Basis.from_euler(jolt)
+	camera.fov = lerpf(62.0, 54.0, smoothstep(0.0, 1.8, crash_age))
+
+
 func _place_camera(dt: float) -> void:
 	_shake = move_toward(_shake, 0.0, dt * 2.0)
-	if land: # the view widens with speed
+	if not land and crash_age >= 0.0:
+		camera.fov = settings.fov
+	if land and mine().is_alive(): # the view widens with speed
 		var rush := clampf(mine().flight.velocity.length() / mine().stats.boost_speed, 0.0, 1.0)
 		camera.fov = lerpf(camera.fov, settings.fov + 12.0 * rush * rush, 1.0 - exp(-3.0 * dt))
 	var jolt := Vector3(randf_range(-1, 1), randf_range(-1, 1), 0) * _shake * _shake

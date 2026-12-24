@@ -101,7 +101,7 @@ func _init(stats: ShipStats, loadout: Array[String], skin := {}, with_cockpit :=
 func set_guns(loadout: Array[String]) -> void:
 	for slot in _gun_meshes.size():
 		var id := loadout[slot % loadout.size()]
-		_gun_meshes[slot].mesh = _cached("gun " + id, func() -> ArrayMesh: return build_gun(id))
+		_gun_meshes[slot].mesh = gun_mesh(id)
 		_flashes[slot].material_override = glow_material(Blaster.ALL[id].color)
 		_flashes[slot].scale = Vector3.ONE * (0.9 if id == "cannon" else 0.45)
 
@@ -216,15 +216,28 @@ static func canopy_size(id: String, z: float) -> Vector2:
 
 
 func _hull_mesh(open: bool) -> ArrayMesh:
-	return _cached("%s %s%s" % [_stats.id, _skin.id, " open" if open else ""], func() -> ArrayMesh:
+	return _painted_hull(_stats, _skin, open)
+
+
+static func _painted_hull(stats: ShipStats, skin: Dictionary, open: bool) -> ArrayMesh:
+	return _cached("%s %s%s" % [stats.id, skin.id, " open" if open else ""], func() -> ArrayMesh:
 		var kit := MeshKit.new()
-		Skins.dress(kit, _skin, _stats.hit_boxes[0].size.z)
+		Skins.dress(kit, skin, stats.hit_boxes[0].size.z)
 		if open:
-			kit.hole = _well_planes(_stats)
-		match _stats.id:
+			kit.hole = _well_planes(stats)
+		match stats.id:
 			"kestrel": return _build_kestrel(kit, open)
 			"condor": return _build_condor(kit, open)
 		return _build_skua(kit, open))
+
+
+## The closed hull in a skin, for cutting into pieces.
+static func hull_of(stats: ShipStats, skin: Dictionary) -> ArrayMesh:
+	return _painted_hull(stats, skin, false)
+
+
+static func gun_mesh(id: String) -> ArrayMesh:
+	return _cached("gun " + id, func() -> ArrayMesh: return build_gun(id))
 
 
 static func glow_material(color: Color) -> StandardMaterial3D:

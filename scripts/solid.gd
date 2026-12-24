@@ -3,6 +3,24 @@ extends RefCounted
 ## One solid piece of an obstacle in low flying: a tapered bar with round or flat ends,
 ## a ball, or a box. Its place is in metres from the obstacle's foot. What is drawn is made from the same numbers.
 
+## How a moving part goes. Parts that move as one share it.
+class Motion:
+	var drift := Vector3.ZERO ## it slides this far to both sides of its place
+	var pace := 1.0 ## how fast: a full turn there and back takes TAU / pace seconds
+	var phase := 0.0
+	var hub := Vector3.ZERO ## or it turns about a line through here
+	var axle := Vector3.UP
+	var spin := 0.0 ## radians per second
+
+	## Where it has got to, waiting a little at both ends of a slide.
+	func pose(time: float) -> Transform3D:
+		if spin != 0.0:
+			var turned := Basis(axle, fposmod(time * spin + phase, TAU))
+			return Transform3D(turned, hub - turned * hub)
+		return Transform3D(Basis.IDENTITY, drift * clampf(sin(time * pace + phase) * 1.4, -1.0, 1.0))
+
+static var clock := 0.0 ## seconds; moving parts go by this
+
 var a: Vector3 ## one end of a bar, or the middle of a box
 var b: Vector3 ## the other end
 var ra := 0.0 ## radius of a bar at a and at b
@@ -17,6 +35,8 @@ var glow := 0.0 ## how much light it gives off, 0 to 1; only with a tint
 var rough := 1.0 ## how uneven: 1 for rock, 0 for things people built
 var sides := 7 ## of a bar, in the low poly look
 var hard := true ## false to fly through it: leaves, light, banners
+var burns := false ## a beam of light that hurts whoever flies through it
+var motion: Motion ## null for what stands still
 
 
 static func bar(from: Vector3, to: Vector3, from_radius: float, to_radius: float) -> Solid:
@@ -56,6 +76,11 @@ func painted(color: Color, unevenness := 0.0, light := 0.0) -> Solid:
 	return self
 
 
+func moving(how: Motion) -> Solid:
+	motion = how
+	return self
+
+
 func soft() -> Solid:
 	hard = false
 	return self
@@ -63,6 +88,15 @@ func soft() -> Solid:
 
 ## How far a place is from the surface (negative inside), and the way out: (x, y, z, distance).
 func gap(p: Vector3) -> Vector4:
+	if motion == null:
+		return _gap(p)
+	var pose := motion.pose(clock)
+	var g := _gap(pose.affine_inverse() * p)
+	var out := pose.basis * Vector3(g.x, g.y, g.z)
+	return Vector4(out.x, out.y, out.z, g.w)
+
+
+func _gap(p: Vector3) -> Vector4:
 	if flat:
 		return _drum_gap(p)
 	if box == Vector3.ZERO:
@@ -116,4 +150,14 @@ func _drum_gap(p: Vector3) -> Vector4:
 
 ## Radius around the foot that holds all of it.
 func reach() -> float:
-	return a.length() + box.length() if box != Vector3.ZERO else maxf(a.length() + ra, b.length() + rb)
+	if motion == null:
+		return _reach(Vector3.ZERO)
+	if motion.spin != 0.0:
+		return motion.hub.length() + _reach(motion.hub)
+	return _reach(Vector3.ZERO) + motion.drift.length()
+
+
+func _reach(from: Vector3) -> float:
+	if box != Vector3.ZERO:
+		return ((basis.inverse() * (a - from)).abs() + box).length()
+	return maxf(a.distance_to(from) + ra, b.distance_to(from) + rb)

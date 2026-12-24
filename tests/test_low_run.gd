@@ -19,7 +19,7 @@ func check(ok: bool, what: String) -> void:
 
 ## Land with nothing standing on it but what is given, around the place `at`.
 func bare(at: Vector3, parts: Array[Solid] = []) -> Surface:
-	var land := Surface.new(3, "mesa")
+	var land := Surface.make(3, "mesa")
 	var side := Surface.CHUNK * Surface.CELL
 	for x in range(-4, 5):
 		for z in range(-4, 5):
@@ -108,7 +108,7 @@ func _run() -> void:
 	check(got.is_empty(), "flying over it does not: %s" % [kinds(got)])
 
 	# Under a bridge, with the ground below
-	var spot := Surface.new(3, "mesa").spawn.origin
+	var spot := Surface.make(3, "mesa").spawn.origin
 	var floor_y := bare(spot).ground(spot.x, spot.z).w
 	var under := Vector3(spot.x, floor_y + 60.0, spot.z)
 	var bridge: Array[Solid] = [Solid.block(Vector3(0, 45, 0), Vector3(120, 8, 10))]
@@ -158,7 +158,7 @@ func _run() -> void:
 
 	# The ground: down close and away again, once; then held low, slowly adding up
 	var plain := bare(spot)
-	var way := -Surface.new(3, "mesa").spawn.basis.z
+	var way := -Surface.make(3, "mesa").spawn.basis.z
 	var heights := func(clearance: Callable, seconds: float) -> Array[Dictionary]:
 		var out: Array[Dictionary] = []
 		var last := Vector3.INF
@@ -186,7 +186,7 @@ func _run() -> void:
 	var score := 0.0
 	var seen := {}
 	for seed_value: int in [1, 5, 9]:
-		var real := Surface.new(seed_value, "dusk")
+		var real := Surface.make(seed_value, "dusk")
 		var place := real.spawn.origin
 		var heading := -real.spawn.basis.z
 		run.reset()

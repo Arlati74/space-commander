@@ -18,7 +18,7 @@ func _run() -> void:
 	root.add_child(camera)
 	var shape: Dictionary = Planets.ALL[args[1]].duplicate(true)
 	for kind in args[2].split(","):
-		var land := Surface.new(12, args[1])
+		var land := Surface.make(12, args[1])
 		land.set_detailed(Style.realistic)
 		land.shape = shape.duplicate(true)
 		land.shape.busy = 1.0
@@ -34,7 +34,7 @@ func _run() -> void:
 		if not found:
 			print("no place found for ", kind)
 			continue
-		var view: SurfaceView = RealSurfaceView.new(land) if Style.realistic else SurfaceView.new(land)
+		var view: SurfaceView = SurfaceView.make(land)
 		root.add_child(view)
 		var along := land.canyon_ahead(found.at, Vector3.FORWARD, 60.0) - found.at
 		along = Vector3(along.x, 0, along.z).normalized() if "open" not in args else Vector3.FORWARD
