@@ -7,11 +7,12 @@ import (
 	"net"
 	"sync"
 	"syscall"
+	"time"
 )
 
 // version is the launcher's own. Raise it with every launcher change: people's
 // launchers replace themselves when version.json names a newer one.
-const version = "1.0"
+const version = "1.1"
 
 // versionMark lets tools/publish.py read the version out of the finished .exe.
 var versionMark = "SPACE-COMMANDER-LAUNCHER=" + version + ";"
@@ -78,13 +79,16 @@ func (a *App) set(change func()) {
 	a.changed()
 }
 
-// check looks for a new version. It returns once the answer is in.
-func (a *App) check(ctx context.Context) *Manifest {
+// check looks for a new version. It returns once the answer is in, and not
+// sooner than least.
+func (a *App) check(ctx context.Context, least time.Duration) *Manifest {
+	began := time.Now()
 	a.set(func() {
 		a.phase, a.problem = checking, ""
 		a.have = a.store.installed()
 	})
 	m, err := fetchManifest(ctx)
+	time.Sleep(least - time.Since(began))
 	a.set(func() {
 		a.phase, a.offline = ready, err != nil
 		if err == nil {
@@ -175,7 +179,7 @@ func (a *App) view() View {
 	case checking:
 		v.Status = "Looking for updates…"
 		if a.have != nil {
-			v.Buttons = []Button{{"PLAY", doPlay, true}}
+			v.Buttons = []Button{{"PLAY", doPlay, true}} // still there while looking
 		}
 	case launcherUpdate:
 		v.Status = "Updating the launcher…"
@@ -203,10 +207,10 @@ func (a *App) view() View {
 			v.Buttons = []Button{{"UPDATE", doInstall, true}, {old, doPlay, false}}
 		case a.offline:
 			v.Status = "Version " + a.have.Version + ".  Couldn't check for updates."
-			v.Buttons = []Button{{"PLAY", doPlay, true}, {"CHECK AGAIN", doCheck, false}}
+			v.Buttons = []Button{{"PLAY", doPlay, true}, {"CHECK FOR UPDATES", doCheck, false}}
 		default:
 			v.Status = "Version " + a.have.Version + ",  up to date"
-			v.Buttons = []Button{{"PLAY", doPlay, true}}
+			v.Buttons = []Button{{"PLAY", doPlay, true}, {"CHECK FOR UPDATES", doCheck, false}}
 		}
 		if a.problem != "" {
 			v.Status, v.Bad = a.problem, true
