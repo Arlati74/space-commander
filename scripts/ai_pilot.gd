@@ -26,6 +26,9 @@ var _dodge_left := 0.0
 var _extend_left := 0.0
 var _avoid := Vector3.ZERO
 var _clear := true
+var _blocked_for := 0.0 ## seconds without a clear line to the target
+var _detour := Vector3.INF ## a place to fly to that gets around what is in the way
+var _detour_left := 0.0
 var _saving := false
 var _locked_for := 0.0
 
@@ -54,6 +57,12 @@ func think(duel: Duel, who: int, dt: float) -> ShipInput:
 	if _tick % THINK_EVERY == 0:
 		_avoid = _find_danger(duel.arena, ship)
 		_clear = duel.arena.ray(ship.position, to / distance, distance) >= distance - 1.0
+		if not _clear and _blocked_for > 0.6 and _detour == Vector3.INF:
+			_find_detour(duel.arena, ship, foe.flight.position)
+	_blocked_for = 0.0 if _clear else _blocked_for + dt
+	_detour_left -= dt
+	if _clear or _detour_left <= 0.0 or ship.position.distance_to(_detour) < 25.0:
+		_detour = Vector3.INF
 
 	# Aim ahead of the target by the flight time of the main gun, a little off.
 	var shot_speed: float = Blaster.ALL[me.guns[0]].speed
@@ -84,7 +93,12 @@ func think(duel: Duel, who: int, dt: float) -> ShipInput:
 	if _extend_left > 0.0:
 		input.thrust = Vector3(_dodge.x, _dodge.y, 0.4)
 	input.boost = distance > 900.0 and ship.boost_level > 0.3 or (me.since_hit < 0.5 and skill.dodge > 0.9)
-	if _avoid != Vector3.ZERO:
+	if _detour != Vector3.INF:
+		var there := ship.rotation.inverse() * (_detour - ship.position).normalized()
+		_steer(input, ship, there, error * 0.3, Vector3.ZERO)
+		input.thrust = Vector3(there.x, there.y, -there.z) * 0.75
+		input.boost = false
+	elif _avoid != Vector3.ZERO:
 		var away := ship.rotation.inverse() * _avoid
 		input.thrust = Vector3(away.x, away.y, -away.z)
 		input.boost = false
@@ -97,6 +111,23 @@ func think(duel: Duel, who: int, dt: float) -> ShipInput:
 	_locked_for = _locked_for + dt if me.has_lock() else 0.0
 	input.fire = _clear and not _saving and _locked_for > float(skill.react) and distance < 900.0
 	return input
+
+
+## Looks for a place that can be reached in a straight line and sees the target. It tries
+## a few each time, so it may take a moment. Sometimes any open way will do.
+func _find_detour(arena: Arena, ship: FlightModel, goal: Vector3) -> void:
+	var margin := ship.stats.collision_radius + 6.0
+	for n in 3:
+		var way := Vector3(rng.randfn(), rng.randfn(), rng.randfn()).normalized()
+		var far := rng.randf_range(90.0, 380.0)
+		if arena.ray(ship.position, way, far, margin) < far:
+			continue
+		var there := ship.position + way * far
+		var to := goal - there
+		if arena.ray(there, to.normalized(), to.length()) >= to.length() - 1.0 or (_blocked_for > 2.5 and far > 200.0):
+			_detour = there
+			_detour_left = far / 50.0 + 1.0
+			return
 
 
 ## Turns so that `local` (a direction in ship space) ends up on the nose.

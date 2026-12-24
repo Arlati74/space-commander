@@ -254,7 +254,9 @@ func show_maps(back: Callable, go: Callable, planets := false) -> void:
 		var line := floorf(i / float(across))
 		var tile := _tile(Vector2(110 + (i % across) * (wide + 25) - line * 56, 250 + line * 372), Vector2(wide, 350), Planets.title(id) if planets else Maps.title(id), "", Planets.picture(id, settings.realistic) if planets else Maps.picture(id, settings.realistic))
 		var note := Ui.label(all[id].blurb if known else "Let the game pick one.", 25 if across == 3 else 21, Ui.ICE)
-		note.size = Vector2(wide - 50, 60)
+		note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		note.size = Vector2(wide - (50 if across == 3 else 70), 60)
+		note.add_theme_constant_override("line_spacing", -4)
 		_put(note, Vector2(12, 312 if across == 3 else 286), tile)
 		_tint_on_focus(tile, note, Ui.ICE)
 		tile.get_child(1).position.y = 262 if across == 3 else 232

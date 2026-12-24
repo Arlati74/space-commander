@@ -2,9 +2,10 @@ class_name Maps
 extends RefCounted
 ## Every map: its name, its sky, and what stands in it.
 
-const IDS: Array[String] = ["relay", "wreck", "yard", "moon", "drift"]
+const IDS: Array[String] = ["relay", "wreck", "yard", "moon", "drift", "dome", "titan"]
 ## Sky: `base` is empty space, `cloud` two nebula colours, `planet` a gradient,
 ## `sun` the light's direction, `rock` tints loose rocks and `hull` structures.
+## `fill` brightens the shadows of the realistic style.
 const ALL := {
 	"relay": {"name": "RELAY RING", "blurb": "A broken relay station in open rock.",
 		"sky": {"seed": 8, "base": Color(0.030, 0.042, 0.095), "cloud": [Color(0.44, 0.22, 0.62), Color(0.08, 0.50, 0.58)], "thick": 0.95,
@@ -26,6 +27,14 @@ const ALL := {
 		"sky": {"seed": 19, "base": Color(0.075, 0.035, 0.090), "cloud": [Color(0.72, 0.28, 0.52), Color(0.86, 0.46, 0.32)], "thick": 0.8,
 			"planet": ["3a2258", "6d3f8f", "a86ab4", "e0a8cc", "fff0ee"], "at": Vector3(-1200, -1700, -6800), "size": 2300.0, "ring": true,
 			"sun": Vector3(0.8, 0.25, 0.3), "light": Color(1.0, 0.88, 0.86), "rock": Color(1.12, 1.12, 1.18), "hull": Color.WHITE}},
+	"dome": {"name": "SHATTERED DOME", "blurb": "A farming colony under broken glass. Its ground is split in two.",
+		"sky": {"seed": 63, "base": Color(0.040, 0.034, 0.050), "cloud": [Color(0.50, 0.32, 0.20), Color(0.18, 0.30, 0.46)], "thick": 0.7,
+			"planet": ["7a4a30", "b27a4e", "d9ab7c", "efd3ae", "fbeedd"], "at": Vector3(3000, 1500, -7000), "size": 2700.0, "ring": false,
+			"sun": Vector3(-0.45, 0.62, 0.50), "light": Color(1.0, 0.93, 0.82), "rock": Color(0.92, 0.88, 0.86), "hull": Color.WHITE}},
+	"titan": {"name": "FALLEN TITAN", "blurb": "A giant warship in pieces. Fly its decks, or fight in between.",
+		"sky": {"seed": 44, "base": Color(0.022, 0.040, 0.075), "cloud": [Color(0.12, 0.34, 0.62), Color(0.60, 0.30, 0.22)], "thick": 0.85,
+			"planet": ["0f2430", "1d4a58", "3d8088", "8cc0b8", "e6f5ea"], "at": Vector3(-5200, -1500, -4200), "size": 2000.0, "ring": false, "fill": 1.7,
+			"sun": Vector3(0.62, 0.38, 0.50), "light": Color(1.0, 0.94, 0.86), "rock": Color(0.90, 0.92, 1.0), "hull": Color.WHITE}},
 }
 
 
@@ -48,17 +57,19 @@ static func build(a: Arena) -> void:
 		"yard": _yard(a)
 		"moon": _moon(a)
 		"drift": _drift(a)
+		"dome": Dome.build(a)
+		"titan": Titan.build(a)
 		"surface": pass # endless; see Surface
 		_: _relay(a)
 
 
-static func _face_off(a: Arena, one: Vector3, other: Vector3) -> void:
+static func face_off(a: Arena, one: Vector3, other: Vector3) -> void:
 	a.duel_spawns = [Transform3D(Basis.looking_at(other - one), one), Transform3D(Basis.looking_at(one - other), other)]
 
 
 ## A broken relay ring: fly through the middle, or through the gap in it.
 static func _relay(a: Arena) -> void:
-	_face_off(a, Vector3(0, 0, 1500), Vector3(1300, 150, 1400))
+	face_off(a, Vector3(0, 0, 1500), Vector3(1300, 150, 1400))
 	a.add_gates([
 		Vector3(0, 0, 1050), Vector3(260, 60, 620), Vector3(700, 240, 200),
 		Vector3(820, 80, -420), Vector3(420, -120, -900), Vector3(0, 40, -640),
@@ -90,7 +101,7 @@ static func _relay(a: Arena) -> void:
 
 
 static func _wreck(a: Arena) -> void:
-	_face_off(a, Vector3(-800, 40, -90), Vector3(800, 40, -90)) # either side of the break
+	face_off(a, Vector3(-800, 40, -90), Vector3(800, 40, -90)) # either side of the break
 	var front := Transform3D(Basis.IDENTITY, Vector3(0, 0, 260))
 	var back := Transform3D(Basis.from_euler(Vector3(0.10, -0.24, 0.30)), Vector3(110, -50, -470))
 	_hull(a, front, 5, [[1, 0], [2, 3], [4, 1], [3, 0]])
@@ -137,7 +148,7 @@ static func _hull(a: Arena, at: Transform3D, length: int, holes: Array) -> void:
 
 
 static func _yard(a: Arena) -> void:
-	_face_off(a, Vector3(-950, 0, -200), Vector3(950, 0, -200))
+	face_off(a, Vector3(-950, 0, -200), Vector3(950, 0, -200))
 	for side: float in [-1.0, 1.0]:
 		for n in 5:
 			var at := Vector3(side * 280, 0, 400 - n * 300)
@@ -169,7 +180,7 @@ static func _yard(a: Arena) -> void:
 
 static func _moon(a: Arena) -> void:
 	var heart := Vector3(0, 0, -350)
-	_face_off(a, heart + Vector3(-1050, 0, 0), heart + Vector3(1050, 0, 0))
+	face_off(a, heart + Vector3(-1050, 0, 0), heart + Vector3(1050, 0, 0))
 	var n := 0
 	for x: float in [-1.0, 1.0]:
 		for y: float in [-1.0, 1.0]:
@@ -189,7 +200,7 @@ static func _moon(a: Arena) -> void:
 
 
 static func _drift(a: Arena) -> void:
-	_face_off(a, Vector3(0, 260, 850), Vector3(0, 260, -850))
+	face_off(a, Vector3(0, 260, 850), Vector3(0, 260, -850))
 	a.add_gates([
 		Vector3(0, 0, 1050), Vector3(330, 30, 700), Vector3(560, -60, 250), Vector3(420, 40, -260), Vector3(700, 0, -760), Vector3(200, 200, -1050),
 		Vector3(-260, -20, -700), Vector3(-120, 30, -150), Vector3(-560, -40, 150), Vector3(-820, 120, 620), Vector3(-380, 40, 980),
