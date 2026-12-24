@@ -1,13 +1,11 @@
 {
-  "version": "0.11.0",
-  "url": "https://raw.githubusercontent.com/Arlati74/space-commander/593c15c4f84e3a63e847c2c5a306f5aef5b50152/SpaceCommander.zip",
-  "size": 85643711,
-  "sha256": "aad9e0bfa0193cf07292ae07424bce09cb8de5de77f19ae56e06d7e67dfc7bbb",
+  "version": "0.11.1",
+  "url": "https://raw.githubusercontent.com/Arlati74/space-commander/416d4d57350053fa0da768308054d0db1dc3ad89/SpaceCommander.zip",
+  "size": 85644056,
+  "sha256": "f7c8fcb4495c3edba68e7ed42b64089e44095914afbf1a1fe6c5c57237bd5744",
   "notes": [
-    "Low Flying: 27 kinds of obstacle to fly through and around",
-    "Crashed starships, giant trees, ice gates, crystals and more",
-    "Rivers, lava, narrows, side canyons and scenery on every planet",
-    "Score points for close calls and flying through gaps"
+    "Low Flying: tricks at boosted speed earn 50% more points",
+    "Boosted means at least 50 m/s above your ship's normal top speed"
   ],
   "launcher": {
     "version": "1.1",
