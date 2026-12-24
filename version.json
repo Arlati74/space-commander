@@ -1,11 +1,13 @@
 {
-  "version": "0.14.1",
-  "url": "https://raw.githubusercontent.com/Arlati74/space-commander/8b54a679d4604f53ebeb705cbae26a0a81a848bf/SpaceCommander.zip",
-  "size": 86955147,
-  "sha256": "5bdcde3e51784761ff1fbaec1d058f912c08e045ccd0cb4b5bae07c4001c979a",
+  "version": "0.15",
+  "url": "https://raw.githubusercontent.com/Arlati74/space-commander/7087335ab5da938f03920c7a586f38963c5bbb57/SpaceCommander.zip",
+  "size": 86970571,
+  "sha256": "73e51b520e33e74a341e57cdbfc203f96ac2fbad5d5f722e9e22dfc8a59b4065",
   "notes": [
-    "Crashes in Low Flying are over in 2 seconds, and fire skips them almost at once",
-    "New in 0.14: your ship tears into burning pieces when it is destroyed"
+    "Settings now have tabs: gameplay, display, controller, keyboard and mouse",
+    "Every setting explains what it does, and buttons and keys are one simple list",
+    "Hold a direction to scroll, click Back, and menus remember where you were",
+    "Graphics presets: low, medium and high"
   ],
   "launcher": {
     "version": "1.1",
