@@ -78,7 +78,9 @@ func _run() -> void:
 	var alive := true
 	var tick := Engine.get_physics_frames()
 	var most_passed := 0
-	for n in 60 * 16:
+	for n in 60 * 40: # longer than 16 s only if a crash on the way took up time
+		if n > 60 * 16 and moved:
+			break
 		await physics_frame
 		var now := land.shift() + session.mine().flight.position
 		if session.mine().is_alive() and alive: # a new start after a crash is meant to jump
@@ -89,7 +91,7 @@ func _run() -> void:
 		tick = Engine.get_physics_frames()
 		alive = session.mine().is_alive()
 		moved = moved or land.origin != Vector2i.ZERO
-		if n % 240 == 239:
+		if n % 240 == 239 and n < 60 * 16:
 			await save("low_%d" % (n / 240))
 	check(moved, "the world was moved back under the ship")
 	check(session.mine().flight.position.length() < Session.FAR_OUT + 100.0, "and the ship stays near zero")
@@ -111,11 +113,28 @@ func _run() -> void:
 	for n in 12:
 		await physics_frame
 	await save("low_crash")
-	for n in 110:
+	check(session.crash_age >= 0.0 and main.camera.position.distance_to(session._wreck.core.body.position) < 120.0, "the camera watches the wreck")
+	main._command("fire")
+	check(not session.mine().is_alive(), "a trigger that is still held skips nothing")
+	for n in roundi(Session.WRECK_SECONDS * 60.0) + 10:
 		await physics_frame
 	check(session.mine().is_alive() and session.running, "and a new start follows")
 	check(session.mine().flight.velocity.length() > 100.0 and land.in_canyon(session.mine().flight.position), "in a canyon, already moving")
 	check(main.settings.best_run >= best, "the best run is kept: %.0f m" % main.settings.best_run)
+	_crash_now = true
+	for n in 60 * 8:
+		await physics_frame
+		if not session.mine().is_alive():
+			break
+	_crash_now = false
+	for n in 50:
+		await physics_frame
+	main._command("boost")
+	check(not session.mine().is_alive(), "steering does not cut the film of the wreck short")
+	main._command("fire")
+	check(session.mine().is_alive() and session._effects._wrecks.is_empty(), "but the trigger does, and nothing is left lying about")
+	for n in 30:
+		await physics_frame
 	main._pause()
 	await process_frame
 	await save("low_pause")

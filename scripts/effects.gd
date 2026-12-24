@@ -1,9 +1,9 @@
 class_name Effects
 extends Node3D
-## Blaster bolts, sparks and explosions, drawn as two batches of small boxes.
+## Blaster bolts, sparks, explosions and the wrecks they leave. Most of it is drawn in a few batches.
 
 const MAX_BOLTS := 1200
-const MAX_BITS := 400
+const MAX_BITS := 700
 const MAX_DUST := 320
 const DUSTY := 25.0 ## metres under the hull where the air starts to lift the ground
 
@@ -15,11 +15,17 @@ class Bit:
 	var life: float
 	var full_life: float
 	var color: Color
+	var streak := 0.0 ## stretched along its way, metres per m/s; 0 for a shard
+	var pull := 0.0 ## m/s^2 downwards
 
+var blaze := Blaze.new()
+var _wrecks: Array[Wreck] = []
 var _bolts: MultiMesh
 var _bits_mesh: MultiMesh
 var _bits: Array[Bit] = []
-var _blasts: Array[Dictionary] = []
+var _rings: Array[Dictionary] = []
+var _flashes: Array[Dictionary] = []
+var _marks: Array[MeshInstance3D] = [] ## burnt ground
 var _dust_mesh: MultiMesh
 var _dust: Array[Bit] = []
 var _owed := 0.0 ## parts of a puff not yet made
@@ -33,6 +39,7 @@ func _init() -> void:
 	shard.size = Vector3.ONE
 	_bits_mesh = _batch(shard, MAX_BITS)
 	_dust_mesh = _batch(MeshKit.globe(1.0, 0, func(_d: Vector3) -> Color: return Color.WHITE), MAX_DUST)
+	add_child(blaze)
 
 
 ## Everything in flight goes along when the world is moved under the ship.
@@ -41,17 +48,26 @@ func shift(by: Vector3) -> void:
 		bit.position += by
 	for puff in _dust:
 		puff.position += by
-	for b in _blasts:
-		b.node.position += by
+	blaze.shift(by)
+	for thing in _rings + _flashes:
+		thing.node.position += by
+	for mark in _marks:
+		mark.position += by
 
 
 func clear() -> void:
 	_bits.clear()
 	_dust.clear()
 	_dust_mesh.visible_instance_count = 0
-	for b in _blasts:
-		b.node.queue_free()
-	_blasts.clear()
+	blaze.clear()
+	for thing in _rings + _flashes:
+		thing.node.queue_free()
+	_rings.clear()
+	_flashes.clear()
+	for node: Node3D in _wrecks + _marks:
+		node.queue_free()
+	_wrecks.clear()
+	_marks.clear()
 	_bolts.visible_instance_count = 0
 	_bits_mesh.visible_instance_count = 0
 
@@ -71,34 +87,164 @@ func draw_bolts(shots: Array[Duel.Shot], behind: float) -> void:
 
 func sparks(at: Vector3, drift: Vector3, color: Color, count: int, speed := 30.0, size := 0.5, life := 0.5) -> void:
 	for i in count:
-		if _bits.size() >= MAX_BITS:
-			return
-		var bit := Bit.new()
-		bit.position = at
+		_bit(at, drift, color, speed, size, life)
+
+
+func _bit(at: Vector3, drift: Vector3, color: Color, speed: float, size: float, life: float) -> Bit:
+	if _bits.size() >= MAX_BITS:
+		return null
+	var bit := Bit.new()
+	bit.position = at
+	var way := Vector3(randfn(0, 1), randfn(0, 1), randfn(0, 1)).normalized()
+	bit.velocity = drift + way * speed * randf_range(0.3, 1.0)
+	bit.axis = way.cross(Vector3(0.3, 0.8, 0.5)).normalized()
+	bit.size = size * randf_range(0.5, 1.3)
+	bit.full_life = life * randf_range(0.5, 1.0)
+	bit.life = bit.full_life
+	bit.color = color
+	_bits.append(bit)
+	return bit
+
+
+## A ship is destroyed: it blows up and its pieces fly on. `clatter` plays their
+## sounds: (id, place, pitch).
+func wreck(ship: Fighter, skin: Dictionary, arena: Arena, clatter: Callable) -> Wreck:
+	var land := arena as Surface
+	var flight := ship.flight
+	blast(flight.position, flight.velocity * 0.4, ship.stats.collision_radius, land)
+	var left := Wreck.new(ship, skin, arena, self, clatter)
+	add_child(left)
+	_wrecks.append(left)
+	if land:
+		_scorch(land, flight.position, ship.stats.collision_radius)
+	return left
+
+
+## A ball of fire that turns to smoke, with a flash, a shock wave and sparks.
+func blast(at: Vector3, drift: Vector3, size: float, land: Surface = null) -> void:
+	_flash(at, size)
+	_ring(at, size * 7.5, land)
+	sparks(at, drift, Color(0.26, 0.27, 0.30), 40, 55.0, size * 0.16, 2.2)
+	for n in 60: # burning drops that draw lines
+		var bit := _bit(at, drift, Color(1.0, 0.62, 0.22).lerp(Color(1.0, 0.92, 0.6), randf()), 120.0, size * 0.035, 1.5)
+		if bit:
+			bit.streak = 0.055
+			bit.pull = 40.0 if land else 0.0
+	# Facets look best as many small lumps, soft clouds as fewer large ones.
+	var lump := size * (1.0 if Style.realistic else 0.66)
+	var count := 34 if Style.realistic else 64
+	for n in count:
 		var way := Vector3(randfn(0, 1), randfn(0, 1), randfn(0, 1)).normalized()
-		bit.velocity = drift + way * speed * randf_range(0.3, 1.0)
-		bit.axis = way.cross(Vector3(0.3, 0.8, 0.5)).normalized()
-		bit.size = size * randf_range(0.5, 1.3)
-		bit.full_life = life * randf_range(0.5, 1.0)
-		bit.life = bit.full_life
-		bit.color = color
-		_bits.append(bit)
+		if land:
+			way.y = absf(way.y) * 0.9 + 0.1
+		var core := n < count / 3
+		var speed := randf_range(1.0, 3.0) if core else randf_range(3.5, 8.5)
+		var puff := blaze.add(at + way * size * randf_range(0.1, 0.6), drift * randf_range(0.3, 0.9) + way * size * speed,
+			lump * (randf_range(1.2, 1.9) if core else randf_range(0.7, 1.35)), randf_range(1.2, 2.2) if core else randf_range(1.5, 3.4),
+			randf_range(0.85, 1.0), _soot())
+		puff.drag = 2.6
+		puff.rise = 9.0 if land else 0.0
+	if land: # dust runs out along the ground
+		var low := at.y - land.ground(at.x, at.z).w < size * 3.0
+		for n in 30 if low else 0:
+			var way := Vector3.RIGHT.rotated(Vector3.UP, TAU * (n + randf()) / 30.0)
+			var foot := at + way * size * 0.8
+			foot.y = land.ground(foot.x, foot.z).w + size * 0.2
+			var puff := blaze.add(foot, way * size * randf_range(6.0, 11.0) + Vector3.UP * randf_range(1.0, 7.0), lump * randf_range(0.5, 1.0), randf_range(1.2, 2.4), 0.0, _ground_color(land, foot).lightened(randf_range(0.0, 0.2)))
+			puff.drag = 2.4
 
 
-func explode(at: Vector3, drift: Vector3, size: float) -> void:
-	sparks(at, drift, Color(0.75, 0.82, 0.90), 60, 55.0, size * 0.28, 2.4)
-	sparks(at, drift, Color(1.0, 0.55, 0.15), 70, 80.0, size * 0.18, 1.2)
-	for n in 5:
-		var node := MeshInstance3D.new()
-		node.mesh = MeshKit.globe(1.0, 1, func(_d: Vector3) -> Color: return Color.WHITE)
-		var material := StandardMaterial3D.new()
-		material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-		material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-		node.material_override = material
-		node.position = at + (Vector3(randfn(0, 1), randfn(0, 1), randfn(0, 1)) * size * 0.45 if n else Vector3.ZERO)
-		node.visible = false
-		add_child(node)
-		_blasts.append({"node": node, "age": -0.09 * n, "size": size * (3.4 if n == 0 else randf_range(1.5, 2.4)), "drift": drift})
+static func _soot() -> Color:
+	return Color(0.27, 0.25, 0.245).lerp(Color(0.48, 0.45, 0.44), randf())
+
+
+## Fire and then smoke behind something that burns while it moves.
+func trail(at: Vector3, velocity: Vector3, strength: float, air: bool) -> void:
+	var aside := Vector3(randfn(0, 1), randfn(0, 1), randfn(0, 1)) * strength
+	var puff := blaze.add(at + aside * 0.25, velocity * randf_range(0.1, 0.3) + aside * 1.2, clampf(strength * (1.5 if Style.realistic else 1.15), 0.7, 4.0) * randf_range(0.6, 1.2), randf_range(0.7, 1.8), randf_range(0.6, 0.9), _soot())
+	# Off something that lies still it climbs in a column
+	puff.rise = (7.0 if velocity.length() > 12.0 else 22.0) if air else 0.0
+	puff.cooling *= 1.5
+
+
+## Earth thrown up where something comes down.
+func throw_dust(land: Surface, at: Vector3, velocity: Vector3, count: int, size: float) -> void:
+	for n in count:
+		var way := Vector3(randfn(0, 1), absf(randfn(0, 1)) + 0.4, randfn(0, 1)) * size * 2.4
+		blaze.add(at, velocity + way, size * randf_range(0.6, 1.4), randf_range(0.6, 1.4), 0.0, _ground_color(land, at).lightened(randf_range(0.0, 0.2)))
+
+
+func _flash(at: Vector3, size: float) -> void:
+	var glare := MeshInstance3D.new()
+	var square := QuadMesh.new()
+	square.size = Vector2(2, 2)
+	glare.mesh = square
+	var material := ShaderMaterial.new()
+	material.shader = preload("res://shaders/glare.gdshader")
+	glare.material_override = material
+	glare.custom_aabb = AABB(Vector3.ONE * -2.0, Vector3.ONE * 4.0)
+	glare.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	glare.position = at
+	var lamp := OmniLight3D.new()
+	lamp.light_color = Color(1.0, 0.62, 0.28)
+	lamp.omni_range = size * 16.0
+	glare.add_child(lamp)
+	add_child(glare)
+	_flashes.append({"node": glare, "lamp": lamp, "age": 0.0, "size": size})
+
+
+func _ring(at: Vector3, reach: float, land: Surface) -> void:
+	var node := MeshInstance3D.new()
+	var square := PlaneMesh.new()
+	square.size = Vector2(2, 2)
+	node.mesh = square
+	var material := ShaderMaterial.new()
+	material.shader = preload("res://shaders/shockwave.gdshader")
+	node.material_override = material
+	node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	node.position = at
+	if land == null:
+		node.basis = Basis(Vector3(randfn(0, 1), 0.2, randfn(0, 1)).normalized(), randf_range(0.2, 1.0))
+	node.visible = false
+	add_child(node)
+	_rings.append({"node": node, "age": 0.0, "reach": reach})
+
+
+## Burnt ground, laid over the land where the ship went in.
+func _scorch(land: Surface, at: Vector3, size: float) -> void:
+	if land.above_ground(at) > size * 2.0:
+		return
+	const STEPS := 14
+	var reach := size * 3.4
+	var kit := SurfaceTool.new()
+	kit.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var corners := PackedVector3Array()
+	for z in STEPS + 1:
+		for x in STEPS + 1:
+			var p := Vector3(x, 0, z) / STEPS * 2.0 - Vector3(1, 0, 1)
+			var ragged := 0.82 + 0.18 * sin(atan2(p.z, p.x) * 7.0 + at.x)
+			kit.set_color(Color(0.035, 0.03, 0.03, 0.85 * (1.0 - smoothstep(0.35, ragged, p.length()))))
+			var spot := p * reach
+			spot.y = land.ground(at.x + spot.x, at.z + spot.z).w - at.y + 0.35
+			corners.append(spot)
+			kit.add_vertex(spot)
+	for z in STEPS:
+		for x in STEPS:
+			var a := z * (STEPS + 1) + x
+			for i: int in [a, a + 1, a + STEPS + 1, a + 1, a + STEPS + 2, a + STEPS + 1]:
+				kit.add_index(i)
+	var mark := MeshInstance3D.new()
+	mark.mesh = kit.commit()
+	var material := StandardMaterial3D.new()
+	material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	material.vertex_color_use_as_albedo = true
+	material.cull_mode = BaseMaterial3D.CULL_DISABLED
+	material.render_priority = -1 # under the smoke
+	mark.material_override = material
+	mark.position = at
+	add_child(mark)
+	_marks.append(mark)
 
 
 ## Dust, spray or snow torn up behind a ship that flies close to the ground,
@@ -153,10 +299,14 @@ static func _ground_color(land: Surface, at: Vector3) -> Color:
 
 func animate(dt: float) -> void:
 	_animate_dust(dt)
+	for left in _wrecks:
+		left.animate(dt)
+	blaze.animate(dt)
 	var kept: Array[Bit] = []
 	for bit in _bits:
 		bit.life -= dt
 		if bit.life > 0.0:
+			bit.velocity.y -= bit.pull * dt
 			bit.position += bit.velocity * dt
 			kept.append(bit)
 	_bits = kept
@@ -165,21 +315,32 @@ func animate(dt: float) -> void:
 		var bit := _bits[i]
 		var left := bit.life / bit.full_life
 		var basis := Basis(bit.axis, bit.life * 9.0).scaled(Vector3.ONE * bit.size * sqrt(left))
+		if bit.streak > 0.0 and bit.velocity.length_squared() > 1.0:
+			var long := bit.velocity.length() * bit.streak
+			var up := Vector3.UP if absf(bit.velocity.normalized().y) < 0.95 else Vector3.RIGHT
+			basis = Basis.looking_at(bit.velocity, up).scaled_local(Vector3(bit.size, bit.size, maxf(long, bit.size)) * sqrt(left))
 		_bits_mesh.set_instance_transform(i, Transform3D(basis, bit.position))
 		_bits_mesh.set_instance_color(i, bit.color)
-	for b: Dictionary in _blasts.duplicate():
-		b.age += dt
-		var t: float = b.age / 0.7
-		var node: MeshInstance3D = b.node
-		node.visible = t > 0.0
+	for f: Dictionary in _flashes.duplicate():
+		f.age += dt
+		var t: float = f.age / 0.6
 		if t >= 1.0:
-			node.queue_free()
-			_blasts.erase(b)
-		elif t > 0.0:
-			node.position += b.drift * dt
-			node.scale = Vector3.ONE * b.size * (1.0 - pow(1.0 - t, 3.0))
-			var c := Color(1.0, 0.97, 0.80).lerp(Color(1.0, 0.42, 0.10), minf(t * 1.8, 1.0))
-			node.material_override.albedo_color = Color(c, 1.0 - t * t)
+			f.node.queue_free()
+			_flashes.erase(f)
+			continue
+		f.node.scale = Vector3.ONE * f.size * lerpf(4.0, 6.0, sqrt(t))
+		f.node.material_override.set_shader_parameter("strength", pow(1.0 - t, 3.5)) # gone before the lamp
+		f.lamp.light_energy = 9.0 * (1.0 - t) * (1.0 - t)
+	for r: Dictionary in _rings.duplicate():
+		r.age += dt
+		var t: float = r.age / 0.75
+		if t >= 1.0:
+			r.node.queue_free()
+			_rings.erase(r)
+			continue
+		r.node.visible = true
+		r.node.scale = Vector3.ONE * maxf(r.reach * (1.0 - pow(1.0 - t, 2.4)), 0.1)
+		r.node.material_override.set_shader_parameter("age", t)
 
 
 func _animate_dust(dt: float) -> void:

@@ -140,6 +140,8 @@ func _draw() -> void:
 		_damage_arcs(mid)
 		if not session.land and me.flight.position.length() > Arena.RADIUS and fmod(Time.get_ticks_msec() / 1000.0, 0.6) < 0.4:
 			_text(Vector2(mid.x, 230), "LEAVING ARENA - TURN BACK", 44, Ui.RED, 0.5, Ui.STRONG)
+	elif session.crash_age >= 0.0 and (session.land or session.crash_age < Session.WRECK_WATCH):
+		_crash(session.crash_age)
 	elif session.watching >= 0:
 		_text(Vector2(mid.x, size.y - 90), "WATCHING " + session.duel.fighters[session.watching].title.to_upper(), 40, FRIEND, 0.5, Ui.TITLE)
 		_text(Vector2(mid.x, size.y - 54), "%s  NEXT" % session.controls.hint("target"), 26, Ui.DIM, 0.5)
@@ -155,7 +157,7 @@ func _draw() -> void:
 	if session.settings.show_fps:
 		var lag := "   %d MS" % roundi(session.net.ping * 1000.0) if session.duel.predicting >= 0 else ""
 		_text(Vector2(size.x - 24, 40), "%d FPS%s" % [Engine.get_frames_per_second(), lag], 26, Ui.DIM, 1.0)
-	if session.settings.show_help:
+	if session.settings.show_help and not (session.land and session.crash_age >= 0.0):
 		_help()
 
 
@@ -164,10 +166,25 @@ func _film(scene: Boarding) -> void:
 	if scene.dark > 0.0:
 		draw_rect(Rect2(Vector2.ZERO, size), Color(0.0, 0.01, 0.02, scene.dark))
 	var bar := 84.0 * smoothstep(0.0, 0.4, scene.time) * (1.0 - smoothstep(Boarding.INSIDE, Boarding.INSIDE + 0.7, scene.time))
-	if bar > 0.5:
-		draw_rect(Rect2(0, 0, size.x, bar), Color.BLACK)
-		draw_rect(Rect2(0, size.y - bar, size.x, bar), Color.BLACK)
-		_text(Vector2(size.x - 48, size.y - bar + 54), "%s  SKIP" % session.controls.hint("fire"), 28, Color(Ui.WHITE, 0.75 * bar / 84.0), 1.0)
+	_bars(bar, true)
+
+
+func _bars(bar: float, skippable: bool) -> void:
+	if bar < 0.5:
+		return
+	draw_rect(Rect2(0, 0, size.x, bar), Color.BLACK)
+	draw_rect(Rect2(0, size.y - bar, size.x, bar), Color.BLACK)
+	if skippable:
+		_text(Vector2(size.x - 48, size.y - bar + 54), "%s  SKIP" % session.controls.hint("fire"), 28, Color(Ui.WHITE, minf(0.75 * bar / 84.0, 0.75)), 1.0)
+
+
+## The flash as one's own ship blows up, then a film of the wreck.
+func _crash(age: float) -> void:
+	var glare := 1.0 - smoothstep(0.0, 0.4, age)
+	if glare > 0.0:
+		draw_rect(Rect2(Vector2.ZERO, size), Color(1.0, lerpf(0.55, 0.97, glare), lerpf(0.25, 0.88, glare), glare * 0.95))
+	if session.land:
+		_bars(126.0 * smoothstep(0.1, 0.45, age), true)
 
 
 ## The instruments come on one after another. True once they all work as usual.

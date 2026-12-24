@@ -180,6 +180,10 @@ func _command(action: String) -> void:
 	if session.boarding and action != "pause":
 		session.skip_boarding()
 		return
+	if session.land and session.crash_age >= 0.0 and action != "pause":
+		if action in ["fire", "reset"]:
+			session.skip_crash()
+		return
 	match action:
 		"pause":
 			get_viewport().set_input_as_handled()
