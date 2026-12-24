@@ -7,7 +7,8 @@ uniform vec3 sky_light : source_color;
 varying vec3 light;
 
 void vertex() {
-	light = sky_light * 2.0 * (0.72 + 0.28 * NORMAL.y) + sun_light * max(dot(NORMAL, sun), 0.0) * COLOR.a;
+	vec3 facing = normalize(MODEL_NORMAL_MATRIX * NORMAL); // some of it turns
+	light = sky_light * 2.0 * (0.72 + 0.28 * facing.y) + sun_light * max(dot(facing, sun), 0.0) * COLOR.a;
 }
 
 void fragment() {

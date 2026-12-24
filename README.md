@@ -39,6 +39,7 @@ Tests (also `test_livery.gd`, `test_low_run.gd`, `test_turrets.gd`, `test_surfac
 `-s tests/test_play.gd -- PICTURE_FOLDER` plays from the title page to the results, and
 `-s tests/test_controls.gd -- PICTURE_FOLDER` covers the controller, settings and rebinding, and
 `-s tests/test_style.gd -- PICTURE_FOLDER` switches looks everywhere, and
+`-s tests/test_turbines.gd -- [real] PICTURE_FOLDER` watches the wind turbines turn, and
 `-s tests/test_boarding.gd -- PICTURE_FOLDER` plays the opening scene.
 Balance: `-s tests/balance.gd -- ships 1` (or `guns`, `skill`) lets the AI fight itself.
 LAN match between several copies: `tools/net_match.sh GODOT FOLDER`.
