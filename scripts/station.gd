@@ -13,7 +13,7 @@ const HALF := (CHUNK * 0.5 - LIP) * CELL ## half the width of a trench
 const SWING := 760.0 ## how far the long trenches wander to a side, at most
 const HIGHEST := DEPTH + 250.0 ## nothing in the ground is higher
 const SIDE := CHUNK * CELL
-const ZONE_EVERY := 2400.0 ## metres of trench for each of the turrets' zones
+const ZONE_EVERY := 1900.0 ## metres of trench for each of the turrets' zones
 const PORT_EVERY := 5200.0 ## and for each exhaust port
 
 ## Where a turret shoots at whoever stays. A box on the bent grid.
@@ -357,7 +357,7 @@ func zones_near(at: Vector3) -> Array[Zone]:
 	var slot := floori(whole.z / ZONE_EVERY)
 	if _zones.size() > 300:
 		_zones.clear()
-	for n in range(slot - 1, slot + 2):
+	for n in range(slot - 2, slot + 3):
 		for side in 2: # one in the trench, one over the plain beside it
 			var key := Vector3i(trench, n, side)
 			if not _zones.has(key):
@@ -375,7 +375,7 @@ func _zone(key: Vector3i) -> Zone:
 	var zone := Zone.new()
 	zone.id = key
 	var u := (key.x + 0.5) * SIDE
-	var from := key.y * ZONE_EVERY + rng.randf_range(100, 1500)
+	var from := key.y * ZONE_EVERY + rng.randf_range(100, 1000)
 	zone.low = Vector3(u - HALF, -12, from)
 	zone.high = Vector3(u + HALF, DEPTH + 10.0, from + rng.randf_range(480, 800))
 	var side := 1.0 if rng.randf() < 0.5 else -1.0
