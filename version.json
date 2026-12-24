@@ -1,11 +1,11 @@
 {
-  "version": "0.10.0",
-  "url": "https://raw.githubusercontent.com/Arlati74/space-commander/249c4c4883f9d1ddd080b820a43e64beb3a909db/SpaceCommander.zip",
-  "size": 85368545,
-  "sha256": "21d7f6da3ec4b14baab734a11ffee171c417f34e7e7beefbe81e951afbb6d134",
+  "version": "0.10.1",
+  "url": "https://raw.githubusercontent.com/Arlati74/space-commander/8d391d3e73dd379e5ec21bb24fd095e36ae99906/SpaceCommander.zip",
+  "size": 85375585,
+  "sha256": "bf87cf9fa6a36ca3b26b60f0332ccfb2d8c1d1365c59e6a07a123101c835ac04",
   "notes": [
-    "Your pilot walks up and climbs into the ship before a match",
-    "Skip it with any button, or turn it off in settings"
+    "The ships now have a real cockpit inside: seat, walls, screens, stick and throttle",
+    "The view from the seat has instruments to match"
   ],
   "launcher": {
     "version": "1.0",
