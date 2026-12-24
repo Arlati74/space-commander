@@ -376,13 +376,17 @@ static func _turbines(site: Features.Site, rng: RandomNumberGenerator) -> Array[
 		var nose := hub + front * 11.0
 		out.append(Solid.ball(nose, 5.5).painted(RED))
 		var turn := rng.randf() * TAU
+		var spinning := Solid.Motion.new()
+		spinning.hub = nose
+		spinning.axle = front
+		spinning.spin = -rng.randf_range(0.9, 1.2) # clockwise, seen from the front
 		for i in 3:
 			var arm := Vector3.UP.rotated(front, turn + TAU * i / 3.0)
 			var flat := arm.cross(front)
 			# A blade: broad near the hub, slim and red at the tip
-			out.append(_plate(nose + arm * 4.0, nose + arm * 34.0, flat, 3.8, 1.0).painted(white))
-			out.append(_plate(nose + arm * 34.0, nose + arm * 56.0, flat, 2.5, 0.8).painted(white))
-			out.append(_plate(nose + arm * 56.0, nose + arm * 65.0, flat, 1.7, 0.7).painted(RED))
+			out.append(_plate(nose + arm * 4.0, nose + arm * 34.0, flat, 3.8, 1.0).painted(white).moving(spinning))
+			out.append(_plate(nose + arm * 34.0, nose + arm * 56.0, flat, 2.5, 0.8).painted(white).moving(spinning))
+			out.append(_plate(nose + arm * 56.0, nose + arm * 65.0, flat, 1.7, 0.7).painted(RED).moving(spinning))
 		out.append(_lamp(hub + Vector3(0, 7, 0), RED, 2.4))
 		side = -side
 	return out

@@ -6,7 +6,7 @@ Space duels with six degrees of freedom. Godot 4.8, no plugins.
 - Low flying over endless canyons and mountains on five planets, with arches, wrecks and other things to fly through, and a score for close calls
 - The Death Star, also for low flying: endless trenches full of machines, with zones where turrets lock on and shoot
 - Your pilot walks up and climbs aboard before a match (skip it with any button, or switch it off in settings)
-- Eight paint jobs for each ship, and your own number on the hull
+- Nine decals for each ship, in any three colors you like, and your own number on the hull
 - Two looks: low poly (the default) or realistic, switched on the title page or in settings
 
 **Just want to play?** [Download the launcher for Windows](https://github.com/Arlati74/space-commander/raw/download/SpaceCommanderLauncher.exe) and run it. It installs the game, updates it and starts it. The game alone is also there as a [zip](https://github.com/Arlati74/space-commander/raw/download/SpaceCommander.zip).
@@ -27,7 +27,7 @@ Rules (no nodes, so they can run on a server or in tests):
 Picture and sound:
 - `main.gd` joins menus and matches; `session.gd` runs one match and shows it
 - `menu_base.gd`, `online_menu.gd`, `settings_menu.gd` and `front_end.gd` the menu pages, each building on the one before; `stage.gd` the turntable; `hud.gd`; `ui.gd` shared style
-- `skins.gd` the paint jobs and their colours; `liveries.gd` the shapes on each; `livery.gd` cuts them, and the player's number, into the hull
+- `skins.gd` the decals; `paint.gd` the colours to choose from, and how a decal takes them on; `liveries.gd` the shapes on each; `livery.gd` cuts them, and the player's number, into the hull
 - `ship_model.gd`, `mesh_kit.gd` meshes built in code; `space_view.gd` scenery (`map_view.gd` is the shared part); `effects.gd`; `sounds.gd`
 - `station.gd` the Death Star's trenches, walls and turret zones; `station_works.gd` what is built there; `turrets.gd` who shoots; `station_view.gd` draws it
 - `surface_view.gd` draws the land for low flying in chunks, built on other threads
@@ -39,6 +39,7 @@ Tests (also `test_livery.gd`, `test_low_run.gd`, `test_turrets.gd`, `test_surfac
 `-s tests/test_play.gd -- PICTURE_FOLDER` plays from the title page to the results, and
 `-s tests/test_controls.gd -- PICTURE_FOLDER` covers the controller, settings and rebinding, and
 `-s tests/test_style.gd -- PICTURE_FOLDER` switches looks everywhere, and
+`-s tests/test_turbines.gd -- [real] PICTURE_FOLDER` watches the wind turbines turn, and
 `-s tests/test_boarding.gd -- PICTURE_FOLDER` plays the opening scene.
 Balance: `-s tests/balance.gd -- ships 1` (or `guns`, `skill`) lets the AI fight itself.
 LAN match between several copies: `tools/net_match.sh GODOT FOLDER`.

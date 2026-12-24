@@ -45,6 +45,12 @@ static func make(ship: String, skin: Dictionary) -> Livery:
 		"condor_dragon": _dragon(l)
 		"condor_starliner": _starliner(l)
 		"rival": _rival(l, ship)
+	if skin.has("own"):
+		var done := {}
+		for m in l.marks:
+			if not done.has(m.color):
+				done[m.color] = Paint.carry(m.color, skin.own, skin.swatch)
+			m.color = done[m.color]
 	if skin.get("shown", 0) > 0:
 		_number(l, ship, skin.shown, skin.number[0], skin.number[1])
 	return l

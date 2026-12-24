@@ -40,6 +40,7 @@ func _init(ship: Fighter, skin: Dictionary, arena: Arena, effects: Effects, clat
 	_clatter = clatter
 	_size = ship.stats.collision_radius
 	_material = Style.hull(0.2, Color.WHITE, 6.0, HOT)
+	Skins.polish(_material, skin)
 	var place := Transform3D(Basis(ship.flight.rotation), ship.flight.position)
 	for cut: Array in cuts(ship.stats, skin):
 		var piece := _add(cut[0], place * (cut[1] as Vector3), place.basis, ship.flight.velocity, cut[2])
@@ -151,6 +152,8 @@ func _cook_off() -> void:
 static func cuts(stats: ShipStats, skin: Dictionary) -> Array:
 	var key := "%s %s" % [stats.id, skin.id]
 	if not _cuts.has(key):
+		if _cuts.size() >= 24: # players try many colours
+			_cuts.erase(_cuts.keys()[0])
 		_cuts[key] = _cut_up(ShipModel.hull_of(stats, skin), _seeds(stats))
 	return _cuts[key]
 

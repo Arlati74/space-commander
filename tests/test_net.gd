@@ -93,10 +93,13 @@ func _run() -> void:
 	changed.ship = "condor"
 	changed.skin = "orca"
 	changed.number = 27
+	changed.colors = ["d9202e", "", "nonsense"]
 	third.update_me(changed)
 	await wait(2.0, func() -> bool: return host.lobby.members[2].ship == "condor")
 	check(host.lobby.members[2].ship == "condor" and host.lobby.members[2].skin == "orca", "so does changing ship")
 	check(host.lobby.members[2].number == 27 and host.lobby.members[1].number == 0, "and the number, if there is one")
+	check(host.lobby.members[2].colors == ["d9202e", "", ""] and host.lobby.members[1].colors == Paint.NONE, "and the colors, but only real ones")
+	check(Paint.check(null) == Paint.NONE and Paint.check([1, 2, 3]) == Paint.NONE and Paint.check(["d9202e"]) == Paint.NONE, "odd colors are refused")
 	check(Net.check_number(100) == 0 and Net.check_number("7") == 0 and Net.check_number(null) == 0 and Net.check_number(99) == 99, "odd numbers are refused")
 
 	# Rubbish must do no harm

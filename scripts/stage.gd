@@ -49,11 +49,15 @@ func mark_slot(slot: int) -> void:
 
 func place_camera(camera: Camera3D, page: String) -> void:
 	# Leaves room for the panels: the ship sits right of centre on the title page.
-	var aim := Vector3(-13, -1.5, 0) if page in ["title", "opponent", "settings"] else Vector3(1.0, -4.5, 0) if page == "guns" else Vector3(3.0, -4.5, 0)
+	var aim := Vector3(-13, -1.5, 0) if page in ["title", "opponent", "settings", "paint"] else Vector3(1.0, -4.5, 0) if page == "guns" else Vector3(3.0, -4.5, 0)
 	camera.fov = 45.0
+	var back := Vector3(8, 9, 47)
+	if page == "paint": # close enough to see the paint
+		aim = Vector3(-8.5, -0.8, 0)
+		back = Vector3(5.5, 7.5, 31)
 	# Turned so that the planet sits to the right, clear of the text.
 	var turn := Basis(Vector3.UP, deg_to_rad(56.0))
-	camera.look_at_from_position(turn * (aim + Vector3(8, 9, 47)), turn * aim)
+	camera.look_at_from_position(turn * (aim + back), turn * aim)
 
 
 func _process(dt: float) -> void:
