@@ -246,23 +246,27 @@ func show_maps(back: Callable, go: Callable, planets := false) -> void:
 	var ids: Array[String] = [Planets.RANDOM if planets else "random"]
 	ids.append_array(Planets.IDS if planets else Maps.IDS)
 	var tiles: Array[Button] = []
+	var across := 3 if ids.size() <= 6 else 4 # two rows
+	var wide := 550.0 if across == 3 else 414.0
 	for i in ids.size():
 		var id := ids[i]
 		var known := all.has(id)
-		var tile := _tile(Vector2(110 + (i % 3) * 575 - floorf(i / 3.0) * 56, 250 + floorf(i / 3.0) * 372), Vector2(550, 350), Planets.title(id) if planets else Maps.title(id), "", Planets.picture(id, settings.realistic) if planets else Maps.picture(id, settings.realistic))
-		var note := Ui.label(all[id].blurb if known else "Let the game pick one.", 25, Ui.ICE)
-		note.size = Vector2(500, 60)
-		_put(note, Vector2(12, 312), tile)
+		var line := floorf(i / float(across))
+		var tile := _tile(Vector2(110 + (i % across) * (wide + 25) - line * 56, 250 + line * 372), Vector2(wide, 350), Planets.title(id) if planets else Maps.title(id), "", Planets.picture(id, settings.realistic) if planets else Maps.picture(id, settings.realistic))
+		var note := Ui.label(all[id].blurb if known else "Let the game pick one.", 25 if across == 3 else 21, Ui.ICE)
+		note.size = Vector2(wide - 50, 60)
+		_put(note, Vector2(12, 312 if across == 3 else 286), tile)
 		_tint_on_focus(tile, note, Ui.ICE)
-		tile.get_child(1).position.y = 262
-		tile.get_child(0).size.y = 254
+		tile.get_child(1).position.y = 262 if across == 3 else 232
+		tile.get_child(0).size.y = 254 if across == 3 else 222
 		tile.pressed.connect(go.bind(id))
 		tiles.append(tile)
-	for i in tiles.size(): # rows of three
-		tiles[i].focus_neighbor_left = tiles[posmod(i - 1, 6)].get_path()
-		tiles[i].focus_neighbor_right = tiles[(i + 1) % 6].get_path()
-		tiles[i].focus_neighbor_top = tiles[(i + 3) % 6].get_path()
-		tiles[i].focus_neighbor_bottom = tiles[(i + 3) % 6].get_path()
+	for i in tiles.size():
+		var other := (i + across) % (across * 2) # in the other row, or its last tile
+		tiles[i].focus_neighbor_left = tiles[posmod(i - 1, tiles.size())].get_path()
+		tiles[i].focus_neighbor_right = tiles[(i + 1) % tiles.size()].get_path()
+		tiles[i].focus_neighbor_top = tiles[mini(other, tiles.size() - 1)].get_path()
+		tiles[i].focus_neighbor_bottom = tiles[mini(other, tiles.size() - 1)].get_path()
 	_footer([["accept", "START"], ["back", "BACK"]])
 	_focus(tiles[0])
 

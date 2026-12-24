@@ -270,6 +270,29 @@ def lock_warning():
     return finish(y)
 
 
+def alarm():
+    y = np.zeros(len(times(0.34)))
+    for at, f in [(0.0, 740), (0.1, 740), (0.2, 988)]:
+        place(y, note(0.08, f, (1, 0.45, 0.25), 0.002, decay=0.06, release=0.02), at)
+    return finish(y, -3.0)
+
+
+def locked():
+    y = note(0.55, 1245, (1, 0.5, 0.3, 0.15), 0.003, decay=0.6, release=0.05, detune=0.006)
+    t = times(len(y) / SR)[:len(y)]
+    y[:len(t)] *= 0.55 + 0.45 * np.sign(np.sin(2 * np.pi * 18 * t))
+    return finish(y, -3.0, fout=0.03)
+
+
+def turret():
+    r = rng("turret")
+    t = times(0.42)
+    zap = tone(sweep(t, 1500, 170, 0.07), (1, 0.55, 0.35, 0.2)) * env(t, 0.002, 0.10)
+    boom = tone(sweep(t, 210, 60, 0.05), (1, 0.4)) * env(t, 0.002, 0.12)
+    spark = crackle(r, t, 160, 1800, 7000) * env(t, 0.003, 0.08)
+    return finish(soft(zap + 0.8 * boom, 1.6) + 0.12 * spark, fout=0.08)
+
+
 def count():
     return finish(note(0.18, 660, decay=0.12, release=0.04))
 
@@ -383,7 +406,7 @@ def power():
 
 SOUNDS = [step, canopy, latch, power, engine_loop, boost_loop, pulse, repeater, cannon, scatter, shield_hit, hull_hit,
           hit_confirm, impact, explosion, lock_warning, count, go, ui_move, ui_accept,
-          ui_back, win, lose, whoosh, combo]
+          ui_back, win, lose, whoosh, combo, alarm, locked, turret]
 
 
 def write(name, x):

@@ -1,10 +1,10 @@
 class_name Planets
 extends RefCounted
-## The planets for low flying: how the land is shaped, and its colours. `real` is for
+## The places for low flying: how the land is shaped, and its colours. `real` is for
 ## the realistic style: textures for plain, river bed and summits, and [dark, light] colours.
 
 const RANDOM := "random planet"
-const IDS: Array[String] = ["mesa", "frost", "highland", "dusk", "ash"]
+const IDS: Array[String] = ["mesa", "frost", "highland", "dusk", "ash", "station"]
 ## Shape: `floor` is half a canyon's width and `wall` the width of its slope, in
 ## metres; `peaks` how high mountains rise above the plain; `ranges` how much of the
 ## land they cover, 0 to 1; `sharp` 1 for rounded and more for pointed mountains;
@@ -62,6 +62,17 @@ const ALL := {
 		"top": "6a6670", "bed": "f0783a", "peak": "a39aa0", "rock": ["4a464f", "67606a", "39353e"], "zenith": "3c4660", "horizon": "d9a48c", "light": "ffd9bd", "shade": "8a8294", "moon": "e0a890",
 		"real": {"surfaces": ["ground", "crust", "ground"], "stone": ["181719", "565052"], "plain": ["242224", "5c5656"], "river": ["151112", "4a403e"], "summit": ["4a4648", "a49c98"],
 			"layers": 0.4, "cover": 0.62, "air": ["4a5468", "b79a88"], "sun": "ffd2ac", "ambient": "848090", "boulders": 44, "trees": 0, "molten": "ff5210"}},
+	# Not a planet at all: see Station, which has its own ground, obstacles and turrets.
+	"station": {"name": "DEATH STAR", "blurb": "Trenches full of machines, and turrets that shoot back.",
+		"floor": 144.0, "wall": 20.0, "peaks": 170.0, "ranges": 0.0, "sharp": 1.0, "spires": 0.0, "bridges": 0.0,
+		"gullies": 0.0, "river": false, "lone": "table", "lone_cell": 1500.0,
+		"scenery": {}, "mix": ["8d949d", "565d67"], "plant": "000000",
+		"busy": 0.92, "canyon": {"beams": 1.3, "portal": 0.9, "bulkhead": 1.2, "doors": 1.2, "pylons": 1.0, "baffles": 1.0, "pipes": 0.9, "conduit": 0.8, "tunnel": 1.1, "crane": 0.9, "lasers": 1.2, "fan": 1.1,
+			"rings": 1.0, "pistons": 1.0, "reactor": 0.9, "spikes": 0.8, "cargo": 0.8, "tram": 0.8, "divider": 0.8, "catwalks": 0.9},
+		"open": {"dish": 1.2, "shield_domes": 1.0, "gate": 1.0, "gun_tower": 1.2, "masts": 0.9, "hangar": 0.9, "landing_pad": 0.7, "turret_row": 0.8},
+		"top": "8f969f", "bed": "5b626c", "peak": "a5acb4", "rock": ["7a818b", "878e97", "6c737d"], "zenith": "05070d", "horizon": "0b1019", "light": "fff3e2", "shade": "7486a6", "moon": "9fb4c8",
+		"real": {"surfaces": ["ground", "ground", "ground"], "stone": ["3a3e44", "8c929a"], "plain": ["5a5f66", "8d939b"], "river": ["3a3e44", "6d737b"], "summit": ["5a5f66", "9aa0a8"],
+			"layers": 0.0, "cover": 0.0, "air": ["05070d", "0b1019"], "sun": "fff3e2", "ambient": "7486a6", "boulders": 0, "trees": 0}},
 }
 
 

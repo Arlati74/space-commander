@@ -22,9 +22,9 @@ func _run() -> void:
 	root.add_child(camera)
 	var strips: Array[Image] = []
 	for id in Planets.IDS:
-		var land := Surface.new(12, id)
+		var land := Surface.make(12, id)
 		land.set_detailed(Style.realistic)
-		var view: SurfaceView = RealSurfaceView.new(land) if Style.realistic else SurfaceView.new(land)
+		var view: SurfaceView = SurfaceView.make(land)
 		root.add_child(view)
 		var from := land.spawn.translated(Vector3(0, 230, 0))
 		view.fill(from.origin)

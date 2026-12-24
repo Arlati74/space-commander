@@ -110,6 +110,12 @@ func kick_up(land: Surface, ship: FlightModel, dt: float) -> void:
 	var under := land.above_ground(ship.position) - ship.stats.collision_radius
 	if under > DUSTY:
 		return
+	if land is Station: # no dust on bare metal, but static jumps over
+		if randf() < dt * 22.0:
+			var foot := ship.position + ship.velocity * 0.02
+			foot.y = land.ground(foot.x, foot.z).w + 0.6
+			sparks(foot, ship.velocity * 0.75, Color(0.55, 0.9, 1.0), 2, 26.0, 0.3, 0.35)
+		return
 	var strength := (1.0 - maxf(under, 0.0) / DUSTY) * clampf((speed - 80.0) / 220.0, 0.0, 1.0)
 	var forward := ship.velocity / speed
 	var right := forward.cross(Vector3.UP).normalized()

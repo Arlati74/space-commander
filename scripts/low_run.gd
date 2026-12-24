@@ -215,7 +215,7 @@ func _ground(at: Vector3, forward: Vector3, speed: float, land: Surface, radius:
 		_skim_time = 0.0
 	var nearest := under * g.y
 	var wall := false
-	if under < 45.0 or land.in_canyon(at):
+	if not land is Station and (under < 45.0 or land.in_canyon(at)):
 		var right := forward.cross(Vector3.UP).normalized()
 		for off: float in [-22.0, -14.0, -7.0, 7.0, 14.0, 22.0]:
 			var x := at.x + right.x * off
@@ -230,6 +230,10 @@ func _ground(at: Vector3, forward: Vector3, speed: float, land: Surface, radius:
 			if d < nearest:
 				nearest = d
 				wall = s.y < 0.7
+	var beside := land.wall_gap(at)
+	if beside < nearest:
+		nearest = beside
+		wall = true
 	var clear := nearest - radius
 	if clear > NEAR + 8.0 and _ground_wait <= 0.0 and _stunned <= 0.0:
 		_ground_armed = true
@@ -268,6 +272,11 @@ func bonus(speed: float) -> float:
 		1: return speed / _cruise
 		2: return _top / _cruise * SUPER
 	return 1.0
+
+
+## Something shot to pieces. It counts as a trick.
+func prize(kind: String, points: int, speed: float) -> Dictionary:
+	return _pay(kind, points, 1.0, speed)
 
 
 ## `speed` is that at the closest point, so that is where the boost has to be on.

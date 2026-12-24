@@ -105,6 +105,11 @@ func _init(seed_value := 1, on := "mesa") -> void:
 	spawn = start_near(Vector3.ZERO)
 
 
+## The land of a planet, or the battle station.
+static func make(seed_value: int, on := "mesa") -> Surface:
+	return Station.new(seed_value, on) if on == "station" else Surface.new(seed_value, on)
+
+
 ## The realistic style draws finer ground, and what is drawn must be solid.
 func set_detailed(value: bool) -> void:
 	detailed = value
@@ -532,11 +537,24 @@ func in_canyon(at: Vector3) -> bool:
 	return at.y < DEPTH * 0.85 + _hills.get_noise_2d(whole.x, whole.z) * 90.0
 
 
+func chunk_at(at: Vector3) -> Vector2i:
+	var whole := at + shift()
+	return Vector2i(floori(whole.x / (CHUNK * CELL)), floori(whole.z / (CHUNK * CELL)))
+
+
+## The middle of a chunk, in whole-world metres.
+func middle_of(chunk: Vector2i) -> Vector2:
+	return (Vector2(chunk) + Vector2(0.5, 0.5)) * CHUNK * CELL
+
+
+## Metres to an upright wall beside a place, where the land has any.
+func wall_gap(_at: Vector3) -> float:
+	return INF
+
+
 ## Obstacles in the chunks around a place.
 func near(at: Vector3) -> Array[Obstacle]:
-	var side := CHUNK * CELL
-	var whole := at + shift()
-	var middle := Vector2i(floori(whole.x / side), floori(whole.z / side))
+	var middle := chunk_at(at)
 	var out: Array[Obstacle] = []
 	if _near.size() > 200:
 		_near.clear()
@@ -550,6 +568,10 @@ func near(at: Vector3) -> Array[Obstacle]:
 
 
 func collide(ship: FlightModel) -> float:
+	return maxf(_collide_ground(ship), _collide_things(ship))
+
+
+func _collide_ground(ship: FlightModel) -> float:
 	var impact := 0.0
 	var radius := ship.stats.collision_radius
 	for way: Vector3 in [Vector3.DOWN, Vector3.RIGHT, Vector3.LEFT, Vector3.FORWARD, Vector3.BACK]:
@@ -559,6 +581,12 @@ func collide(ship: FlightModel) -> float:
 			var normal := Vector3(g.x, g.y, g.z)
 			ship.position += normal * (g.w - edge.y) * normal.y
 			impact = maxf(impact, _bounce(ship, normal))
+	return impact
+
+
+func _collide_things(ship: FlightModel) -> float:
+	var impact := 0.0
+	var radius := ship.stats.collision_radius
 	var moved := shift()
 	for o in near(ship.position):
 		var from := ship.position - (o.at - moved)
@@ -604,6 +632,10 @@ func ray(from: Vector3, direction: Vector3, reach: float, _padding := 0.0) -> fl
 			reach = along
 			break
 		along += clampf(gap * 0.5, 8.0, 80.0)
+	return _ray_things(from, direction, reach)
+
+
+func _ray_things(from: Vector3, direction: Vector3, reach: float) -> float:
 	var moved := shift()
 	var seen := {}
 	for look: float in [0.0, 700.0, 1400.0]:
@@ -640,7 +672,7 @@ func start_near(at: Vector3) -> Transform3D:
 	var from := Vector2(at.x + origin.x * CELL, at.z + origin.y * CELL)
 	for n in 12:
 		var spot := _middle(from + Vector2.from_angle(n * 2.4) * n * 130.0)
-		if absf(_paths.get_noise_2d(spot.x, spot.y)) > 0.02:
+		if not _starts_well(spot):
 			continue
 		var along := _slope(spot).normalized().orthogonal()
 		for way: Vector2 in [along, -along]:
@@ -657,6 +689,10 @@ func start_near(at: Vector3) -> Transform3D:
 		if most >= 700.0:
 			break
 	return best
+
+
+func _starts_well(spot: Vector2) -> bool:
+	return absf(_paths.get_noise_2d(spot.x, spot.y)) < 0.02
 
 
 ## Moves the world so that `at` is near zero again. Returns by how much.
