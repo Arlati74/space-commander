@@ -1,12 +1,11 @@
 {
-  "version": "0.14",
-  "url": "https://raw.githubusercontent.com/Arlati74/space-commander/f4b893b12a3b704ac303565a8ad675a6bb70c065/SpaceCommander.zip",
-  "size": 86955293,
-  "sha256": "7487f7888689f07464f259df498f0f8e7301b6f859fc45f60bbb8564662d2fce",
+  "version": "0.14.1",
+  "url": "https://raw.githubusercontent.com/Arlati74/space-commander/8b54a679d4604f53ebeb705cbae26a0a81a848bf/SpaceCommander.zip",
+  "size": 86955147,
+  "sha256": "5bdcde3e51784761ff1fbaec1d058f912c08e045ccd0cb4b5bae07c4001c979a",
   "notes": [
-    "Crashes are now a real show: your ship tears into burning pieces that tumble on, in slow motion",
-    "The engine core goes up in a second blast. Press fire to skip and fly again",
-    "Ships shot down in duels break apart the same way"
+    "Crashes in Low Flying are over in 2 seconds, and fire skips them almost at once",
+    "New in 0.14: your ship tears into burning pieces when it is destroyed"
   ],
   "launcher": {
     "version": "1.1",
