@@ -93,6 +93,8 @@ func _run() -> void:
 		moved = moved or land.origin != Vector2i.ZERO
 		if n % 240 == 239 and n < 60 * 16:
 			await save("low_%d" % (n / 240))
+	for n in 5: # the picture follows a move one frame later
+		await process_frame
 	check(moved, "the world was moved back under the ship")
 	check(session.mine().flight.position.length() < Session.FAR_OUT + 100.0, "and the ship stays near zero")
 	check(worst < 15.0, "without a jump: %.1f m in one step (up to %d steps between looks)" % [worst, most_passed])

@@ -10,7 +10,7 @@ const HOT := 2.6 ## how bright torn edges are at first
 const TORN := Color(1.0, 0.50, 0.12)
 const INSIDE := Color(0.10, 0.085, 0.085)
 
-class Piece:
+class Chunk:
 	var node: MeshInstance3D
 	var body: FlightModel ## only its place and speed are used, to bounce off the map
 	var spin: Vector3 ## radians per second
@@ -21,8 +21,8 @@ class Piece:
 
 static var _cuts := {} ## ship and skin -> Array of [mesh, middle, radius]
 
-var pieces: Array[Piece] = []
-var core: Piece ## the middle of the hull, which the camera follows
+var pieces: Array[Chunk] = []
+var core: Chunk ## the middle of the hull, which the camera follows
 var age := 0.0
 var cooked := false
 var _effects: Effects
@@ -56,8 +56,8 @@ func _init(ship: Fighter, skin: Dictionary, arena: Arena, effects: Effects, clat
 		_add(ShipModel.gun_mesh(ship.guns[slot]), at, place.basis, ship.flight.velocity, 0.8)
 
 
-func _add(mesh: Mesh, at: Vector3, basis: Basis, drift: Vector3, radius: float) -> Piece:
-	var piece := Piece.new()
+func _add(mesh: Mesh, at: Vector3, basis: Basis, drift: Vector3, radius: float) -> Chunk:
+	var piece := Chunk.new()
 	piece.node = MeshInstance3D.new()
 	piece.node.mesh = mesh
 	piece.node.material_override = _material
@@ -90,7 +90,7 @@ func animate(dt: float) -> void:
 		_cook_off()
 
 
-func _move(piece: Piece, dt: float) -> void:
+func _move(piece: Chunk, dt: float) -> void:
 	var body := piece.body
 	if _land:
 		body.velocity.y -= GRAVITY * dt
