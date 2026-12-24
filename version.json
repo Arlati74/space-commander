@@ -1,10 +1,12 @@
 {
-  "version": "0.19.1",
-  "url": "https://raw.githubusercontent.com/Arlati74/space-commander/41e4d8183897e9dac5f1a723cd5a49b6eea5a5cd/SpaceCommander.zip",
-  "size": 87074212,
-  "sha256": "fe51edaf92bfeb4636f6e64b0767d1c9b3c7273e909b5a7adc94ce685a6b3a27",
+  "version": "0.19.2",
+  "url": "https://raw.githubusercontent.com/Arlati74/space-commander/61ca80952b5cb2694f88ca11fcd1d1c627e8492f/SpaceCommander.zip",
+  "size": 87074850,
+  "sha256": "4f71f6c11cb45e0490e561bad2f3a797758d086eeaed7fbf45f80f3487990344",
   "notes": [
-    "Low Flying keeps a separate best distance and best score for each map"
+    "The cockpit frame is slimmer and flows out of the hull on all three ships",
+    "Ships yaw a little slower, so rolling and pitching onto a target pays off more",
+    "Fixed the static noise as the pilot reaches the ladder"
   ],
   "launcher": {
     "version": "2.0",
@@ -13,6 +15,12 @@
     "sha256": "1e1e292091fc1556369089fae2ec97bf2d4d263f80fd9ff12d460fb7f243a7f7"
   },
   "history": [
+    {
+      "version": "0.19.1",
+      "notes": [
+        "Low Flying keeps a separate best distance and best score for each map"
+      ]
+    },
     {
       "version": "0.19",
       "notes": [
