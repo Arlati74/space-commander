@@ -470,7 +470,7 @@ func _turret_warning(mid: Vector2) -> void:
 			if not locked or blink:
 				_line(corner, corner - Vector2(side * 70, 0), color, 6.0)
 				_line(corner, corner - Vector2(0, up * 46), color, 6.0)
-	var at := Vector2(mid.x, mid.y - 246)
+	var at := Vector2(mid.x, mid.y - 136) # below TURN AWAY
 	if locked:
 		if blink:
 			_text(at, "LOCKED ON - GET OUT", 48, Ui.RED, 0.5, Ui.STRONG)
