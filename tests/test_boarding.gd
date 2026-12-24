@@ -129,10 +129,17 @@ func _run() -> void:
 		var gone_at := 0.0
 		var back := false
 		var before := b.view
+		var heard: int = main.sounds._next
+		var heard_at := 0.0
+		var pause := 9.0 # shortest time between two sounds
 		while b.advance(1.0 / 60.0):
 			turn = maxf(turn, before.basis.get_rotation_quaternion().angle_to(b.view.basis.get_rotation_quaternion()))
 			move = maxf(move, before.origin.distance_to(b.view.origin))
 			before = b.view
+			if main.sounds._next != heard:
+				pause = minf(pause, b.time - heard_at)
+				heard = main.sounds._next
+				heard_at = b.time
 			if b.time > Boarding.INSIDE - Boarding.DIVE and b._figure.visible:
 				seen = false
 				for part: MeshInstance3D in b._figure.get_children():
@@ -144,6 +151,7 @@ func _run() -> void:
 					back = back or gone_at > 0.0
 				elif gone_at == 0.0:
 					gone_at = b.time
+		check(pause > 0.15, "%s: no sound stutters (%.2f s apart at least)" % [id, pause])
 		check(turn < deg_to_rad(4.0) and move < 0.12, "%s: one smooth shot (%.1f degrees and %.2f m a frame at most)" % [id, rad_to_deg(turn), move])
 		check(not seen and gone_at > 0.0 and not back, "%s: the pilot leaves the picture once (%.2f s before the seat)" % [id, Boarding.INSIDE - gone_at])
 		var frame := b.view

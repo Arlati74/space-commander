@@ -50,7 +50,7 @@ var _up: Vector3 ## along the ladder
 var _foot: Vector3 ## where the walk ends
 var _start: Vector3 ## and where it begins
 var _sill: float ## half the width of the opening
-var _steps := 0
+var _steps := {} ## by gait: steps heard so far
 var _said := {}
 var _fallen := 0.0
 
@@ -144,10 +144,10 @@ func _cue(sound: String, at: float) -> void:
 
 
 ## Footsteps, as each foot comes down.
-func _tread(gone: float, step: float, pitch: float) -> void:
+func _tread(gait: String, gone: float, step: float, pitch: float) -> void:
 	var count := floori(gone / step)
-	if count != _steps:
-		_steps = count
+	if count > _steps.get(gait, 0):
+		_steps[gait] = count
 		_sounds.play("step", 0.0, pitch * randf_range(0.93, 1.07))
 
 
@@ -188,7 +188,7 @@ func _walk(t: float) -> Array:
 	var whole := _start.distance_to(_foot)
 	var part := t / WALK
 	var gone := whole * _walked(part)
-	_tread(gone, STEP, 1.0)
+	_tread("walk", gone, STEP, 1.0)
 	var pace := clampf((1.0 - part) / 0.25, 0.0, 1.0)
 	var beat := gone / STEP * PI
 	var turn := Basis.looking_at(way.slerp(Vector3.RIGHT, 1.0 - pace))
@@ -221,7 +221,7 @@ func _ladder_hips(climbed: float) -> Transform3D:
 func _climb(t: float) -> Array:
 	var part := t / CLIMB
 	var climbed := CLIMBED * (part - sin(part * TAU * 3.0) * 0.012)
-	_tread(climbed + 20.0, RUNG, 1.5)
+	_tread("climb", climbed, RUNG, 1.5)
 	var hips := _ladder_hips(climbed)
 	hips.origin.z += sin(climbed / RUNG * PI) * 0.035
 	var feet: Array[Transform3D] = []
