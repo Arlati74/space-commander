@@ -595,7 +595,11 @@ static func _build_cockpit(k: MeshKit) -> ArrayMesh:
 	var amber := Color(0.85, 0.50, 0.16)
 	k.box(X.translated(Vector3(0, -0.52, -1.06)), Vector3(0.86, 0.035, 0.22), panel)
 	k.box(X.translated(Vector3(0, -0.498, -1.15)), Vector3(0.86, 0.01, 0.016), accent)
-	k.box(X.translated(Vector3(0, -0.80, -1.02)), Vector3(1.7, 0.54, 0.08), Color(0.31, 0.36, 0.44))
+	# The front wall goes down to a floor, which shows at a wide field of view
+	k.box(X.translated(Vector3(0, -0.98, -1.02)), Vector3(2.0, 0.90, 0.08), Color(0.31, 0.36, 0.44))
+	k.box(X.translated(Vector3(0, -1.45, -0.1)), Vector3(2.2, 0.06, 2.0), Color(0.30, 0.34, 0.42))
+	for n in 4: # treads
+		k.box(X.translated(Vector3(0, -1.41, -0.78 + n * 0.16)), Vector3(0.7, 0.02, 0.05), panel)
 	k.box(X.translated(Vector3(0, -0.655, -0.977)), Vector3(0.42, 0.20, 0.01), screen, true) # behind the radar
 	k.mirror = true
 	k.box(X.translated(Vector3(0.325, -0.625, -0.977)), Vector3(0.17, 0.12, 0.01), screen, true)
@@ -604,6 +608,10 @@ static func _build_cockpit(k: MeshKit) -> ArrayMesh:
 	for n in 4:
 		k.box(X.translated(Vector3(0.265 + 0.04 * n, -0.712, -0.970)), Vector3(0.020, 0.014, 0.012), amber if n == 1 else glow, true)
 	k.beam(Vector3(0.83, -0.60, -0.95), Vector3(0.83, -0.60, 0.4), 0.014, glow, true)
+	k.box(X.translated(Vector3(1.02, -1.05, -0.1)), Vector3(0.06, 0.80, 2.0), Color(0.34, 0.39, 0.48)) # side wall
+	k.beam(Vector3(0.98, -1.36, -0.96), Vector3(0.98, -1.36, 0.6), 0.02, amber, true)
+	k.box(Transform3D(Basis(Vector3.RIGHT, 0.7), Vector3(0.24, -1.26, -0.86)), Vector3(0.18, 0.03, 0.24), panel) # pedal
+	k.box(Transform3D(Basis(Vector3.RIGHT, 0.7), Vector3(0.24, -1.245, -0.85)), Vector3(0.12, 0.03, 0.16), DARK)
 	k.box(Transform3D(Basis(Vector3.UP, -0.3), Vector3(0.62, -0.55, -0.96)), Vector3(0.46, 0.035, 0.24), panel)
 	k.box(Transform3D(Basis(Vector3.UP, -0.3) * Basis(Vector3.RIGHT, -0.25), Vector3(0.62, -0.68, -0.90)), Vector3(0.3, 0.13, 0.01), screen, true)
 	k.box(X.translated(Vector3(0.92, -0.64, -0.2)), Vector3(0.22, 0.16, 1.7), SHADE)

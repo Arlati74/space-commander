@@ -124,6 +124,7 @@ func _run() -> void:
 		var jump := 0.0
 		var from := b._figure._body.position
 		var stretch := 0.0
+		var clear := 1.0 # how far the soles pass above the edge of the cockpit
 		while b.advance(1.0 / 60.0):
 			var now: Vector3 = b._figure._body.position
 			if absf(b.time - Boarding.WALK) > 0.02: # the one cut
@@ -132,10 +133,12 @@ func _run() -> void:
 			for side in 2:
 				var shin: Node3D = b._figure._limbs[["shin", side]]
 				var foot: Node3D = b._figure._limbs[["foot", side]]
-				if b.time < Boarding.WALK + Boarding.CLIMB:
-					stretch = maxf(stretch, (shin.transform * Vector3(0, 0, -PilotFigure.SHIN)).distance_to(foot.transform * Vector3(0, PilotFigure.ANKLE, 0.02)))
+				if absf(foot.position.x + b._sill) < 0.12 and b.time > Boarding.WALK + Boarding.CLIMB:
+					clear = minf(clear, foot.position.y - ShipModel.decking(id, stats.eye.z) - 0.05)
+				stretch = maxf(stretch, (shin.transform * Vector3(0, 0, -PilotFigure.SHIN)).distance_to(foot.transform * Vector3(0, PilotFigure.ANKLE, 0.02)))
 		check(jump < 0.09, "%s: the pilot moves smoothly (%.3f m a frame at most)" % [id, jump])
 		check(stretch < 0.05, "%s: legs reach their feet (%.3f m off at most)" % [id, stretch])
+		check(clear > 0.0, "%s: the hop clears the edge (by %.2f m)" % [id, clear])
 		check(b._head.y <= ShipModel.canopy_size(id, stats.eye.z).y - 0.2, "%s: the head fits under the glass" % id)
 		b.queue_free()
 		model.queue_free()

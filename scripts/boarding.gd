@@ -9,6 +9,9 @@ const WALK := 2.6 ## seconds each part takes
 const CLIMB := 2.2
 const ENTER := 1.5
 const DIVE := 1.4
+const CROUCHED := 0.24 ## parts of ENTER: lowest before the hop, feet off, in the seat
+const PUSHED := 0.38
+const LANDED := 0.82
 const START_UP := 1.7
 const SECONDS := WALK + CLIMB + ENTER + DIVE + START_UP
 const INSIDE := WALK + CLIMB + ENTER + DIVE ## when the camera reaches the seat
@@ -130,7 +133,10 @@ func _process(dt: float) -> void:
 func _cue(sound: String, at: float) -> void:
 	if time >= at and not _said.has(sound):
 		_said[sound] = true
-		_sounds.play(sound)
+		match sound:
+			"hop": _sounds.play("step", 0.0, 1.3)
+			"landing": _sounds.play("step", 0.0, 0.7)
+			_: _sounds.play(sound)
 
 
 ## Footsteps, as each foot comes down.
@@ -204,32 +210,59 @@ func _ladder_hand(climbed: float, side: int) -> Vector3:
 	return _rung(maxf(CLIMBED + 0.5 - s.x - 1.25, -0.12), 0.03 + s.y * 0.07, -0.21 if side == 0 else 0.21)
 
 
-## Over the sill and down into the seat, turning to face ahead.
+## A hop into the seat: crouch on the ladder, push off with both legs, tuck them
+## up over the sill while turning to face ahead, and drop in.
 func _enter(part: float) -> void:
-	var from := _ladder_hips(CLIMBED)
-	var ease := smoothstep(0.0, 1.0, part)
-	var over := Vector3(-_sill * 0.35, _top.y + 0.62, _seat.z - 0.1)
-	var a := from.origin.lerp(over, ease)
-	var hips := Transform3D(Basis.looking_at(Vector3.RIGHT).slerp(Basis.IDENTITY, smoothstep(0.25, 0.85, part))
-		* Basis(Vector3.RIGHT, lerpf(-0.35, 0.10, smoothstep(0.3, 1.0, part))), a.lerp(over.lerp(_seat, ease), ease))
+	var stand := _ladder_hips(CLIMBED).origin
+	var low := stand + Vector3(0.06, -0.17, 0)
+	var off := stand + Vector3(0.22, 0.12, 0)
+	var flown := clampf((part - PUSHED) / (LANDED - PUSHED), 0.0, 1.0)
+	var settled := clampf((part - LANDED) / (1.0 - LANDED), 0.0, 1.0)
+	var spot: Vector3
+	if part < CROUCHED:
+		spot = stand.lerp(low, smoothstep(0.0, CROUCHED, part))
+	elif part < PUSHED:
+		spot = low.lerp(off, pow((part - CROUCHED) / (PUSHED - CROUCHED), 2.0))
+	else: # thrown: level speed stays the same, height is a parabola
+		var peak := maxf(off.y + 0.2, _top.y + 0.60)
+		var highest := sqrt(peak - off.y) / (sqrt(peak - off.y) + sqrt(peak - _seat.y))
+		spot = off.lerp(_seat, flown)
+		spot.y = peak - (peak - off.y) * pow((flown - highest) / highest, 2.0)
+		spot.y -= 0.045 * sin(minf(settled / 0.7, 1.0) * PI) # the cushion gives
+	if part >= PUSHED:
+		_cue("hop", 0.0)
+	if part >= LANDED:
+		_cue("landing", 0.0)
+	var turn := Basis.looking_at(Vector3.RIGHT).slerp(Basis.IDENTITY, smoothstep(PUSHED - 0.02, LANDED - 0.03, part))
+	var lean := lerpf(-atan2(_up.x, _up.y) * 0.8, -0.65, smoothstep(0.0, CROUCHED, part))
+	lean = lerpf(lean, -0.22, smoothstep(CROUCHED, PUSHED + 0.12, part))
+	lean = lerpf(lean, 0.10, smoothstep(0.1, 1.0, settled)) - 0.12 * sin(settled * PI)
+	var hips := Transform3D(turn * Basis(Vector3.RIGHT, lean), spot)
 	var feet: Array[Transform3D] = []
 	var hands: Array[Vector3] = []
 	for side in 2:
 		var out := -1.0 if side == 0 else 1.0
-		var step := smoothstep(0.02 + side * 0.3, 0.55 + side * 0.33, part)
 		var begun := _ladder_foot(CLIMBED, side)
-		var well := _seat + Vector3(out * 0.12, -0.33, -0.70)
-		var spot := begun.origin.lerp(well, step) + Vector3(0, sin(step * PI) * 0.62, 0)
-		feet.append(Transform3D(begun.basis.slerp(Basis.IDENTITY, step), spot))
+		var tuck := spot + turn * Vector3(out * 0.12, -0.36, -0.38)
+		var rest := _seat + Vector3(out * 0.12, -0.33, -0.70)
+		var lifted := smoothstep(0.0, 0.42, flown - side * 0.04)
+		var foot := begun.origin.lerp(tuck, lifted).lerp(rest, smoothstep(0.72, 1.0, flown))
+		var sole := begun.basis.slerp(turn * Basis(Vector3.RIGHT, -0.25 * sin(flown * PI)), lifted)
+		# A foot leaves the rung once its leg is straight
+		var ankle := sole * Vector3(0, PilotFigure.ANKLE, 0.02)
+		var hip := hips * Vector3(out * 0.09, -0.05, 0)
+		foot = hip + (foot + ankle - hip).limit_length(PilotFigure.THIGH + PilotFigure.SHIN - 0.01) - ankle
+		feet.append(Transform3D(sole, foot))
+		# Hands press on the sill, spread for balance, then find the controls
 		var sill := Vector3(-_sill + 0.02, _top.y + 0.06, _seat.z - 0.45) if side == 0 else Vector3(-_sill + 0.02, _top.y + 0.06, _seat.z + 0.05)
-		var held := _ladder_hand(CLIMBED, side).lerp(sill, smoothstep(0.0, 0.25, part))
-		hands.append(held.lerp(_seat + Vector3(out * 0.24, 0.24, -0.36), smoothstep(0.55, 0.95, part)))
-	var gaze := hips.basis.orthonormalized()
+		var held := _ladder_hand(CLIMBED, side).lerp(sill, smoothstep(0.0, CROUCHED * 0.8, part))
+		held = held.lerp(spot + turn * Vector3(out * 0.46, 0.34, -0.26), smoothstep(PUSHED - 0.04, PUSHED + 0.16, part))
+		hands.append(held.lerp(_seat + Vector3(out * 0.24, 0.24, -0.36), smoothstep(LANDED - 0.08, 0.97, part)))
 	var ahead := Basis.IDENTITY
 	if part >= 1.0: # a last look at whoever is watching
-		var glance := smoothstep(0.0, 0.3, time - WALK - CLIMB - ENTER) * (1.0 - smoothstep(0.75, 1.15, time - WALK - CLIMB - ENTER))
-		ahead = Basis(Vector3.UP, 0.75 * glance)
-	_figure.pose(hips, feet, hands, gaze.slerp(ahead, smoothstep(0.6, 1.0, part)))
+		var seen := time - WALK - CLIMB - ENTER
+		ahead = Basis(Vector3.UP, 0.75 * smoothstep(0.0, 0.3, seen) * (1.0 - smoothstep(0.75, 1.15, seen)))
+	_figure.pose(hips, feet, hands, hips.basis.orthonormalized().slerp(ahead, smoothstep(0.5, 1.0, part)))
 
 
 # The camera --------------------------------------------------------------------------
@@ -250,8 +283,9 @@ func _place_camera(t: float) -> void:
 	if seen < CLIMB + ENTER: # beside the ladder, rising to look into the seat
 		var part := smoothstep(0.0, 1.0, seen / (CLIMB + ENTER))
 		var aim := (_top + Vector3(-0.25, 0.1, 0)).lerp(_head - Vector3(0, 0.12, 0), part) + Vector3(0, 0.42 * sin(part * PI), 0) # up with the pilot
-		_look(first.lerp(second, part), aim)
-		lens = LENS
+		var hop := pow(cos(clampf((seen - CLIMB - ENTER * 0.55) / (ENTER * 0.45), -1.0, 1.0) * PI * 0.5), 2.0) # up and wider for the hop
+		_look(first.lerp(second, part), aim + Vector3(0, 0.34 * hop, 0))
+		lens = LENS + 6.0 * hop
 		return
 	var dive := smoothstep(0.0, 1.0, minf((seen - CLIMB - ENTER) / DIVE, 1.0))
 	if _settings.cockpit_view: # round to the pilot's side and in through the helmet
