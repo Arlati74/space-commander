@@ -38,8 +38,11 @@ var pad_binds: Dictionary = Controls.LAYOUTS["standard"].duplicate()
 var key_binds: Dictionary = Controls.KEYBOARD.duplicate()
 var show_help := true
 var best_laps := {} ## map -> seconds
-var best_run := 0.0 ## metres flown low without a crash
-var best_score := 0 ## most points in one such run
+var best_runs := {} ## planet -> metres flown low without a crash
+var best_scores := {} ## planet -> most points in one such run
+# Until 0.19 all planets shared these. Which one they came from was not saved, so they are only kept.
+var best_run := 0.0
+var best_score := 0
 var number := 0 ## painted on the ship; 0 is none
 var username := "" ## empty until the player has chosen one
 # The last choices made in the menu
@@ -88,6 +91,13 @@ func load_file() -> void:
 		for id in Maps.IDS:
 			if laps.get(id) is float and laps[id] > 0.0:
 				best_laps[id] = laps[id]
+	var runs: Variant = file.get_value("game", "best_runs", {})
+	var scores: Variant = file.get_value("game", "best_scores", {})
+	for id in Planets.IDS:
+		if runs is Dictionary and runs.get(id) is float and runs[id] > 0.0:
+			best_runs[id] = runs[id]
+		if scores is Dictionary and scores.get(id) is int and scores[id] > 0:
+			best_scores[id] = scores[id]
 	username = Net.clean(username)
 	number = clampi(number, 0, Skins.HIGHEST)
 	best_run = maxf(best_run, 0.0)
@@ -148,6 +158,25 @@ func best_lap(map_id: String) -> float:
 	return best_laps.get(map_id, 0.0)
 
 
+func best_run_on(planet: String) -> float:
+	return best_runs.get(planet, 0.0)
+
+
+func best_score_on(planet: String) -> int:
+	return best_scores.get(planet, 0)
+
+
+## Remembers a low run if it was the longest or the best paid on its planet. True if so.
+func keep_run(planet: String, metres: float, points: int) -> bool:
+	var longer := metres > best_run_on(planet)
+	var better := points > best_score_on(planet)
+	if longer:
+		best_runs[planet] = metres
+	if better:
+		best_scores[planet] = points
+	return longer or better
+
+
 ## What other players need to know about this one.
 func player() -> Dictionary:
 	return {"name": username, "ship": ship, "guns": Array(loadout()), "skin": skins[ship], "colors": colors[ship].duplicate(), "number": number}
@@ -158,6 +187,8 @@ func save_file() -> void:
 	for key in SAVED:
 		file.set_value("game", key, get(key))
 	file.set_value("game", "best_laps", best_laps)
+	file.set_value("game", "best_runs", best_runs)
+	file.set_value("game", "best_scores", best_scores)
 	file.set_value("game", "pad_binds", pad_binds)
 	file.set_value("game", "right_stick_turns", true)
 	file.set_value("game", "left_stick_rolls", true)

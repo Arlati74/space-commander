@@ -103,7 +103,7 @@ func _run() -> void:
 	var drawn: Vector3 = view._pieces[middle].position
 	check(drawn.is_equal_approx(Vector3(middle.x, 0, middle.y) * SurfaceView.SIDE - land.shift()), "and it is drawn where it is solid")
 	var before := session.mine().deaths
-	var best := maxf(session.run, main.settings.best_run)
+	var best := maxf(session.run, main.settings.best_run_on(land.planet))
 	_crash_now = true
 	for n in 60 * 8:
 		await physics_frame
@@ -121,7 +121,8 @@ func _run() -> void:
 		await physics_frame
 	check(session.mine().is_alive() and session.running, "and a new start follows")
 	check(session.mine().flight.velocity.length() > 100.0 and land.in_canyon(session.mine().flight.position), "in a canyon, already moving")
-	check(main.settings.best_run >= best, "the best run is kept: %.0f m" % main.settings.best_run)
+	check(main.settings.best_run_on(land.planet) >= best, "the best run is kept: %.0f m" % main.settings.best_run_on(land.planet))
+	check(main.settings.best_runs.keys() == [land.planet], "for this planet alone")
 	_crash_now = true
 	for n in 60 * 8:
 		await physics_frame

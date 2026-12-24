@@ -522,7 +522,7 @@ func _score() -> void:
 	var points := roundi(low.score)
 	_text(Vector2(x, 76), "SCORE  %d" % points, roundi(44 + 8 * _score_bump), Ui.WHITE.lerp(Ui.ORANGE, _score_bump), 0.0, Ui.TITLE)
 	if session.race == null:
-		_text(Vector2(x, 116), "BEST  %d" % maxi(session.settings.best_score, points), 32, Ui.DIM)
+		_text(Vector2(x, 116), "BEST  %d" % maxi(session.settings.best_score_on(session.land.planet), points), 32, Ui.DIM)
 	if low.combo > 0:
 		_text(Vector2(x, 164), "COMBO x%d" % low.combo_times(), 36, Ui.ORANGE, 0.0, Ui.TITLE)
 		_bar(x, 174, 150, 8, low.combo_left / LowRun.COMBO_SECONDS, Ui.ORANGE)
@@ -682,7 +682,7 @@ func _scoreboard(mid: Vector2) -> void:
 		_tug(mid)
 	elif session.land:
 		_text(Vector2(64, 76), "LOW RUN  %.1f KM" % (session.run / 1000.0), 44, Ui.ORANGE, 0.0, Ui.TITLE)
-		_text(Vector2(64, 116), "BEST  %.1f KM" % (maxf(session.settings.best_run, session.run) / 1000.0), 32, Ui.DIM)
+		_text(Vector2(64, 116), "BEST  %.1f KM" % (maxf(session.settings.best_run_on(session.land.planet), session.run) / 1000.0), 32, Ui.DIM)
 		_score()
 		return
 	if session.duel.practice:

@@ -633,8 +633,8 @@ func _show_event(e: Dictionary) -> void:
 				_tell_fate(e.who)
 			elif land:
 				low.crash()
-				var record := run > settings.best_run and run > 500.0
-				var high := roundi(low.score) > settings.best_score and low.score > 500.0
+				var record := run > settings.best_run_on(land.planet) and run > 500.0
+				var high := roundi(low.score) > settings.best_score_on(land.planet) and low.score > 500.0
 				var text := ("NEW BEST RUN  %.1f KM" if record else "SHOT DOWN AFTER %.1f KM" if e.get("shot") else "CRASHED AFTER %.1f KM") % (run / 1000.0)
 				if high:
 					text += "   -   NEW BEST SCORE  %d" % roundi(low.score)
@@ -756,11 +756,9 @@ func _cheer(trick: Dictionary) -> void:
 	_shake = maxf(_shake, 0.18 + 0.22 * close + 0.1 * trick.rush)
 
 
-## Ends a low run, and remembers its length and score if they were the best.
+## Ends a low run, and remembers its length and score if they were the best on this planet.
 func _keep_run() -> void:
-	if land and (run > settings.best_run or roundi(low.score) > settings.best_score):
-		settings.best_run = maxf(settings.best_run, run)
-		settings.best_score = maxi(settings.best_score, roundi(low.score))
+	if land and settings.keep_run(land.planet, run, roundi(low.score)):
 		settings.save_file()
 	run = 0.0
 	low.reset()
