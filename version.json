@@ -1,11 +1,12 @@
 {
-  "version": "0.15.3",
-  "url": "https://raw.githubusercontent.com/Arlati74/space-commander/f761804671e60bbf18cf15236d140f3b1efc830e/SpaceCommander.zip",
-  "size": 86973189,
-  "sha256": "f691cc73176a812ca871dc641716a52bcefac631f651a62aa739cfc6302c7e78",
+  "version": "0.16",
+  "url": "https://raw.githubusercontent.com/Arlati74/space-commander/40c1bfac7834fd24dc88da88b8f4a9140d3b490e/SpaceCommander.zip",
+  "size": 87017707,
+  "sha256": "5f377875c9d66d280bef41c350b1895e07bd9a264be8ad87c378c1591e9fffea",
   "notes": [
-    "Climbing aboard is one shot from the first step to the controls",
-    "The pilot now walks up along a gantry beside the ship"
+    "Every paint job is redrawn: flames, tiger stripes, dragon scales and more",
+    "Six new ones, so each ship has eight",
+    "Put your own number on your ship: it's on the ship page, and others see it online"
   ],
   "launcher": {
     "version": "1.1",
