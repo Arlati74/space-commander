@@ -3,6 +3,7 @@ extends SceneTree
 ## godot --path . -s tests/play_net.gd -- host NAME SIZE FILL PLAYERS [PICTURE_FOLDER]
 ## godot --path . -s tests/play_net.gd -- join NAME PORT [PICTURE_FOLDER]
 ## With CODE_FILE set, the host writes its join code there and guests use it.
+## With MODE=race they race in low flying, and GAP sets the points between them.
 ## tools/net_match.sh runs a set of them.
 
 var main: Node
@@ -30,7 +31,11 @@ func _run() -> void:
 		main.menu.create_lobby()
 		net.configure("size", int(args[2]))
 		net.configure("fill", args[3])
-		net.configure("wins", 1)
+		net.configure("wins", int(OS.get_environment("WINS")) if OS.has_environment("WINS") else 1)
+		if OS.has_environment("MODE"):
+			net.configure("mode", OS.get_environment("MODE"))
+		if OS.has_environment("GAP"):
+			net.configure("gap", int(OS.get_environment("GAP")))
 		if OS.has_environment("MAP"):
 			net.configure("map", OS.get_environment("MAP"))
 		if OS.has_environment("CODE_FILE"):
@@ -84,7 +89,8 @@ func _run() -> void:
 		await process_frame
 	print("FIGHT %s after %.1f s, seated %s" % [args[1], (Time.get_ticks_msec() - opened) / 1000.0, session.boarding == null])
 	var ai := AiPilot.new("ace", hash(args[1]))
-	session.fly = func(duel: Duel, dt: float) -> ShipInput: return ai.think(duel, session.me, dt)
+	var racer := AiRacer.new("pilot", session.land) if session.race else null
+	session.fly = func(duel: Duel, dt: float) -> ShipInput: return racer.think(session.race, session.me) if racer else ai.think(duel, session.me, dt)
 	var slips: Array[float] = []
 	var foes: Array[float] = []
 	var taken := 0
@@ -99,7 +105,9 @@ func _run() -> void:
 			steps += 1
 			if not hosting:
 				slips.append(session._slips[session.me].length())
-				if session.mine().target >= 0:
+				if session.race:
+					foes.append(session._slips[0].length())
+				elif session.mine().target >= 0:
 					foes.append(session._slips[session.mine().target].length())
 			if pictures and taken < 3 and session.duel.clock > 3.0 + taken * 5.0:
 				await _save(pictures, "net_%s_%d" % [args[0], taken])
@@ -119,6 +127,9 @@ func _run() -> void:
 		args[1], d.score, d.clock, roundi(net.ping * 1000), net.ahead() * 1000.0,
 		slips[slips.size() / 2] if slips else 0.0, slips[int(slips.size() * 0.95)] if slips else 0.0, slips[-1] if slips else 0.0,
 		foes[foes.size() / 2] if foes else 0.0, foes[int(foes.size() * 0.95)] if foes else 0.0, step_time / maxf(steps, 1) * 1000.0, hash(str(Net.totals(d)))])
+	if session.race:
+		print("RACE %s points %s best %s crashes %s left behind %s" % [args[1], session.race.total, session.race.best, session.race.crashes, session.race.dropped])
+		racer.stop()
 	if hosting:
 		await create_timer(3.0).timeout
 	main.menu.back_to_lobby.emit()

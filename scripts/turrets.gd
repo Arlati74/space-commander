@@ -43,7 +43,7 @@ func shift(by: Vector3) -> void:
 func step(duel: Duel, who: int, land: Station, dt: float) -> Array[Dictionary]:
 	var out: Array[Dictionary] = []
 	var target := duel.fighters[who]
-	_step_shots(duel, land, out)
+	_step_shots(duel, who, land, out)
 	_wait -= dt
 	_burn_wait -= dt
 	if target.is_alive():
@@ -155,12 +155,14 @@ static func _touches_beam(ship: FlightModel, land: Station) -> bool:
 
 
 ## The player's shots against turrets and ports.
-func _step_shots(duel: Duel, land: Station, out: Array[Dictionary]) -> void:
+func _step_shots(duel: Duel, who: int, land: Station, out: Array[Dictionary]) -> void:
 	if duel.shots.is_empty():
 		return
-	var ship := duel.fighters[0].flight.position
+	var ship := duel.fighters[who].flight.position
 	var marks := land.zones_near(ship) + land.ports_near(ship)
 	for shot in duel.shots:
+		if shot.owner != who:
+			continue
 		for mark in marks:
 			if land.broken.has(mark.id):
 				continue

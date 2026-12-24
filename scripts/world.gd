@@ -17,7 +17,8 @@ func _init() -> void:
 	use("relay")
 
 
-func use(map: String) -> void:
+## `seed_value` and `start` (in whole-world metres) make the same land for everyone in a race.
+func use(map: String, seed_value := randi() % 1000000, start: Variant = null) -> void:
 	if arena and arena.map == map:
 		return
 	if view:
@@ -25,7 +26,9 @@ func use(map: String) -> void:
 		if arena is Surface:
 			view.queue_free()
 	if Planets.knows(map):
-		var land := Surface.make(randi() % 1000000, Planets.resolve(map))
+		var land := Surface.make(seed_value, Planets.resolve(map))
+		if start != null:
+			land.start_at(start)
 		_show_land(land, land.spawn.origin)
 		return
 	if not _built.has(map):

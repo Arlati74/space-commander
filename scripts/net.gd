@@ -18,14 +18,16 @@ signal closed(reason: String) ## was in a lobby and no longer is
 signal match_started(spec: Dictionary)
 signal news(events: Array) ## what happened in the host's match
 signal player_left(id: int)
+signal pilot_lost(id: int, round_number: int, why: String, points: float) ## host: a guest's ship is gone, in a race
 
 enum Role { NONE, JOINING, GUEST, HOST }
 
-const VERSION := 1 ## raise when older games can no longer play along
+const VERSION := 2 ## raise when older games can no longer play along
 const ASK_PORTS: Array[int] = [47801, 47802, 47803, 47804]
 const GAME_PORTS: Array[int] = [47820, 47821, 47822, 47823]
 const ASK := "SPACE COMMANDER?"
 const MAX_TEAM := 4
+const MODES: Array[String] = ["duel", "race"]
 const FILLS: Array[String] = ["empty", "rookie", "pilot", "ace"]
 const JOIN_SECONDS := 6.0
 const CODE_SECONDS := 24.0 ## with a code there is more to try
@@ -37,11 +39,12 @@ const INPUT := 1
 const STATE := 2
 const SHOTS := 3
 const PING := 4 ## only for relayed players; ENet has its own
+const RACE := 5
 const DIRECT_SECONDS := 4.0 ## for a direct connection, before turning to the relay
 const QUIET_SECONDS := 8.0 ## a relayed player not heard from for this long is gone
 
 var role := Role.NONE
-var lobby := {} ## name, size, wins, map, fill, locked, playing, members
+var lobby := {} ## name, mode, size, wins, gap (in points, for races), map, fill, locked, playing, members
 var my_id := 0
 var opening := 0.0 ## host: seconds before the first countdown, for the opening scene
 var found: Array[Dictionary] = [] ## lobbies seen lately
@@ -76,6 +79,8 @@ var _state: PackedByteArray ## guest: newest state not yet used
 var _state_tick := -1
 var _tick := 0 ## host: steps shared so far, over all matches
 var _shots: Array[Dictionary] = []
+var _flights := {} ## in a race: sender -> [number, packet], the newest not yet used
+var _flight_heard := {} ## and the number of the last one
 
 
 func _init() -> void:
@@ -199,10 +204,12 @@ func _search(dt: float) -> void:
 		var known := found.filter(func(f: Dictionary) -> bool: return f.uid == said.uid)
 		said.seen = 3.5
 		said.name = clean(said.name, 26)
+		if not said.get("mode") in MODES: # games before 0.18 only have duels
+			said.mode = "duel"
 		if known:
 			said.ip = known[0].ip # the same host may answer on several cards
-			for key: String in ["name", "players", "size", "map", "locked", "playing"]:
-				changed = changed or said[key] != known[0][key]
+			for key: String in ["name", "players", "size", "mode", "map", "locked", "playing"]:
+				changed = changed or said.get(key) != known[0].get(key)
 			known[0].merge(said, true)
 		else:
 			said.ip = from
@@ -220,7 +227,7 @@ func _answer_searchers() -> void:
 			continue
 		_answer.set_dest_address(_answer.get_packet_ip(), _answer.get_packet_port())
 		_answer.put_packet(var_to_bytes({"uid": _uid, "v": VERSION, "name": lobby.name, "port": lobby.port, "players": lobby.members.size(),
-			"size": lobby.size, "map": lobby.map, "locked": lobby.locked, "playing": lobby.playing}))
+			"size": lobby.size, "mode": lobby.mode, "map": lobby.map, "locked": lobby.locked, "playing": lobby.playing}))
 
 
 # Joining and leaving ----------------------------------------------------------------
@@ -243,7 +250,7 @@ func host(player: Dictionary) -> bool:
 	my_id = 1
 	_uid = randi() << 8 ^ Time.get_ticks_usec()
 	_password = ""
-	lobby = {"name": "%s's lobby" % player.name, "port": port, "size": 1, "wins": 3, "map": "random", "fill": "empty", "locked": false, "playing": false, "code": "",
+	lobby = {"name": "%s's lobby" % player.name, "port": port, "mode": "duel", "size": 1, "wins": 3, "gap": Race.GAP, "map": "random", "fill": "empty", "locked": false, "playing": false, "code": "",
 		"members": [_member(1, player, 0)]}
 	_answer = PacketPeerUDP.new()
 	for p in ASK_PORTS:
@@ -337,13 +344,15 @@ func _fail(reason: String) -> void:
 
 # In the lobby -------------------------------------------------------------------------
 
-## Host only: changes one of size, wins, map or fill.
+## Host only: changes one of mode, size, wins, gap, map or fill.
 func configure(key: String, value: Variant) -> void:
 	if role != Role.HOST or lobby.playing:
 		return
 	if key == "size":
 		value = maxi(clampi(value, 1, MAX_TEAM), ceili(lobby.members.size() / 2.0))
 	lobby[key] = value
+	if key == "mode":
+		lobby.map = Planets.RANDOM if value == "race" else "random"
 	if key == "size":
 		_even_out()
 	_share_lobby()
@@ -404,7 +413,11 @@ func start_match() -> void:
 					guns.append("pulse" if slot % 3 == 0 else ["pulse", "repeater", "cannon"].pick_random())
 				fighters.append({"id": 0, "name": "%s %d" % [AiPilot.SKILLS[lobby.fill].name, n + 1], "team": side, "ship": ship, "guns": guns,
 					"skin": Skins.BY_SHIP[ship].pick_random().id, "number": randi_range(1, Skins.HIGHEST)})
-	var spec := {"seed": randi(), "map": Maps.resolve(lobby.map), "wins": lobby.wins, "fill": lobby.fill, "fighters": fighters, "opening": opening}
+	var racing: bool = lobby.mode == "race"
+	var spec := {"seed": randi(), "mode": lobby.mode, "map": Planets.resolve(lobby.map) if racing else Maps.resolve(lobby.map), "wins": lobby.wins, "fill": lobby.fill, "fighters": fighters, "opening": opening}
+	if racing:
+		spec.gap = lobby.gap
+		spec.start = Race.find_start(Surface.make(spec.seed, spec.map), Vector3.ZERO)
 	lobby.playing = true
 	_end_match()
 	_share_lobby()
@@ -432,6 +445,8 @@ func _end_match() -> void:
 	_last_input.clear()
 	_sent.clear()
 	_shots.clear()
+	_flights.clear()
+	_flight_heard.clear()
 	_ready_ids.clear()
 	_count = 0
 	_state = PackedByteArray()
@@ -499,6 +514,7 @@ func _take(from: int, packet: PackedByteArray) -> void:
 		INPUT: _take_inputs(from, body)
 		STATE: _take_state(body)
 		SHOTS: _take_shots(body)
+		RACE: _take_flights(from, body)
 
 
 func _take_relayed(from: int, packet: PackedByteArray) -> void:
@@ -622,6 +638,9 @@ func _hear_guest(id: int, said: Dictionary) -> void:
 	match said.say:
 		"ready":
 			_ready_ids[id] = true
+		"lost":
+			if said.get("round") is int and said.get("why") is String and said.get("points") is float and is_finite(said.points):
+				pilot_lost.emit(id, said.round, said.why, said.points)
 		"player":
 			var player: Variant = check_player(said.get("player"))
 			if player != null:
@@ -696,14 +715,19 @@ static func check_number(n: Variant) -> int:
 
 
 static func check_lobby(l: Dictionary) -> bool:
-	if not _fits(l, {"name": TYPE_STRING, "size": TYPE_INT, "wins": TYPE_INT, "map": TYPE_STRING, "fill": TYPE_STRING, "locked": TYPE_BOOL, "playing": TYPE_BOOL, "members": TYPE_ARRAY}):
+	if not _fits(l, {"name": TYPE_STRING, "mode": TYPE_STRING, "size": TYPE_INT, "wins": TYPE_INT, "gap": TYPE_INT, "map": TYPE_STRING, "fill": TYPE_STRING, "locked": TYPE_BOOL, "playing": TYPE_BOOL, "members": TYPE_ARRAY}):
 		return false
-	return l.size in range(1, MAX_TEAM + 1) and l.fill in FILLS and l.members.size() <= MAX_TEAM * 2 \
+	return l.mode in MODES and l.size in range(1, MAX_TEAM + 1) and l.fill in FILLS and l.members.size() <= MAX_TEAM * 2 \
 		and l.members.all(func(m: Variant) -> bool: return m is Dictionary and m.get("id") is int and m.get("team") in [0, 1] and check_player(m) != null)
 
 
 static func check_spec(s: Dictionary) -> bool:
-	if not _fits(s, {"seed": TYPE_INT, "map": TYPE_STRING, "wins": TYPE_INT, "fighters": TYPE_ARRAY}) or not s.map in Maps.IDS:
+	if not _fits(s, {"seed": TYPE_INT, "mode": TYPE_STRING, "map": TYPE_STRING, "wins": TYPE_INT, "fighters": TYPE_ARRAY}):
+		return false
+	if s.mode == "race":
+		if not s.map in Planets.IDS or not s.get("gap") is int or s.gap <= 0 or not Race.good_start(s.get("start")):
+			return false
+	elif not s.map in Maps.IDS:
 		return false
 	return s.fighters.size() in range(2, MAX_TEAM * 2 + 1) \
 		and s.fighters.all(func(f: Variant) -> bool: return f is Dictionary and f.get("id") is int and f.get("team") in [0, 1] and check_player(f) != null)
@@ -790,6 +814,64 @@ func _take_shots(body: PackedByteArray) -> void:
 		if b.get_available_bytes() < 42:
 			return
 		_shots.append(Wire.get_shot(b))
+
+
+# During a race: both ---------------------------------------------------------------------------------
+
+## Guest: how one's own ship flies. Call it every step; every other one is sent.
+func tell_flight(race: Race) -> void:
+	_count += 1
+	if _count % 2 == 0 and race.mine_flies():
+		_send(1, _flight_packet(race, _count, [race.seat]), MultiplayerPeer.TRANSFER_MODE_UNRELIABLE, 2)
+
+
+## Guest: one's own ship is gone.
+func tell_lost(race: Race) -> void:
+	_say(1, {"say": "lost", "round": race.round_index, "why": race.fate[race.seat], "points": race.points[race.seat]})
+
+
+## Host: what was decided, and how everyone flies.
+func share_race(race: Race) -> void:
+	_tick += 1
+	var told := race.events.filter(func(e: Dictionary) -> bool: return e.type in ["round", "count", "go", "destroyed", "round_over", "finished"])
+	if told:
+		for id: int in _queues:
+			_say(id, {"say": "news", "events": told})
+	if _tick % 2 == 0 and not _queues.is_empty():
+		_to_all(_flight_packet(race, _tick, range(race.fighters.size())), 2)
+
+
+static func _flight_packet(race: Race, number: int, who: Array) -> PackedByteArray:
+	var b := StreamPeerBuffer.new()
+	b.put_u8(RACE)
+	b.put_u32(number)
+	for i: int in who:
+		race.put_flight(b, i)
+	return b.data_array
+
+
+func _take_flights(from: int, body: PackedByteArray) -> void:
+	if role == Role.HOST and not _queues.has(from) or body.size() < 4:
+		return
+	var number := body.decode_u32(0)
+	if number > _flight_heard.get(from, 0):
+		_flight_heard[from] = number
+		_flights[from] = body
+
+
+## Puts other ships where they are said to be. A guest is only believed about their own.
+func place_flights(race: Race, ids: Array[int]) -> Array[int]:
+	var moved: Array[int] = []
+	for from: int in _flights:
+		var b := StreamPeerBuffer.new()
+		b.data_array = _flights[from]
+		b.seek(4)
+		while b.get_available_bytes() >= Race.FLIGHT_BYTES:
+			var i := race.get_flight(b, func(who: int) -> bool: return role == Role.GUEST or ids[who] == from)
+			if i >= 0:
+				moved.append(i)
+	_flights.clear()
+	return moved
 
 
 # During a match: host --------------------------------------------------------------------------

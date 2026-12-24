@@ -111,11 +111,15 @@ func show_lobbies(problem := "") -> void:
 		var b := _button("", Vector2(620 - i * 16, 250 + i * 104), Vector2(1180, 92), func() -> void: _enter(l))
 		_keyed(b, "lobby %d" % l.uid)
 		var state := "OTHER GAME VERSION" if not same else "IN A MATCH" if l.playing else "FULL" if l.players >= l.size * 2 else ""
-		for part: Array in [[l.name.to_upper(), 40, 28, Ui.WHITE], ["%dV%d" % [l.size, l.size], 36, 560, Ui.ICE], [Maps.title(l.map), 30, 650, Ui.ICE],
+		for part: Array in [[l.name.to_upper(), 40, 28, Ui.WHITE], ["%dV%d" % [l.size, l.size], 36, 560, Ui.ICE], [_place_title(l), 30, 650, Ui.ICE],
 				["%d / %d" % [l.players, l.size * 2], 36, 860, Ui.WHITE], ["PASSWORD" if l.locked else "OPEN", 30, 960, Ui.ORANGE if l.locked else Ui.ICE]]:
 			var text := Ui.label(part[0], part[1], part[3], Ui.STRONG)
 			_put(text, Vector2(part[2], 46 - part[1] * 0.62), b)
 			_tint_on_focus(b, text, part[3])
+		if l.mode == "race":
+			var what := Ui.label("LOW FLYING RACE", 20, Ui.ORANGE, Ui.STRONG)
+			_put(what, Vector2(640, 60), b)
+			_tint_on_focus(b, what, Ui.ORANGE)
 		if state:
 			var note := Ui.label(state, 22, Ui.RED, Ui.STRONG)
 			_put(note, Vector2(960, 60), b)
@@ -210,33 +214,38 @@ func show_lobby() -> void:
 
 	# Settings, which only the host can change
 	var picture := TextureRect.new()
-	picture.texture = Maps.picture(l.map, settings.realistic)
+	var racing: bool = l.mode == "race"
+	picture.texture = Planets.picture(l.map, settings.realistic) if racing else Maps.picture(l.map, settings.realistic)
 	picture.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	picture.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
 	picture.mouse_filter = MOUSE_FILTER_IGNORE
-	picture.size = Vector2(440, 236 if not Internet.available() else 174)
-	_put(picture, Vector2(140, 226))
 	var step := func(all: Array, now: Variant, way: int) -> Variant: return all[posmod(all.find(now) + way, all.size())]
-	var maps: Array[String] = ["random"]
-	maps.append_array(Maps.IDS)
+	var maps: Array[String] = [Planets.RANDOM if racing else "random"]
+	maps.append_array(Planets.IDS if racing else Maps.IDS)
 	var fills := {"empty": "LEFT EMPTY", "rookie": "ROOKIE AI", "pilot": "PILOT AI", "ace": "ACE AI"}
 	var rows := [
+		["mode", "MODE", "RACE" if racing else "DUEL", func(w: int) -> void: net.configure("mode", step.call(Net.MODES, l.mode, w))],
 		["size", "TEAMS", "%dV%d" % [l.size, l.size], func(w: int) -> void: net.configure("size", step.call([1, 2, 3, 4], l.size, w))],
-		["map", "MAP", Maps.title(l.map), func(w: int) -> void: net.configure("map", step.call(maps, l.map, w))],
+		["map", "PLANET" if racing else "MAP", _place_title(l), func(w: int) -> void: net.configure("map", step.call(maps, l.map, w))],
 		["wins", "ROUNDS TO WIN", "%d" % l.wins, func(w: int) -> void: net.configure("wins", step.call(MATCH_WINS, l.wins, w))],
 		["fill", "EMPTY SEATS", fills[l.fill], func(w: int) -> void: net.configure("fill", step.call(Net.FILLS, l.fill, w))],
 		["password", "PASSWORD", "SET" if l.locked else "NONE", func(_w: int) -> void: _set_password.call_deferred()],
 	]
+	if racing:
+		rows.insert(3, ["gap", "OUT WHEN BEHIND BY", "%d" % l.gap, func(w: int) -> void: net.configure("gap", step.call(Race.GAPS, l.gap, w))])
 	if Internet.available():
 		var code: String = l.get("code", "") if l.get("code") is String else ""
 		var shown := "COPIED" if code != "" and code == _copied else code if code else "ONE MOMENT..." if net.internet.trying or not hosting else "NO CONNECTION"
 		rows.push_front(["code", "JOIN CODE", shown, func(_w: int) -> void: _copy_code(code)])
-	var top := 796 - rows.size() * 62
+	const APART := 56
+	var top := 800 - rows.size() * APART
+	picture.size = Vector2(440, top - 246)
+	_put(picture, Vector2(140, 226))
 	for i in rows.size():
 		var row := OptionRow.new(rows[i][1], func() -> String: return rows[i][2])
 		row.stepped.connect(rows[i][3])
 		row.arrows = rows[i][0] != "code"
-		_add_row(row, Vector2(110 - i * 10, top + i * 62), 640)
+		_add_row(row, Vector2(110 - i * 10, top + i * APART), 640)
 		_keyed(row, rows[i][0])
 		if rows[i][0] != "code" and (not hosting or l.playing):
 			row.disabled = true
@@ -267,6 +276,8 @@ func show_lobby() -> void:
 			if m.id == 1:
 				_put(Ui.label("HOST", 24, Ui.DIM, Ui.STRONG), Vector2(390, 14), card)
 
+	if racing:
+		_put(Ui.label("SCORE FOR DARING FLYING. CRASH, OR FALL TOO FAR BEHIND, AND YOU ARE OUT", 26, Ui.ICE, Ui.STRONG), Vector2(850, 780))
 	var why := net.not_ready()
 	var first: Button
 	if hosting:
@@ -285,6 +296,10 @@ func show_lobby() -> void:
 	_footer([["accept", "SELECT"], ["back", "LEAVE"]])
 	var again := _find_key(had)
 	_focus(again if again else first if first and why == "" else _find_key("size") if hosting and not l.playing else ship)
+
+
+static func _place_title(l: Dictionary) -> String:
+	return Planets.title(l.map) if l.mode == "race" else Maps.title(l.map)
 
 
 ## Shows for a moment that it worked, and then the code again.

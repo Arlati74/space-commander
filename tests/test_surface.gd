@@ -2,7 +2,6 @@ extends SceneTree
 ## Is the endless canyon fun to fly? A simple pilot follows it at full speed.
 ## godot --headless --path . -s tests/test_surface.gd
 
-const CanyonPilot := preload("res://tests/canyon_pilot.gd")
 const DT := 1.0 / 60.0
 var failures := 0
 var detailed := "real" in OS.get_cmdline_user_args() ## the finer ground of the realistic style

@@ -44,6 +44,8 @@ func _init() -> void:
 
 ## Everything in flight goes along when the world is moved under the ship.
 func shift(by: Vector3) -> void:
+	for left in _wrecks:
+		left.shift(by)
 	for bit in _bits:
 		bit.position += by
 	for puff in _dust:

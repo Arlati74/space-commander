@@ -77,6 +77,12 @@ func _add(mesh: Mesh, at: Vector3, basis: Basis, drift: Vector3, radius: float) 
 	return piece
 
 
+func shift(by: Vector3) -> void:
+	for piece in pieces:
+		piece.body.position += by
+		piece.node.position += by
+
+
 func _up() -> Vector3:
 	return Vector3.UP if _land else Vector3.ZERO
 
