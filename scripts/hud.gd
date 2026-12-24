@@ -123,6 +123,8 @@ func _draw() -> void:
 			return
 	if me.is_alive():
 		if session.land:
+			if session.race:
+				_others()
 			_height(mid)
 			_turret_warning(mid)
 			_callouts(mid)
@@ -141,11 +143,12 @@ func _draw() -> void:
 		_damage_arcs(mid)
 		if not session.land and me.flight.position.length() > Arena.RADIUS and fmod(Time.get_ticks_msec() / 1000.0, 0.6) < 0.4:
 			_text(Vector2(mid.x, 230), "LEAVING ARENA - TURN BACK", 44, Ui.RED, 0.5, Ui.STRONG)
-	elif session.crash_age >= 0.0 and (session.land or session.crash_age < Session.WRECK_WATCH):
+	elif session.filming():
 		_crash(session.crash_age)
 	elif session.watching >= 0:
-		_text(Vector2(mid.x, size.y - 90), "WATCHING " + session.duel.fighters[session.watching].title.to_upper(), 40, FRIEND, 0.5, Ui.TITLE)
-		_text(Vector2(mid.x, size.y - 54), "%s  NEXT" % session.controls.hint("target"), 26, Ui.DIM, 0.5)
+		_text(Vector2(mid.x, size.y - 90), "WATCHING " + session.duel.fighters[session.watching].title.to_upper(), 40, FRIEND if session.duel.fighters[session.watching].team == session.mine().team else Ui.RED, 0.5, Ui.TITLE)
+		if session.duel.fighters.size() > 2:
+			_text(Vector2(mid.x, size.y - 54), "%s  NEXT" % session.controls.hint("target"), 26, Ui.DIM, 0.5)
 	if session.online and scene == null and session.duel.phase == Duel.Phase.COUNTDOWN and session.duel.phase_left > Duel.COUNTDOWN + 0.3:
 		_text(Vector2(mid.x, mid.y - 200), "WAITING FOR THE OTHER PILOTS", 34, Ui.ICE, 0.5)
 	_scoreboard(mid)
@@ -156,9 +159,9 @@ func _draw() -> void:
 	if _big_left > 0.0:
 		_text(Vector2(mid.x, mid.y - 130), _big, 150, Color(_big_color, minf(_big_left * 3.0, 1.0)), 0.5, Ui.TITLE)
 	if session.settings.show_fps:
-		var lag := "   %d MS" % roundi(session.net.ping * 1000.0) if session.duel.predicting >= 0 else ""
+		var lag := "   %d MS" % roundi(session.net.ping * 1000.0) if session.online and not session.net.is_host() else ""
 		_text(Vector2(size.x - 24, 40), "%d FPS%s" % [Engine.get_frames_per_second(), lag], 26, Ui.DIM, 1.0)
-	if session.settings.show_help and not (session.land and session.crash_age >= 0.0):
+	if session.settings.show_help and not (session.land and session.filming()):
 		_help()
 
 
@@ -183,7 +186,7 @@ func _crash(age: float) -> void:
 	if glare > 0.0:
 		draw_rect(Rect2(Vector2.ZERO, size), Color(1.0, lerpf(0.55, 0.97, glare), lerpf(0.25, 0.88, glare), glare * 0.95))
 	if session.land:
-		_bars(126.0 * smoothstep(0.05, 0.3, age), true)
+		_bars(126.0 * smoothstep(0.05, 0.3, age), session.race == null)
 
 
 ## The instruments come on one after another. True once they all work as usual.
@@ -343,7 +346,8 @@ func _others() -> void:
 		var color := Color(FRIEND if friendly else Ui.RED, 0.85)
 		var p: Vector2 = spot + Vector2(0, -26)
 		draw_colored_polygon(PackedVector2Array([p, p + Vector2(-8, -11), p + Vector2(8, -11)]), color)
-		_text(p + Vector2(0, -18), f.title.to_upper(), 22, color, 0.5)
+		var away := "  %d M" % roundi(session.places[i].origin.distance_to(session.places[session.me].origin)) if session.race else ""
+		_text(p + Vector2(0, -18), f.title.to_upper() + away, 22, color, 0.5)
 
 
 func _target(mid: Vector2) -> void:
@@ -508,16 +512,17 @@ func _callouts(mid: Vector2) -> void:
 		var seen := clampf((1.8 - t.age) * 2.5, 0.0, 1.0) * (1.0 - 0.35 * i)
 		var font_size := roundi((58 if t.big else 46) * (1.0 if i == 0 else 0.7) * (1.0 + 0.35 * arrive))
 		var color := Ui.ORANGE if t.big else Ui.WHITE if i == 0 else Ui.ICE
-		_text(Vector2(mid.x, mid.y - 334 - i * 46), t.text, font_size, Color(color, seen), 0.5, Ui.TITLE)
+		_text(Vector2(mid.x, mid.y - (274 if session.race else 334) - i * 46), t.text, font_size, Color(color, seen), 0.5, Ui.TITLE)
 
 
 ## Score, best score, and the combo with its time running out.
 func _score() -> void:
 	var low := session.low
-	var x := 390.0
+	var x := 64.0 if session.race else 390.0
 	var points := roundi(low.score)
 	_text(Vector2(x, 76), "SCORE  %d" % points, roundi(44 + 8 * _score_bump), Ui.WHITE.lerp(Ui.ORANGE, _score_bump), 0.0, Ui.TITLE)
-	_text(Vector2(x, 116), "BEST  %d" % maxi(session.settings.best_score, points), 32, Ui.DIM)
+	if session.race == null:
+		_text(Vector2(x, 116), "BEST  %d" % maxi(session.settings.best_score, points), 32, Ui.DIM)
 	if low.combo > 0:
 		_text(Vector2(x, 164), "COMBO x%d" % low.combo_times(), 36, Ui.ORANGE, 0.0, Ui.TITLE)
 		_bar(x, 174, 150, 8, low.combo_left / LowRun.COMBO_SECONDS, Ui.ORANGE)
@@ -544,6 +549,15 @@ func _canyon_map(at: Vector2, w: float, tilt: float) -> void:
 	for spot in _map_spots:
 		draw_rect(Rect2(at + (spot - Vector2(0.5, 0.5)) * Vector2(cell, cell * tilt), Vector2(cell, cell * tilt)), Color(Ui.ORANGE, 0.55))
 	_map_obstacles(at, w, tilt, Vector2(place.origin.x, place.origin.z), right, ahead)
+	if session.race: # the others, at the edge if they are farther off
+		for i in session.places.size():
+			var f := session.duel.fighters[i]
+			if i != session.me and f.is_alive():
+				var off := session.places[i].origin - place.origin
+				var spot := (Vector2(off.x, off.z) / MAP_RANGE).limit_length(0.94)
+				var p := at + Vector2(spot.dot(right), -spot.dot(ahead) * tilt) * w
+				draw_circle(p, 7.0, Ui.INK, true, -1.0, true)
+				draw_circle(p, 5.0, FRIEND if f.team == session.mine().team else Ui.RED, true, -1.0, true)
 	draw_colored_polygon(PackedVector2Array([at + Vector2(0, -8), at + Vector2(7, 6), at + Vector2(-7, 6)]), Ui.WHITE)
 
 
@@ -633,8 +647,40 @@ func _damage_arcs(mid: Vector2) -> void:
 		draw_arc(mid, 215.0, angle - 0.32, angle + 0.32, 20, Color(Ui.RED, minf(h.left * 1.6, 0.9)), 10.0, true)
 
 
+## Who is ahead in a race, as a bar between both sides. Full to one end, and that side is out.
+func _tug(mid: Vector2) -> void:
+	var race := session.race
+	var ours := [-INF, -INF] # best points still flying on each side
+	for i in race.points.size():
+		if race.fighters[i].is_alive():
+			var side := int(race.fighters[i].team != session.mine().team)
+			ours[side] = maxf(ours[side], race.points[i])
+	var flying := session.mine().is_alive()
+	var mine: float = race.points[session.me] if flying else ours[0]
+	if mine == -INF or ours[1] == -INF:
+		return
+	var lead: float = mine - ours[1]
+	var share := clampf(lead / race.gap, -1.0, 1.0)
+	const HALF := 260.0
+	var y := 104.0
+	var danger := share < -Race.LATE
+	var blink := danger and fmod(Time.get_ticks_msec() / 1000.0, 0.4) < 0.2
+	var color := FRIEND if share >= 0.0 else Ui.WHITE if blink else Ui.RED if danger else Ui.ORANGE
+	_slab(mid.x - HALF, y, HALF * 2.0, 16, Color(0.03, 0.06, 0.13, 0.7))
+	if absf(share) > 0.004:
+		# It grows from the middle towards the side that is winning
+		_slab(mid.x - HALF * maxf(share, 0.0), y, HALF * absf(share), 16, color)
+	_slab(mid.x - 2, y - 5, 4, 26, Ui.WHITE)
+	var text := "EVEN" if absf(lead) < 0.5 else "%d AHEAD" % roundi(lead) if lead > 0.0 else "%d BEHIND" % roundi(-lead)
+	_text(Vector2(mid.x, y + 50), ("CATCH UP!  " if danger else "") + text, 34 if danger else 30, color, 0.5, Ui.TITLE)
+	_text(Vector2(mid.x + HALF + 18, y + 16), "OUT AT %d" % race.gap, 22, Ui.DIM)
+
+
 func _scoreboard(mid: Vector2) -> void:
-	if session.land:
+	if session.race:
+		_score()
+		_tug(mid)
+	elif session.land:
 		_text(Vector2(64, 76), "LOW RUN  %.1f KM" % (session.run / 1000.0), 44, Ui.ORANGE, 0.0, Ui.TITLE)
 		_text(Vector2(64, 116), "BEST  %.1f KM" % (maxf(session.settings.best_run, session.run) / 1000.0), 32, Ui.DIM)
 		_score()

@@ -1,5 +1,6 @@
+class_name CanyonPilot
 extends RefCounted
-## A simple pilot that follows the canyons, for tests. Looks a second and a half ahead
+## A simple pilot that follows the canyons, for tests and for the AIs in a race. Looks a second and a half ahead
 ## and picks a way round, under or over what stands there, as a person would.
 
 const ASIDE: Array[float] = [-88.0, -66.0, -44.0, -22.0, 0.0, 22.0, 44.0, 66.0, 88.0]
@@ -21,9 +22,15 @@ static func think(land: Surface, f: FlightModel, boost: bool) -> ShipInput:
 	if plan == null or plan.age >= EVERY or f.position.distance_to(plan.points[0] - land.shift()) > 150.0:
 		if _plans.size() > 8:
 			_plans.clear()
-		plan = _look_ahead(land, f, speed, plan)
+		plan = look_ahead(land, f.position, f.velocity, f.forward(), plan, Solid.clock)
 		_plans[f] = plan
 	plan.age += 1
+	return steer(land, f, plan, boost)
+
+
+## The command that follows a plan.
+static func steer(land: Surface, f: FlightModel, plan: Plan, boost: bool) -> ShipInput:
+	var speed := f.velocity.length()
 	var goal := _along(plan, f.position + land.shift(), maxf(speed * (0.42 + clampf(speed - 350.0, 0.0, 350.0) * 0.0006), 85.0)) - land.shift()
 	var want := (goal - f.position).normalized()
 	# Point past it, as the ship slides: its speed follows the nose only slowly.
@@ -62,11 +69,13 @@ static func _along(plan: Plan, from: Vector3, far: float) -> Vector3:
 
 
 ## Finds the cheapest way through a grid of places across the canyon, layer by layer.
-static func _look_ahead(land: Surface, f: FlightModel, speed: float, before: Plan) -> Plan:
+## It takes some milliseconds, and may run on another thread if nobody else uses `land` meanwhile.
+static func look_ahead(land: Surface, position: Vector3, velocity: Vector3, forward: Vector3, before: Plan, clock: float) -> Plan:
+	var speed := velocity.length()
 	var step := clampf(speed * 0.24, 50.0, 150.0)
 	var things: Array[Surface.Obstacle] = []
-	var middle := land.canyon_ahead(f.position, f.velocity if speed > 40.0 else f.forward(), 1.0)
-	var heading := f.velocity if speed > 40.0 else f.forward()
+	var middle := land.canyon_ahead(position, velocity if speed > 40.0 else forward, 1.0)
+	var heading := velocity if speed > 40.0 else forward
 	var count := ASIDE.size() * UP.size()
 	var layers: Array[PackedVector3Array] = []
 	var came: Array[PackedInt32Array] = []
@@ -81,8 +90,7 @@ static func _look_ahead(land: Surface, f: FlightModel, speed: float, before: Pla
 			heading = next - middle
 			middle = next
 			# Moving things are judged by where they will be on arrival.
-			var now_is := Solid.clock
-			Solid.clock += middle.distance_to(f.position) / maxf(speed, 100.0)
+			var time := clock + middle.distance_to(position) / maxf(speed, 100.0)
 			for o in land.near(middle):
 				if o not in things:
 					things.append(o)
@@ -109,11 +117,10 @@ static func _look_ahead(land: Surface, f: FlightModel, speed: float, before: Pla
 					if part.hard and minf(a, b) < size + 25.0 and maxf(a, b) > -size - 25.0:
 						for n in count:
 							if tight[n] > 0.0:
-								tight[n] = minf(tight[n], part.gap(places[n] - foot).w)
-			Solid.clock = now_is
+								tight[n] = minf(tight[n], part.gap_at(places[n] - foot, time).w)
 		var now := PackedFloat32Array()
 		var from := PackedInt32Array()
-		var meant := _along(before, f.position + land.shift(), places[count / 2].distance_to(f.position)) - land.shift() if before else Vector3.INF
+		var meant := _along(before, position + land.shift(), places[count / 2].distance_to(position)) - land.shift() if before else Vector3.INF
 		for n in count:
 			var column := n % ASIDE.size()
 			var row := n / ASIDE.size()
@@ -125,7 +132,7 @@ static func _look_ahead(land: Surface, f: FlightModel, speed: float, before: Pla
 			var best := INF
 			var by := 0
 			if layer == 0: # how far off where the ship is going anyway
-				var there := f.position + f.velocity.normalized() * (places[n] - f.position).length()
+				var there := position + velocity.normalized() * (places[n] - position).length()
 				best = pow(there.distance_to(places[n]) / step, 2.0) * 160.0 * maxf(speed / 320.0, 1.0)
 			else:
 				for y in range(maxi(row - 2, 0), mini(row + 3, UP.size())):
@@ -148,5 +155,5 @@ static func _look_ahead(land: Surface, f: FlightModel, speed: float, before: Pla
 	for layer in range(LAYERS - 1, -1, -1):
 		plan.points.push_front(layers[layer][at] + land.shift())
 		at = came[layer][at]
-	plan.points.push_front(f.position + land.shift())
+	plan.points.push_front(position + land.shift())
 	return plan

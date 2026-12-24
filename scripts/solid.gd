@@ -88,9 +88,14 @@ func soft() -> Solid:
 
 ## How far a place is from the surface (negative inside), and the way out: (x, y, z, distance).
 func gap(p: Vector3) -> Vector4:
+	return gap_at(p, clock)
+
+
+## The same at another time, for who has to plan ahead.
+func gap_at(p: Vector3, time: float) -> Vector4:
 	if motion == null:
 		return _gap(p)
-	var pose := motion.pose(clock)
+	var pose := motion.pose(time)
 	var g := _gap(pose.affine_inverse() * p)
 	var out := pose.basis * Vector3(g.x, g.y, g.z)
 	return Vector4(out.x, out.y, out.z, g.w)

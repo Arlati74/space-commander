@@ -344,7 +344,7 @@ func show_pause(practice: bool, online := false) -> void:
 	_open("pause", true, func() -> void: resume.emit())
 	_put(Ui.label("MATCH MENU" if online else "PAUSED", 130, Ui.WHITE, Ui.TITLE), Vector2(110, 120))
 	if online:
-		_put(Ui.label("THE FIGHT GOES ON WHILE THIS IS OPEN", 32, Ui.ORANGE, Ui.STRONG), Vector2(122, 280))
+		_put(Ui.label("THE MATCH GOES ON WHILE THIS IS OPEN", 32, Ui.ORANGE, Ui.STRONG), Vector2(122, 280))
 	var rows: Array[Button] = [_button("RESUME", Vector2(110, 340), Vector2(480, 84), func() -> void: resume.emit())]
 	if not online:
 		rows.append(_button("RESTART" if practice else "RESTART MATCH", Vector2(94, 440), Vector2(480, 72), func() -> void: restart.emit()))
@@ -358,10 +358,13 @@ func show_pause(practice: bool, online := false) -> void:
 
 func show_results(won: bool, duel: Duel, me: int, online := false) -> void:
 	_open("results", true)
+	var race := duel as Race
 	var ours := duel.fighters[me].team
 	_put(Ui.label("VICTORY" if won else "DEFEATED", 150, Ui.ORANGE if won else Ui.RED, Ui.TITLE), Vector2(110, 40))
-	_put(Ui.label("%d - %d     FIGHT TIME %s" % [duel.score[ours], duel.score[1 - ours], Hud.clock_text(duel.clock)], 48, Ui.WHITE, Ui.TITLE), Vector2(122, 212))
+	_put(Ui.label("%d - %d     %s TIME %s" % [duel.score[ours], duel.score[1 - ours], "RACE" if race else "FIGHT", Hud.clock_text(duel.clock)], 48, Ui.WHITE, Ui.TITLE), Vector2(122, 212))
 	var columns := {"KILLS": 620.0, "DEATHS": 770.0, "DAMAGE": 930.0, "ACCURACY": 1110.0}
+	if race:
+		columns = {"POINTS": 620.0, "BEST ROUND": 790.0, "CRASHES": 970.0, "LEFT BEHIND": 1110.0}
 	for title: String in columns:
 		_put(Ui.label(title, 27, Ui.DIM, Ui.STRONG), Vector2(columns[title], 300))
 	var y := 340.0
@@ -374,6 +377,8 @@ func show_results(won: bool, duel: Duel, me: int, online := false) -> void:
 			_put(Ui.label(f.title.to_upper(), 36, color, Ui.STRONG), Vector2(122, y))
 			_put(Ui.label(f.stats.display_name, 30, Ui.DIM, Ui.STRONG), Vector2(430, y + 4))
 			var numbers := ["%d" % f.kills, "%d" % f.deaths, "%d" % roundi(f.damage_dealt), "%d%%" % roundi(_accuracy(f))]
+			if race:
+				numbers = ["%d" % roundi(race.total[i]), "%d" % roundi(race.best[i]), "%d" % race.crashes[i], "%d" % race.dropped[i]]
 			for n in 4:
 				_put(Ui.label(numbers[n], 36, Ui.WHITE, Ui.STRONG), Vector2(columns.values()[n], y))
 			y += 46

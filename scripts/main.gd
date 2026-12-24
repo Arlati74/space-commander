@@ -180,7 +180,7 @@ func _command(action: String) -> void:
 	if session.boarding and action != "pause":
 		session.skip_boarding()
 		return
-	if session.land and session.crash_age >= 0.0 and action != "pause":
+	if session.land and session.race == null and session.crash_age >= 0.0 and action != "pause":
 		if action in ["fire", "reset"]:
 			session.skip_crash()
 		return

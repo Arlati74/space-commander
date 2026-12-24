@@ -4,6 +4,7 @@ Space duels with six degrees of freedom. Godot 4.8, no plugins.
 - Duels against the AI, or 1v1 up to 4v4 over the local network or the internet, where friends join with a code
 - Free flight and race courses on seven space maps, from a relay station to a shattered dome city and a warship in six pieces
 - Low flying over endless canyons and mountains on five planets, with arches, wrecks and other things to fly through, and a score for close calls
+- Races in low flying against friends or AIs: everyone earns points for daring, and whoever crashes or falls too far behind is out
 - The Death Star, also for low flying: endless trenches full of machines, with zones where turrets lock on and shoot
 - Your pilot walks up and climbs aboard before a match (skip it with any button, or switch it off in settings)
 - Nine decals for each ship, in any three colors you like, and your own number on the hull
@@ -21,6 +22,7 @@ Rules (no nodes, so they can run on a server or in tests):
 - `arena.gd` solid objects, gates and spawn points; `maps.gd` the maps in space, with `dome.gd` and `titan.gd` for the two big ones, made of `piece.gd` parts
 - `surface.gd` the endless land for low flying; `planets.gd` shape and colours of each planet
 - `features.gd` picks the obstacles there; `rock_features.gd` and `landmarks.gd` make them out of `solid.gd` parts; `low_run.gd` scores the flying
+- `race.gd` races between players in low flying; `ai_racer.gd` flies for the AIs, with `canyon_pilot.gd` finding the way
 - `scenery.gd` small things on the land that are not solid
 - `net.gd` lobbies and matches; `wire.gd` what is sent; `internet.gd` finds players by code and connects them through home routers, with `stun.gd`; `meeting/` is the small service they meet at
 
@@ -35,14 +37,14 @@ Picture and sound:
 - `wreck.gd` what is left of a destroyed ship: its hull cut into burning pieces; `blaze.gd` fire and smoke
 - `style.gd` switches between the two looks; `real_surface_view.gd` and `shaders/real_*` draw the realistic one
 
-Tests (also `test_livery.gd`, `test_low_run.gd`, `test_turrets.gd`, `test_surface.gd`, and `test_low.gd` with a display): `godot --headless --path . -s tests/test_flight.gd` and `tests/test_duel.gd`. `test_surface.gd -- PLANET real` tests the finer ground of the realistic look. With a display:
+Tests (also `test_livery.gd`, `test_race.gd`, `test_low_run.gd`, `test_turrets.gd`, `test_surface.gd`, and `test_low.gd` with a display): `godot --headless --path . -s tests/test_flight.gd` and `tests/test_duel.gd`. `test_surface.gd -- PLANET real` tests the finer ground of the realistic look. With a display:
 `-s tests/test_play.gd -- PICTURE_FOLDER` plays from the title page to the results, and
 `-s tests/test_controls.gd -- PICTURE_FOLDER` covers the controller, settings and rebinding, and
 `-s tests/test_style.gd -- PICTURE_FOLDER` switches looks everywhere, and
 `-s tests/test_turbines.gd -- [real] PICTURE_FOLDER` watches the wind turbines turn, and
 `-s tests/test_boarding.gd -- PICTURE_FOLDER` plays the opening scene.
 Balance: `-s tests/balance.gd -- ships 1` (or `guns`, `skill`) lets the AI fight itself.
-LAN match between several copies: `tools/net_match.sh GODOT FOLDER`. Internet match between two pretend homes: `tools/home_routers.sh`.
+LAN match between several copies: `tools/net_match.sh GODOT FOLDER` (add `MODE=race` in front for a race). Internet match between two pretend homes: `tools/home_routers.sh`.
 Menu pictures come from `tools/make_map_pictures.gd` and `tools/make_planet_pictures.gd` (add `-- real` for the realistic ones, and names of maps to redo only those).
 See all paint jobs side by side: `tools/make_skin_pictures.gd` (its first lines explain how).
 Textures come from `tools/make_textures.py`.

@@ -30,6 +30,7 @@ var next_gate := 0
 var lap := -1.0
 var land: Surface ## when flying low over a planet, else null
 var run := 0.0 ## metres flown low since the last crash
+var race: Race ## the same as `duel` while racing low, else null
 var low := LowRun.new() ## points for daring, while flying low
 var turrets := Turrets.new() ## what shoots at whoever flies low over the battle station
 var places: Array[Transform3D] = [] ## every ship, smoothed for drawing
@@ -72,6 +73,9 @@ func _init(game_settings: GameSettings, maps: World, eye: Camera3D, sound: Sound
 	net.player_left.connect(func(id: int) -> void:
 		if duel and online and _ids.has(id):
 			_leavers.append(_ids.find(id)))
+	net.pilot_lost.connect(func(id: int, round_number: int, why: String, points: float) -> void:
+		if race and race.judge and _ids.has(id):
+			race.report(_ids.find(id), round_number, why, points))
 
 
 func set_hud(hud: Hud) -> void:
@@ -112,7 +116,12 @@ func begin(ship: String, guns: Array[String], foe_ship := "", skill := "", map :
 ## A match from a lobby, hosted here or elsewhere. See Net.start_match for `spec`.
 func begin_online(spec: Dictionary) -> void:
 	end()
-	world.use(spec.map)
+	var racing: bool = spec.mode == "race"
+	if racing:
+		world.use(spec.map, spec.seed, spec.start)
+		land = world.arena as Surface
+	else:
+		world.use(spec.map)
 	var everyone: Array[Fighter] = []
 	var seat := 0
 	for i in spec.fighters.size():
@@ -127,11 +136,22 @@ func begin_online(spec: Dictionary) -> void:
 		if who.id == net.my_id:
 			seat = i
 		elif who.id == 0 and net.is_host():
-			_ais[i] = AiPilot.new(spec.fill, randi() % 100000)
-	var match_up := Duel.new(world.arena, everyone, spec.seed)
+			_ais[i] = AiRacer.new(spec.fill, land) if racing else AiPilot.new(spec.fill, randi() % 100000)
+		if racing:
+			everyone[i].retune(Surface.tuned(who.ship))
+	var match_up: Duel
+	if racing:
+		var flown: Array[int] = [seat]
+		flown.append_array(_ais.keys())
+		race = Race.new(land, everyone, seat, flown, net.is_host(), spec.gap)
+		match_up = race
+		low = race.runs[seat]
+		turrets = race.guards[seat]
+	else:
+		match_up = Duel.new(world.arena, everyone, spec.seed)
 	match_up.wins = spec.wins
 	online = true
-	if not net.is_host():
+	if not racing and not net.is_host():
 		match_up.predicting = seat
 	# The host leaves time for the opening scene, or not.
 	var opening: Variant = spec.get("opening")
@@ -139,6 +159,8 @@ func begin_online(spec: Dictionary) -> void:
 	if scene:
 		match_up.phase_left += minf(opening, 20.0)
 	_start(match_up, seat, scene)
+	if racing and not scene:
+		_hud.toast(Planets.title(land.planet), Ui.WHITE, 3.0)
 
 
 func _start(match_up: Duel, seat: int, scene: bool) -> void:
@@ -180,7 +202,12 @@ static func _skin_of(f: Fighter) -> Dictionary:
 
 
 func end() -> void:
-	_keep_run()
+	if race: # its points are not a record of low flying alone
+		race = null
+		low = LowRun.new()
+		turrets = Turrets.new()
+	else:
+		_keep_run()
 	land = null
 	running = false
 	online = false
@@ -190,6 +217,9 @@ func end() -> void:
 	for scene in get_children():
 		if scene is Boarding: # also a deck still falling
 			scene.queue_free()
+	for ai: RefCounted in _ais.values():
+		if ai is AiRacer:
+			ai.stop()
 	_ais.clear()
 	_ids.clear()
 	_leavers.clear()
@@ -295,7 +325,7 @@ func restart_flight() -> void:
 func _physics_process(dt: float) -> void:
 	if not running:
 		return
-	if duel.predicting >= 0:
+	if online and not net.is_host():
 		net.poll()
 		if not running:
 			return # the connection just closed
@@ -306,7 +336,9 @@ func _physics_process(dt: float) -> void:
 		_twists[i] = _twists[i].slerp(Quaternion.IDENTITY, 1.0 - CORRECTION_FADE)
 		_old[i] = _place(i)
 	_old_aims = _aims()
-	if duel.predicting >= 0:
+	if race:
+		_step_race(dt)
+	elif duel.predicting >= 0:
 		_step_copy(dt)
 	else:
 		_step_match(dt)
@@ -343,6 +375,47 @@ func _step_match(dt: float) -> void:
 		_step_low(from, dt)
 	elif duel.practice:
 		_step_course(from, dt)
+
+
+## Everyone flies their own ship here. The host's copy decides who is out and who wins.
+func _step_race(dt: float) -> void:
+	var shown: Array[Transform3D] = []
+	for i in duel.fighters.size():
+		shown.append(_place(i))
+	for i in net.place_flights(race, _ids):
+		var s := duel.fighters[i].flight
+		_slips[i] = shown[i].origin - s.position
+		_twists[i] = (shown[i].basis.get_rotation_quaternion() * s.rotation.inverse()).normalized()
+		if _slips[i].length() > 250.0:
+			_slips[i] = Vector3.ZERO
+			_twists[i] = Quaternion.IDENTITY
+	mine().input = _command(dt)
+	for i: int in _ais:
+		duel.fighters[i].input = _ais[i].think(race, i)
+	Solid.clock += dt
+	if race.judge:
+		if boarding == null and race.phase == Duel.Phase.COUNTDOWN and race.phase_left > Duel.COUNTDOWN and net.all_ready():
+			race.phase_left = Duel.COUNTDOWN + dt
+		race.step(dt)
+		for who in _leavers:
+			_hud.feed("%s LEFT" % duel.fighters[who].title.to_upper(), Ui.DIM)
+			race.remove(who)
+		_leavers.clear()
+		net.share_race(race)
+	else:
+		race.follow(dt)
+		net.tell_flight(race)
+	for event in race.events:
+		_show_event(event)
+		if not running:
+			return
+		if event.type == "destroyed" and event.who == me and not race.judge:
+			net.tell_lost(race)
+	if mine().is_alive():
+		_effects.kick_up(land, mine().flight, dt)
+		_stay_near_zero(mine().flight.position)
+	elif watching >= 0 and not filming():
+		_stay_near_zero(duel.fighters[watching].flight.position)
 
 
 ## The match is decided by the host. Fly ahead of its news, and slide smoothly to
@@ -388,7 +461,7 @@ func _command(dt: float) -> ShipInput:
 
 ## What the host says happened.
 func _hear_news(events: Array) -> void:
-	if duel == null or duel.predicting < 0 or not running:
+	if duel == null or net.is_host() or not running:
 		return
 	for e: Variant in events:
 		if not e is Dictionary or not e.get("type") is String:
@@ -397,6 +470,12 @@ func _hear_news(events: Array) -> void:
 		for key: String in ["who", "by"]: # numbers of fighters
 			fits = fits and (not e.has(key) or e[key] is int and e[key] >= (0 if key == "who" else -1) and e[key] < duel.fighters.size())
 		if not fits:
+			continue
+		if race:
+			if race.hear(e):
+				_show_event(e)
+			if not running:
+				return
 			continue
 		if e.type == "finished":
 			duel.phase = Duel.Phase.FINISHED
@@ -483,7 +562,7 @@ func _place(i: int) -> Transform3D:
 
 
 func _new_round() -> void:
-	if land: # already moving, instead of hanging in the air
+	if land and race == null: # already moving, instead of hanging in the air
 		mine().flight.velocity = mine().flight.forward() * mine().stats.cruise_speed * 0.6
 	_slips.fill(Vector3.ZERO)
 	_twists.fill(Quaternion.IDENTITY)
@@ -510,7 +589,7 @@ func _show_event(e: Dictionary) -> void:
 			_hud.shout("%d" % e.left)
 			sounds.play("count")
 		"go":
-			_hud.shout("FIGHT", Ui.ORANGE)
+			_hud.shout("GO" if race else "FIGHT", Ui.ORANGE)
 			sounds.play("go")
 		"shot":
 			_models[e.who].show_shot(e.slot)
@@ -550,7 +629,9 @@ func _show_event(e: Dictionary) -> void:
 				_place_wreck_camera()
 				_watch_next()
 			_tell_loss(e.who, e.by)
-			if land:
+			if race:
+				_tell_fate(e.who)
+			elif land:
 				low.crash()
 				var record := run > settings.best_run and run > 500.0
 				var high := roundi(low.score) > settings.best_score and low.score > 500.0
@@ -558,6 +639,9 @@ func _show_event(e: Dictionary) -> void:
 				if high:
 					text += "   -   NEW BEST SCORE  %d" % roundi(low.score)
 				_hud.toast(text, Ui.ORANGE if record or high else Ui.RED, WRECK_SECONDS)
+		"trick":
+			if e.who == me:
+				_cheer(e)
 		"watched":
 			sounds.play("alarm")
 		"locked":
@@ -579,7 +663,7 @@ func _show_event(e: Dictionary) -> void:
 			sounds.play("combo", 0.0, 1.5 if e.port else 1.2)
 		"round_over":
 			var won: bool = e.winner == mine().team
-			_hud.shout("DOUBLE KILL" if e.winner < 0 else "ROUND WON" if won else "ROUND LOST", Ui.WHITE if e.winner < 0 else Ui.ORANGE if won else Ui.RED, 2.6)
+			_hud.shout(("DEAD HEAT" if race else "DOUBLE KILL") if e.winner < 0 else "ROUND WON" if won else "ROUND LOST", Ui.WHITE if e.winner < 0 else Ui.ORANGE if won else Ui.RED, 2.6)
 		"finished":
 			running = false
 			sounds.set_engine(false)
@@ -587,9 +671,22 @@ func _show_event(e: Dictionary) -> void:
 			finished.emit(e.winner == mine().team)
 
 
+## Why someone is out of a race.
+func _tell_fate(who: int) -> void:
+	var why := race.fate[who]
+	if who == me:
+		_hud.toast({"crash": "YOU CRASHED", "shot": "SHOT DOWN", "gap": "LEFT BEHIND BY MORE THAN %d POINTS" % race.gap}.get(why, "OUT"), Ui.RED, WRECK_WATCH)
+	else:
+		var text: String = {"crash": "%s CRASHED", "shot": "%s WAS SHOT DOWN", "gap": "%s WAS LEFT BEHIND"}.get(why, "%s IS OUT") % duel.fighters[who].title.to_upper()
+		if duel.fighters.size() > 2:
+			_hud.feed(text, Ui.RED if duel.fighters[who].team == mine().team else Ui.ICE)
+		else:
+			_hud.toast(text, Ui.ORANGE, 2.5)
+
+
 ## One line in the corner when a match has more than two ships.
 func _tell_loss(who: int, by: int) -> void:
-	if duel.fighters.size() < 3:
+	if duel.fighters.size() < 3 or race:
 		return
 	var lost := duel.fighters[who]
 	var text := "%s CRASHED" % lost.title if by < 0 else "%s  >  %s" % [duel.fighters[by].title, lost.title]
@@ -625,16 +722,26 @@ func _step_low(from: Vector3, dt: float) -> void:
 	for trick in low.step(from, ship.position, land, ship.stats.collision_radius, dt, ship.stats.cruise_speed, ship.stats.boost_speed):
 		_cheer(trick)
 	_effects.kick_up(land, ship, dt)
-	if Vector2(ship.position.x, ship.position.z).length() > FAR_OUT:
-		var by := -land.recentre(ship.position)
-		ship.position += by
-		_old[me].origin += by
-		places[me].origin += by
-		camera.position += by
-		for shot in duel.shots:
-			shot.position += by
-		_effects.shift(by)
-		turrets.shift(by)
+	_stay_near_zero(ship.position)
+
+
+## Moves the world, and everyone in it, once a place is too far out for exact numbers.
+func _stay_near_zero(place: Vector3) -> void:
+	if Vector2(place.x, place.z).length() < FAR_OUT:
+		return
+	var by := -land.recentre(place)
+	for i in duel.fighters.size():
+		_old[i].origin += by
+		places[i].origin += by
+	camera.position += by
+	_effects.shift(by)
+	if race:
+		race.shift(by)
+		return
+	mine().flight.position += by
+	for shot in duel.shots:
+		shot.position += by
+	turrets.shift(by)
 
 
 ## A trick pays off: say so, and let the pilot feel the air go by.
@@ -681,15 +788,20 @@ func _watch_next() -> void:
 	var count := duel.fighters.size()
 	for n in range(1, count + 1):
 		var i := (maxi(watching, me) + n) % count
-		if i != me and duel.fighters[i].team == mine().team and duel.fighters[i].is_alive():
+		if i != me and (race or duel.fighters[i].team == mine().team) and duel.fighters[i].is_alive():
 			watching = i
 			return
 	watching = -1
 
 
+## Is the camera on one's own wreck?
+func filming() -> bool:
+	return crash_age >= 0.0 and (crash_age < WRECK_WATCH or land != null and race == null)
+
+
 ## After being shot down: behind a team mate if one is left, else look at an enemy.
 func _watch(dt: float) -> void:
-	if _wreck and (land or crash_age < WRECK_WATCH):
+	if _wreck and filming():
 		_film_wreck(dt)
 		return
 	if watching >= 0 and not duel.fighters[watching].is_alive():
@@ -698,6 +810,11 @@ func _watch(dt: float) -> void:
 		var place := places[watching]
 		_chase_rotation = _chase_rotation.slerp(place.basis.get_rotation_quaternion(), 1.0 - exp(-5.0 * dt)).normalized()
 		var behind := Transform3D(Basis(_chase_rotation), place.origin + _chase_rotation * WATCH_AWAY)
+		if race:
+			camera.fov = settings.fov
+			behind.origin.y = maxf(behind.origin.y, land.ground(behind.origin.x, behind.origin.z).w + 3.0)
+			if camera.position.distance_to(behind.origin) > 300.0:
+				camera.transform = behind
 		camera.transform = camera.transform.interpolate_with(behind, 1.0 - exp(-6.0 * dt)).orthonormalized()
 		return
 	for i in duel.fighters.size():

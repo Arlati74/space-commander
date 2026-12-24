@@ -704,7 +704,13 @@ func recentre(at: Vector3) -> Vector3:
 	return Vector3(cells.x, 0, cells.y) * CELL
 
 
-## Main thread or not: the way ahead in the canyon, for the test pilot.
+## Puts the start at a place given in whole-world metres, and that near zero.
+func start_at(place: Transform3D) -> void:
+	recentre(place.origin - shift())
+	spawn = Transform3D(place.basis, place.origin - shift())
+
+
+## Main thread or not: the way ahead in the canyon, for an AI.
 func canyon_ahead(at: Vector3, heading: Vector3, distance: float) -> Vector3:
 	var p := _middle(Vector2(at.x + origin.x * CELL, at.z + origin.y * CELL))
 	var way := Vector2(heading.x, heading.z).normalized()

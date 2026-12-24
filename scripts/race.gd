@@ -1,0 +1,381 @@
+class_name Race
+extends Duel
+## A race in low flying between two teams. Everyone starts side by side and earns points
+## as in LowRun. Whoever crashes is out, and so is whoever falls more than `gap` points
+## behind the best pilot of the other team. The last team in the air wins the round.
+##
+## Every player's own copy flies their ship and counts their points, so that no delay on
+## the line can cause a crash. The host's copy also flies the AIs, and it alone judges
+## who is out and who has won. No nodes.
+
+const GAPS: Array[int] = [2500, 5000, 10000, 20000, 40000, 80000]
+const GAP := 10000
+const ASIDE := 27.5 ## metres from the middle of the canyon to a starting place
+const STACK := 45.0 ## and between two of the same team, one above the other
+const LATE := 0.65 ## share of the gap from which it gets dangerous
+
+var land: Surface
+var gap := GAP
+var judge := true ## this copy decides
+var seat := 0 ## the fighter flown by the player here
+var here: Array[bool] = [] ## fighters whose flying is worked out in this copy
+var points: Array[float] = [] ## this round
+var fate: Array[String] = [] ## how each went out: crash, shot, gap or left; empty while flying
+var total: Array[float] = [] ## points of all rounds
+var best: Array[float] = [] ## and of the best one
+var crashes: Array[int] = []
+var dropped: Array[int] = [] ## times out by falling behind
+var runs: Array[LowRun] = []
+var guards: Array[Turrets] = []
+var _reports: Array[Array] = [] ## host: what guests said of their own end
+
+
+## `flown` lists the fighters this copy works out. The land already has its start.
+func _init(on: Surface, everyone: Array[Fighter], own_seat: int, flown: Array[int], hosting := true, points_gap := GAP) -> void:
+	land = on
+	seat = own_seat
+	judge = hosting
+	gap = points_gap
+	for i in everyone.size():
+		here.append(i in flown)
+		points.append(0.0)
+		fate.append("")
+		total.append(0.0)
+		best.append(0.0)
+		crashes.append(0)
+		dropped.append(0)
+		runs.append(LowRun.new())
+		guards.append(Turrets.new())
+	super(on, everyone)
+
+
+# The start ------------------------------------------------------------------------------
+
+## A place near `at` with room for everyone side by side, in whole-world metres.
+static func find_start(on: Surface, at: Vector3) -> Transform3D:
+	var place := Transform3D.IDENTITY
+	for n in 8:
+		place = on.start_near(at + Vector3.RIGHT.rotated(Vector3.UP, n * 2.4) * n * 260.0)
+		var free := true
+		for lane in 8:
+			for ahead: float in [0.0, -70.0, -140.0]:
+				var spot := place * (_lane(lane % 2, lane / 2) + Vector3(0, 0, ahead))
+				free = free and on.above_ground(spot) > 20.0 and on.wall_gap(spot) > 16.0 and on.room_around(spot, 60.0) > 16.0
+		if free:
+			break
+	place.origin += on.shift()
+	return place
+
+
+static func _lane(side: int, slot: int) -> Vector3:
+	return Vector3(ASIDE if side else -ASIDE, slot * STACK, 0)
+
+
+func place_fighters() -> void:
+	var filled := [0, 0]
+	for i in fighters.size():
+		var f := fighters[i]
+		f.reset(land.spawn.translated_local(_lane((f.team + round_index) % 2, filled[f.team])))
+		filled[f.team] += 1
+		points[i] = 0.0
+		fate[i] = ""
+		runs[i].reset()
+		guards[i].reset()
+		if f.gone:
+			f.hull = 0.0
+			fate[i] = "left"
+	if land is Station:
+		land.broken.clear()
+
+
+func _start_round() -> void:
+	phase = Phase.COUNTDOWN
+	phase_left = COUNTDOWN
+	shots.clear()
+	_reports.clear()
+	var start := Transform3D(land.spawn.basis, land.spawn.origin + land.shift())
+	if round_index > 0:
+		start = find_start(land, _near_whom())
+		land.start_at(start)
+	place_fighters()
+	events.append({"type": "round", "index": round_index, "start": start})
+	_tell_count(3)
+
+
+## The next round starts near someone who is still flying: there the land is drawn already.
+func _near_whom() -> Vector3:
+	for f in fighters:
+		if f.is_alive():
+			return f.flight.position
+	return fighters[seat].flight.position
+
+
+## Moving machines go by the start of the round, so they stand alike for everyone.
+func _tell_count(left: int) -> void:
+	events.append({"type": "count", "left": left})
+	Solid.clock = COUNTDOWN - left
+
+
+func _launch() -> void:
+	Solid.clock = COUNTDOWN
+	for f in fighters:
+		f.flight.velocity = f.flight.forward() * f.stats.cruise_speed * 0.6
+
+
+# One step ---------------------------------------------------------------------------------
+
+## The host's copy.
+func step(dt: float) -> void:
+	super(dt)
+	for e in events:
+		match e.type:
+			"count": Solid.clock = COUNTDOWN - e.left
+			"go": _launch()
+
+
+## A guest's copy: rounds start and end when the host says so, see `hear`.
+func follow(dt: float) -> void:
+	events.clear()
+	phase_left -= dt
+	if phase == Phase.FIGHT:
+		clock += dt
+	if phase == Phase.FIGHT or phase == Phase.ROUND_OVER:
+		_step_world(dt)
+
+
+func _step_world(dt: float) -> void:
+	for i in fighters.size():
+		var f := fighters[i]
+		if not f.is_alive():
+			continue
+		if not here[i]: # on as it was, until there is word of it
+			f.flight.step(f.input, dt)
+			continue
+		var from := f.flight.position
+		_step_fighter(i, dt)
+		if phase == Phase.FIGHT and f.is_alive():
+			_earn(i, from, dt)
+	_step_shots(dt)
+
+
+func _earn(i: int, from: Vector3, dt: float) -> void:
+	var f := fighters[i]
+	for trick in runs[i].step(from, f.flight.position, land, f.stats.collision_radius, dt, f.stats.cruise_speed, f.stats.boost_speed):
+		trick.merge({"type": "trick", "who": i})
+		events.append(trick)
+	points[i] = runs[i].score
+	if not land is Station or here[i] and i != seat: # the AIs know no way to dodge turrets
+		return
+	for e in guards[i].step(self, i, land as Station, dt):
+		if e.type == "destroyed":
+			_lose(i, "shot")
+		elif i == seat:
+			events.append(e)
+
+
+## Racers pass through each other and cannot shoot each other: a stranger's
+## bump, seen a moment late, would be the unfairest way to lose.
+func is_foe(_i: int, _other: int) -> bool:
+	return false
+
+
+func _strikes(_shot: Shot, _target: Fighter, _span: float, _dt: float) -> bool:
+	return false
+
+
+func _crash(who: int, speed: float) -> void:
+	runs[who].bumped()
+	if speed >= Surface.CRASH and phase == Phase.FIGHT: # once it is won, nothing can go wrong
+		_lose(who, "crash")
+
+
+func _lose(who: int, why: String) -> void:
+	if fate[who] != "":
+		return
+	fate[who] = why
+	fighters[who].hull = 0.0
+	runs[who].crash()
+	if why == "gap":
+		dropped[who] += 1
+	elif why != "left":
+		crashes[who] += 1
+	events.append({"type": "destroyed", "who": who, "by": -1, "why": why})
+
+
+# Judging, on the host ------------------------------------------------------------------------
+
+## How many points a pilot is behind the best of the other team who still flies. Less than 0 is ahead.
+func behind(who: int) -> float:
+	var top := -INF
+	for i in fighters.size():
+		if fighters[i].team != fighters[who].team and fighters[i].is_alive():
+			top = maxf(top, points[i])
+	return top - points[who] if top > -INF else 0.0
+
+
+## A guest's word that their own ship is gone.
+func report(who: int, round_number: int, why: String, earned: float) -> void:
+	if round_number == round_index and why in ["crash", "shot"]:
+		_reports.append([who, why, earned])
+
+
+func _check_round() -> void:
+	for r in _reports:
+		points[r[0]] = r[2]
+		_lose(r[0], r[1])
+	_reports.clear()
+	for i in fighters.size():
+		if fighters[i].is_alive() and behind(i) > gap:
+			_lose(i, "gap")
+	super()
+	if phase == Phase.ROUND_OVER:
+		events[-1].points = points.duplicate()
+		events[-1].score = score.duplicate()
+		_bank()
+
+
+func remove(i: int) -> void:
+	if fate[i] == "":
+		fate[i] = "left"
+	var under_way := phase == Phase.FIGHT
+	super(i)
+	for e in events:
+		if e.type == "destroyed" and e.who == i and not e.has("why"):
+			e.why = "left"
+	if phase == Phase.FINISHED and under_way: # this round still counts for the totals
+		events[-1].points = points.duplicate()
+		_bank()
+
+
+func _bank() -> void:
+	for i in points.size():
+		total[i] += points[i]
+		best[i] = maxf(best[i], points[i])
+		runs[i].crash()
+
+
+# What a guest hears -----------------------------------------------------------------------------
+
+## Takes in what the host decided. Returns false if there is nothing new in it.
+func hear(e: Dictionary) -> bool:
+	match e.type:
+		"round":
+			if not e.get("index") is int or not good_start(e.get("start")):
+				return false
+			round_index = e.index
+			phase = Phase.COUNTDOWN
+			phase_left = COUNTDOWN
+			shots.clear()
+			land.start_at(e.start)
+			place_fighters()
+		"count":
+			if not e.get("left") is int:
+				return false
+			phase_left = clampi(e.left, 0, 3)
+			Solid.clock = COUNTDOWN - phase_left
+		"go":
+			phase = Phase.FIGHT
+			_launch()
+		"destroyed":
+			if not e.get("who") is int or fate[e.who] != "":
+				return false
+			var before := events.size()
+			_lose(e.who, e.why if e.get("why") in ["crash", "shot", "gap", "left"] else "crash")
+			events.resize(before)
+		"round_over":
+			if not e.get("winner") is int or not _numbers(e.get("points"), points.size()) or not _numbers(e.get("score"), 2):
+				return false
+			phase = Phase.ROUND_OVER
+			phase_left = ROUND_PAUSE
+			points.assign(e.points)
+			score.assign(e.score)
+			_bank()
+		"finished":
+			if not e.get("winner") is int:
+				return false
+			phase = Phase.FINISHED
+			if _numbers(e.get("points"), points.size()):
+				points.assign(e.points)
+				_bank()
+		_:
+			return false
+	return true
+
+
+static func _numbers(list: Variant, count: int) -> bool:
+	return list is Array and list.size() == count and list.all(func(n: Variant) -> bool: return n is int or n is float and is_finite(n))
+
+
+static func good_start(start: Variant) -> bool:
+	return start is Transform3D and start.is_finite() and absf(start.basis.determinant() - 1.0) < 0.01
+
+
+func mine_flies() -> bool:
+	return fighters[seat].is_alive() and (phase == Phase.FIGHT or phase == Phase.ROUND_OVER)
+
+
+# The packets: how one ship flies, sent many times a second -------------------------------------------
+
+func put_flight(b: StreamPeerBuffer, i: int) -> void:
+	var f := fighters[i]
+	var s := f.flight
+	b.put_u8(i)
+	b.put_u8(round_index % 256)
+	b.put_8(int(f.is_alive()) | int(s.boosting) << 1)
+	b.put_32(land.origin.x)
+	b.put_32(land.origin.y)
+	for v: Vector3 in [s.position, s.velocity, s.turn_velocity]:
+		for axis in 3:
+			b.put_float(v[axis])
+	for part: float in [s.rotation.x, s.rotation.y, s.rotation.z, s.rotation.w, s.boost_level, f.hull, f.shield, points[i]]:
+		b.put_float(part)
+	Wire.put_input(b, f.input)
+
+
+const FLIGHT_BYTES := 11 + 17 * 4 + Wire.INPUT_BYTES
+
+
+## Reads one ship. Returns its number, or -1 if there was nothing to use. `allowed` says
+## whose word this is good for.
+func get_flight(b: StreamPeerBuffer, allowed: Callable) -> int:
+	var i := b.get_u8()
+	var round_number := b.get_u8()
+	var flags := b.get_u8()
+	var from := Vector2i(b.get_32(), b.get_32())
+	var place := Wire._vector(b)
+	var velocity := Wire._vector(b)
+	var turning := Wire._vector(b)
+	var turned := Quaternion(b.get_float(), b.get_float(), b.get_float(), b.get_float())
+	var boost := b.get_float()
+	var hull := b.get_float()
+	var shield := b.get_float()
+	var earned := b.get_float()
+	var input := Wire.get_input(b)
+	if i >= fighters.size() or here[i] or round_number != round_index % 256 or not flags & 1 or not fighters[i].is_alive() or phase != Phase.FIGHT and phase != Phase.ROUND_OVER:
+		return -1
+	if not (place.is_finite() and velocity.is_finite() and turning.is_finite() and turned.is_finite() and is_finite(boost + hull + shield + earned)) or turned.length_squared() < 0.5 or not allowed.call(i):
+		return -1
+	var f := fighters[i]
+	var s := f.flight
+	s.position = place + Vector3(from.x - land.origin.x, 0, from.y - land.origin.y) * Surface.CELL
+	s.velocity = velocity.limit_length(3000.0)
+	s.turn_velocity = turning.limit_length(20.0)
+	s.rotation = turned.normalized()
+	s.boost_level = clampf(boost, 0.0, 1.0)
+	s.boosting = flags & 2
+	f.hull = clampf(hull, 1.0, f.stats.hull)
+	f.shield = clampf(shield, 0.0, f.stats.shield)
+	f.input = input
+	if phase == Phase.FIGHT:
+		points[i] = clampf(earned, 0.0, 1e9)
+	return i
+
+
+## Everything goes along when the world is moved under the ships.
+func shift(by: Vector3) -> void:
+	for f in fighters:
+		f.flight.position += by
+	for shot in shots:
+		shot.position += by
+	for guard in guards:
+		guard.shift(by)

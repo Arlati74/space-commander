@@ -2,7 +2,6 @@ extends SceneTree
 ## Low flying in the real game: menu, long flight, crash and restart.
 ## Needs a display. godot --path . -s tests/test_low.gd -- PICTURE_FOLDER
 
-const CanyonPilot := preload("res://tests/canyon_pilot.gd")
 var main: Node
 var out := ""
 var failures := 0
