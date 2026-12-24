@@ -26,7 +26,7 @@ func _run() -> void:
 		land.set_detailed(Style.realistic)
 		var view: SurfaceView = SurfaceView.make(land)
 		root.add_child(view)
-		var from := land.spawn.translated(Vector3(0, 230, 0))
+		var from := land.spawn.translated(Vector3(0, 95 if land is Station else 230, 0))
 		view.fill(from.origin)
 		view.show_arena(false)
 		camera.transform = from * Transform3D(Basis(Vector3.RIGHT, -0.06), Vector3.ZERO)

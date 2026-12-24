@@ -19,10 +19,6 @@ class Motion:
 			return Transform3D(turned, hub - turned * hub)
 		return Transform3D(Basis.IDENTITY, drift * clampf(sin(time * pace + phase) * 1.4, -1.0, 1.0))
 
-	## The most it can add to how far a part reaches.
-	func span() -> float:
-		return drift.length() if spin == 0.0 else 2.0 * hub.length()
-
 static var clock := 0.0 ## seconds; moving parts go by this
 
 var a: Vector3 ## one end of a bar, or the middle of a box
@@ -154,5 +150,14 @@ func _drum_gap(p: Vector3) -> Vector4:
 
 ## Radius around the foot that holds all of it.
 func reach() -> float:
-	var far := ((basis.inverse() * a).abs() + box).length() if box != Vector3.ZERO else maxf(a.length() + ra, b.length() + rb)
-	return far + (motion.span() if motion else 0.0)
+	if motion == null:
+		return _reach(Vector3.ZERO)
+	if motion.spin != 0.0:
+		return motion.hub.length() + _reach(motion.hub)
+	return _reach(Vector3.ZERO) + motion.drift.length()
+
+
+func _reach(from: Vector3) -> float:
+	if box != Vector3.ZERO:
+		return ((basis.inverse() * (a - from)).abs() + box).length()
+	return maxf(a.distance_to(from) + ra, b.distance_to(from) + rb)

@@ -66,7 +66,7 @@ func _add_sky() -> void:
 	environment.background_color = Color(_look.zenith)
 	environment.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 	environment.ambient_light_color = Color(_look.shade)
-	environment.ambient_light_energy = 1.7
+	environment.ambient_light_energy = 2.8
 	environment.fog_enabled = true
 	environment.fog_mode = Environment.FOG_MODE_DEPTH
 	environment.fog_light_color = Color(_look.horizon)
