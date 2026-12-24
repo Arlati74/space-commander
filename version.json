@@ -1,12 +1,11 @@
 {
-  "version": "0.15.2",
-  "url": "https://raw.githubusercontent.com/Arlati74/space-commander/f6c26482e74898164ea603241fae97802d892f82/SpaceCommander.zip",
-  "size": 86971232,
-  "sha256": "fa0ea57d5cb3e329fabcbe8932962a7017424503134c95b0bf27047a179bd578",
+  "version": "0.15.3",
+  "url": "https://raw.githubusercontent.com/Arlati74/space-commander/f761804671e60bbf18cf15236d140f3b1efc830e/SpaceCommander.zip",
+  "size": 86973189,
+  "sha256": "f691cc73176a812ca871dc641716a52bcefac631f651a62aa739cfc6302c7e78",
   "notes": [
-    "Free flight rings are solid and bold, and easy to see in any light and from any angle",
-    "Fixed: with realistic graphics, the sky covered rings, engine flames and dome glass",
-    "In low flying, flames and dust now show against the sky too"
+    "Climbing aboard is one shot from the first step to the controls",
+    "The pilot now walks up along a gantry beside the ship"
   ],
   "launcher": {
     "version": "1.1",
