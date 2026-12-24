@@ -54,6 +54,14 @@ type Manifest struct {
 	File
 	Notes    []string `json:"notes"`
 	Launcher *File    `json:"launcher"`
+	// Versions before this one, newest first
+	History []Release `json:"history"`
+}
+
+// Release is what was new in a version.
+type Release struct {
+	Version string   `json:"version"`
+	Notes   []string `json:"notes"`
 }
 
 // Record is kept next to the installed game.

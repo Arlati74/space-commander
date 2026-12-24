@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"math"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -30,11 +31,20 @@ var (
 	dispatchMessage    = user32.NewProc("DispatchMessageW")
 	postMessage        = user32.NewProc("PostMessageW")
 	postQuitMessage    = user32.NewProc("PostQuitMessage")
-	invalidateRect     = user32.NewProc("InvalidateRect")
-	beginPaint         = user32.NewProc("BeginPaint")
-	endPaint           = user32.NewProc("EndPaint")
-	getClientRect      = user32.NewProc("GetClientRect")
-	getWindowRect      = user32.NewProc("GetWindowRect")
+	validateRect       = user32.NewProc("ValidateRect")
+	getDC              = user32.NewProc("GetDC")
+	releaseDC          = user32.NewProc("ReleaseDC")
+	getCursorPos       = user32.NewProc("GetCursorPos")
+	screenToClient     = user32.NewProc("ScreenToClient")
+	setCapture         = user32.NewProc("SetCapture")
+	releaseCapture     = user32.NewProc("ReleaseCapture")
+	isIconic           = user32.NewProc("IsIconic")
+	getForeground      = user32.NewProc("GetForegroundWindow")
+	flashWindow        = user32.NewProc("FlashWindowEx")
+	enumWindows        = user32.NewProc("EnumWindows")
+	isWindowVisible    = user32.NewProc("IsWindowVisible")
+	getWindowThread    = user32.NewProc("GetWindowThreadProcessId")
+	allowForeground    = user32.NewProc("AllowSetForegroundWindow")
 	setWindowPos       = user32.NewProc("SetWindowPos")
 	loadCursor         = user32.NewProc("LoadCursorW")
 	setCursor          = user32.NewProc("SetCursor")
@@ -47,29 +57,40 @@ var (
 	setForeground      = user32.NewProc("SetForegroundWindow")
 	setDIBitsToDevice  = gdi32.NewProc("SetDIBitsToDevice")
 	setWindowAttribute = dwmapi.NewProc("DwmSetWindowAttribute")
+	extendFrame        = dwmapi.NewProc("DwmExtendFrameIntoClientArea")
 	getModuleHandle    = kernel32.NewProc("GetModuleHandleW")
 )
 
 const (
-	wmDestroy    = 0x0002
-	wmPaint      = 0x000F
-	wmEraseBkgnd = 0x0014
-	wmSetCursor  = 0x0020
-	wmKeyDown    = 0x0100
-	wmMouseMove  = 0x0200
-	wmLButtonUp  = 0x0202
-	wmMouseLeave = 0x02A3
-	wmDpiChanged = 0x02E0
-	wmClose      = 0x0010
-	wmRedraw     = 0x8001
+	wmDestroy       = 0x0002
+	wmClose         = 0x0010
+	wmPaint         = 0x000F
+	wmEraseBkgnd    = 0x0014
+	wmSetCursor     = 0x0020
+	wmNcCalcSize    = 0x0083
+	wmNcHitTest     = 0x0084
+	wmNcActivate    = 0x0086
+	wmKeyDown       = 0x0100
+	wmMouseMove     = 0x0200
+	wmLButtonDown   = 0x0201
+	wmLButtonUp     = 0x0202
+	wmMouseWheel    = 0x020A
+	wmCaptureChange = 0x0215
+	wmMouseLeave    = 0x02A3
+	wmDpiChanged    = 0x02E0
+	wmShow          = 0x8001 // from the drawing thread: there is something to see
+	wmGone          = 0x8002 // and this: it has stopped
 
-	// Title bar, menu and minimise button, but no resizing
+	// A title bar and a minimise button as far as Windows is concerned, which
+	// brings the shadow and the usual animations. handle hides the bar.
 	windowStyle = 0x00C00000 | 0x00080000 | 0x00020000
 
-	swpNoMoveOrder = 0x0004 | 0x0010 // keep z-order, don't activate
+	swpNoMoveOrder = 0x0004 | 0x0010 | 0x0020 // keep z-order, don't activate, new frame
 	className      = "SpaceCommanderLauncher"
 	windowTitle    = "Space Commander"
 )
+
+type point struct{ x, y int32 }
 
 type rect struct{ left, top, right, bottom int32 }
 
@@ -92,15 +113,6 @@ type message struct {
 	private uint32
 }
 
-type paintStruct struct {
-	dc       uintptr
-	erase    int32
-	area     rect
-	restore  int32
-	update   int32
-	reserved [32]byte
-}
-
 type bitmapInfo struct {
 	size                 uint32
 	width, height        int32
@@ -117,18 +129,26 @@ type mouseTrack struct {
 	hoverTime   uint32
 }
 
-// Window is the launcher on screen. All of it runs on the main thread, apart
-// from redraw.
+type flash struct {
+	size           uint32
+	window         uintptr
+	flags          uint32
+	count, timeout uint32
+}
+
+// Window is the launcher on screen. Messages from Windows are handled on the
+// main thread, and a thread of its own draws, so that nothing makes it stutter.
 type Window struct {
-	app     *App
-	handle  uintptr
-	painter *Painter
-	pixels  []byte
-	hover   int
-	focus   int // -1 until the keyboard is used
-	inside  bool
-	self    string // the launcher's own file
-	busy    atomic.Bool
+	app    *App
+	stage  *Stage
+	handle uintptr
+	self   string // the launcher's own file
+	busy   atomic.Bool
+	inside bool
+
+	rescaled atomic.Bool // the pictures no longer fit the screen
+	stop     atomic.Bool
+	drawn    chan struct{} // closed when the drawing thread is done
 }
 
 var window *Window
@@ -142,128 +162,327 @@ func complain(text string) {
 	messageBox.Call(0, uintptr(unsafe.Pointer(wide(text))), uintptr(unsafe.Pointer(wide(windowTitle))), 0x10)
 }
 
-func (w *Window) redraw() {
-	postMessage.Call(w.handle, wmRedraw, 0, 0)
+func (w *Window) changed() {
+	w.stage.show(w.app.view())
 }
 
-func (w *Window) scale() float64 {
+func screenScale(window uintptr) float64 {
 	if getDpiForWindow.Find() == nil {
-		if dpi, _, _ := getDpiForWindow.Call(w.handle); dpi > 0 {
+		if dpi, _, _ := getDpiForWindow.Call(window); dpi > 0 {
 			return float64(dpi) / 96
 		}
 	}
 	return 1
 }
 
-// fit sizes the window so that the picture fills it, in the middle of the
-// screen or where Windows suggests.
-func (w *Window) fit(suggested *rect) {
-	scale := w.scale()
-	var work rect
-	systemParameters.Call(0x30, 0, uintptr(unsafe.Pointer(&work)), 0)
-	if high := float64(work.bottom-work.top) - 40; suggested == nil && high > 200 {
-		scale = min(scale, high/height) // small laptop, large scale
+// workArea is the screen without the taskbar.
+func workArea() (r rect) {
+	systemParameters.Call(0x30, 0, uintptr(unsafe.Pointer(&r)), 0)
+	return r
+}
+
+// fitting is the scale for a window that also has room on a small laptop.
+func fitting(window uintptr) float64 {
+	scale, work := screenScale(window), workArea()
+	if high, across := float64(work.bottom-work.top)-24, float64(work.right-work.left)-24; high > 200 && across > 200 {
+		scale = min(scale, high/height, across/width)
 	}
-	w.painter = newPainter(scale)
-	var outer, inner rect
-	getWindowRect.Call(w.handle, uintptr(unsafe.Pointer(&outer)))
-	getClientRect.Call(w.handle, uintptr(unsafe.Pointer(&inner)))
-	size := w.painter.canvas.Bounds()
-	wide := int32(size.Dx()) + outer.right - outer.left - inner.right
-	high := int32(size.Dy()) + outer.bottom - outer.top - inner.bottom
-	x, y := work.left+(work.right-work.left-wide)/2, work.top+(work.bottom-work.top-high)/2
+	return scale
+}
+
+// fit gives the window its size, in the middle of the screen or where Windows
+// suggests.
+func (w *Window) fit(suggested *rect) {
+	wide, high := w.stage.size()
+	work := workArea()
+	x, y := (work.left+work.right-int32(wide))/2, (work.top+work.bottom-int32(high))/2
 	if suggested != nil {
 		x, y = suggested.left, suggested.top
 	}
 	setWindowPos.Call(w.handle, 0, uintptr(x), uintptr(y), uintptr(wide), uintptr(high), swpNoMoveOrder)
 }
 
-func (w *Window) view() View {
-	v := w.app.view()
-	if w.focus >= len(v.Buttons) {
-		w.focus = 0
-	}
-	v.Hover, v.Focus = w.hover, w.focus
-	return v
+// blit draws without the graphics card.
+type blit struct {
+	Soft
+	window uintptr
+	pixels []byte
 }
 
-func (w *Window) paint() {
-	var ps paintStruct
-	dc, _, _ := beginPaint.Call(w.handle, uintptr(unsafe.Pointer(&ps)))
-	picture := w.painter.paint(w.view())
-	if len(w.pixels) != len(picture.Pix) {
-		w.pixels = make([]byte, len(picture.Pix))
+func (b *blit) draw(ops []Op, w, h int) {
+	b.Soft.draw(ops, w, h)
+	if len(b.pixels) != len(b.out.Pix) {
+		b.pixels = make([]byte, len(b.out.Pix))
 	}
-	for i := 0; i < len(picture.Pix); i += 4 {
-		w.pixels[i], w.pixels[i+1], w.pixels[i+2] = picture.Pix[i+2], picture.Pix[i+1], picture.Pix[i]
+	for i := 0; i+3 < len(b.pixels); i += 4 {
+		b.pixels[i], b.pixels[i+1], b.pixels[i+2], b.pixels[i+3] = b.out.Pix[i+2], b.out.Pix[i+1], b.out.Pix[i], 255
 	}
-	size := picture.Bounds()
-	info := bitmapInfo{size: 40, width: int32(size.Dx()), height: -int32(size.Dy()), planes: 1, bits: 32}
-	setDIBitsToDevice.Call(dc, 0, 0, uintptr(size.Dx()), uintptr(size.Dy()), 0, 0, 0, uintptr(size.Dy()),
-		uintptr(unsafe.Pointer(&w.pixels[0])), uintptr(unsafe.Pointer(&info)), 0)
-	endPaint.Call(w.handle, uintptr(unsafe.Pointer(&ps)))
+	info := bitmapInfo{size: 40, width: int32(w), height: -int32(h), planes: 1, bits: 32}
+	dc, _, _ := getDC.Call(b.window)
+	setDIBitsToDevice.Call(dc, 0, 0, uintptr(w), uintptr(h), 0, 0, 0, uintptr(h),
+		uintptr(unsafe.Pointer(&b.pixels[0])), uintptr(unsafe.Pointer(&info)), 0)
+	releaseDC.Call(b.window, dc)
 }
 
-func (w *Window) press(b Button) {
-	switch b.Do {
+// cardWorks tries the graphics card on a window nobody sees, because a window
+// that was once set up for it can't go back.
+func cardWorks(instance uintptr) bool {
+	test, _, _ := createWindow.Call(0, uintptr(unsafe.Pointer(wide("STATIC"))), 0, 0, 0, 0, 16, 16, 0, 0, instance, 0)
+	if test == 0 {
+		return false
+	}
+	defer destroyWindow.Call(test)
+	g, err := newGL(test)
+	if err != nil {
+		return false
+	}
+	g.close()
+	return true
+}
+
+// paint draws frames until the window closes.
+func (w *Window) paint(instance uintptr, soft bool, shown func()) {
+	runtime.LockOSThread()
+	defer close(w.drawn)
+	// If the driver takes the launcher down, the next start does without it
+	trying := filepath.Join(w.app.store.Root, "graphics.try")
+	if _, err := os.Stat(trying); err == nil {
+		soft = true
+		os.Remove(trying)
+	}
+	var r Renderer
+	pause := time.Second / 30
+	if !soft {
+		os.MkdirAll(w.app.store.Root, 0o755)
+		os.WriteFile(trying, nil, 0o644)
+		if cardWorks(instance) {
+			if g, err := newGL(w.handle); err == nil {
+				r, pause = g, time.Second/144
+			}
+		}
+	}
+	if r == nil {
+		os.Remove(trying)
+		r = &blit{window: w.handle}
+	}
+	defer r.close()
+	bar := newTaskbar(w.handle)
+	began, frames := time.Now(), 0
+	for !w.stop.Load() {
+		start := time.Now()
+		if hidden, _, _ := isIconic.Call(w.handle); hidden != 0 {
+			time.Sleep(100 * time.Millisecond)
+			continue
+		}
+		if w.rescaled.Swap(false) {
+			r.forget()
+			go w.stage.loadScenes(func() {})
+		}
+		w.aim()
+		ops := w.stage.frame(time.Since(began).Seconds())
+		wide, high := w.stage.size()
+		r.draw(ops, wide, high)
+		bar.show(w.stage.loading())
+		if frames++; frames == 2 {
+			shown()
+		} else if frames == 90 {
+			os.Remove(trying)
+		}
+		least := pause
+		if front, _, _ := getForeground.Call(); front != w.handle {
+			least = max(least, time.Second/30) // easy on a game in front of it
+		}
+		if spare := least - time.Since(start); spare > 0 {
+			time.Sleep(spare)
+		}
+	}
+	os.Remove(trying)
+}
+
+// aim tells the stage where the pointer is, also when it is beside the window.
+func (w *Window) aim() {
+	var p point
+	getCursorPos.Call(uintptr(unsafe.Pointer(&p)))
+	screenToClient.Call(w.handle, uintptr(unsafe.Pointer(&p)))
+	s := w.stage
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	wide, high := s.size()
+	s.mouseX = math.Tanh((float64(p.x)/float64(wide) - 0.5) * 2)
+	s.mouseY = math.Tanh((float64(p.y)/float64(high) - 0.5) * 2)
+}
+
+func (w *Window) do(what action) {
+	switch what {
 	case doInstall:
-		go w.app.install()
+		go func() {
+			w.app.install()
+			w.call()
+		}()
 	case doCheck:
 		go w.look(true, true)
 	case doCancel:
 		w.app.stop()
 	case doPlay:
-		if err := play(w.app.store); err != nil {
-			go w.look(false, false) // it may need installing again
-			complain("The game could not be started.\n\n" + err.Error() + "\n\nIf your antivirus removed it, allow it there and install it again.")
-			return
+		go w.play()
+	}
+}
+
+// call blinks in the taskbar when something is done and the player is elsewhere.
+func (w *Window) call() {
+	if front, _, _ := getForeground.Call(); front != w.handle {
+		f := flash{window: w.handle, flags: 2 | 12, count: 3}
+		f.size = uint32(unsafe.Sizeof(f))
+		flashWindow.Call(uintptr(unsafe.Pointer(&f)))
+	}
+}
+
+// play starts the game while the ships fly off, and goes once it is on screen.
+func (w *Window) play() {
+	if !w.busy.CompareAndSwap(false, true) {
+		return
+	}
+	least := time.Duration(w.stage.play() * float64(time.Second))
+	began := time.Now()
+	allowForeground.Call(^uintptr(0))
+	cmd, err := play(w.app.store)
+	if err != nil {
+		w.stage.back()
+		w.busy.Store(false)
+		w.look(false, false) // it may need installing again
+		w.complain("The game could not be started.\n\n" + err.Error() + "\n\nIf your antivirus removed it, allow it there and install it again.")
+		return
+	}
+	gone := make(chan struct{})
+	go func() { cmd.Wait(); close(gone) }()
+	for time.Since(began) < 25*time.Second && !hasWindow(uint32(cmd.Process.Pid)) {
+		select {
+		case <-gone:
+			if time.Since(began) < 5*time.Second && !cmd.ProcessState.Success() {
+				w.stage.back()
+				w.busy.Store(false)
+				w.complain("The game closed right after it started (" + cmd.ProcessState.String() + ").\n\nTry once more. If it keeps happening, updating your graphics driver may help.")
+				return
+			}
+			began = began.Add(-time.Hour)
+		case <-time.After(100 * time.Millisecond):
 		}
-		destroyWindow.Call(w.handle)
+	}
+	time.Sleep(least - time.Since(began))
+	postMessage.Call(w.handle, wmClose, 0, 0)
+}
+
+var findPid uint32
+var findCallback = syscall.NewCallback(func(hwnd, found uintptr) uintptr {
+	var pid uint32
+	getWindowThread.Call(hwnd, uintptr(unsafe.Pointer(&pid)))
+	if seen, _, _ := isWindowVisible.Call(hwnd); seen != 0 && pid == findPid {
+		findPid = 0
+		return 0
+	}
+	return 1
+})
+
+// hasWindow tells whether a program shows a window yet. Only play uses it.
+func hasWindow(pid uint32) bool {
+	findPid = pid
+	enumWindows.Call(findCallback, 0)
+	return findPid == 0
+}
+
+func (w *Window) complain(text string) {
+	messageBox.Call(w.handle, uintptr(unsafe.Pointer(wide(text))), uintptr(unsafe.Pointer(wide(windowTitle))), 0x10)
+}
+
+// press acts on what was clicked.
+func (w *Window) press(at int) {
+	switch {
+	case at == closing:
+		postMessage.Call(w.handle, wmClose, 0, 0)
+	case at == minimise:
+		showWindow.Call(w.handle, 6)
+	case at <= firstScene:
+		w.stage.turnTo(firstScene - at)
+	case at >= 0:
+		if buttons := w.app.view().Buttons; at < len(buttons) {
+			w.do(buttons[at].Do)
+		}
 	}
 }
 
 func (w *Window) key(code uintptr) {
-	buttons := w.app.view().Buttons
+	s := w.stage
+	s.mu.Lock()
+	buttons := s.view.Buttons
+	act := none
 	switch code {
 	case 0x09, 0x27, 0x25: // Tab, right, left
-		if len(buttons) > 0 {
+		if n := len(buttons); n > 0 {
 			step := 1
 			if code == 0x25 {
-				step = len(buttons) - 1
+				step = n - 1
 			}
-			w.focus = (max(w.focus, 0) + step) % len(buttons)
-			if len(buttons) == 1 {
-				w.focus = 0
+			if s.focus == nothing {
+				s.focus = 0
+			} else {
+				s.focus = (s.focus + step) % n
 			}
-			w.redraw()
 		}
+	case 0x26: // up
+		s.scrollTo -= 60
+	case 0x28: // down
+		s.scrollTo += 60
 	case 0x0D, 0x20: // Enter, space
-		if len(buttons) > 0 {
-			if b := buttons[min(max(w.focus, 0), len(buttons)-1)]; b.Do != doCancel {
-				w.press(b)
+		if len(buttons) > 0 && s.launched == 0 {
+			if b := buttons[max(s.focus, 0)]; b.Do != doCancel || s.focus >= 0 {
+				act = b.Do
 			}
 		}
 	case 0x1B:
-		w.app.stop()
+		act = doCancel
 	}
+	s.mu.Unlock()
+	w.do(act)
+}
+
+func (w *Window) point(at int) {
+	w.stage.mu.Lock()
+	defer w.stage.mu.Unlock()
+	w.stage.hover = at
 }
 
 func handle(hwnd, id, wparam, lparam uintptr) uintptr {
 	w := window
 	x, y := int(int16(lparam)), int(int16(lparam>>16))
-	if w == nil || w.painter == nil {
+	pass := func() uintptr {
 		r, _, _ := defWindowProc.Call(hwnd, id, wparam, lparam)
 		return r
 	}
 	switch id {
-	case wmPaint:
-		w.paint()
-		return 0
+	case wmNcCalcSize:
+		if wparam != 0 {
+			return 0 // the picture covers the title bar too
+		}
+	case wmNcActivate:
+		r, _, _ := defWindowProc.Call(hwnd, id, wparam, ^uintptr(0)) // without drawing the bar
+		return r
 	case wmEraseBkgnd:
 		return 1
-	case wmRedraw:
-		invalidateRect.Call(hwnd, 0, 0)
+	case wmPaint:
+		validateRect.Call(hwnd, 0) // the drawing thread is always at it
 		return 0
+	}
+	if w == nil || w.handle != hwnd {
+		return pass()
+	}
+	switch id {
+	case wmNcHitTest:
+		p := point{int32(x), int32(y)}
+		screenToClient.Call(hwnd, uintptr(unsafe.Pointer(&p)))
+		if w.stage.under(int(p.x), int(p.y)) == nothing {
+			return 2 // like a title bar: drags the window
+		}
+		return 1
 	case wmMouseMove:
 		if !w.inside {
 			w.inside = true
@@ -271,31 +490,47 @@ func handle(hwnd, id, wparam, lparam uintptr) uintptr {
 			track.size = uint32(unsafe.Sizeof(track))
 			trackMouseEvent.Call(uintptr(unsafe.Pointer(&track)))
 		}
-		if at := w.painter.hit(w.app.view().Buttons, x, y); at != w.hover {
-			w.hover = at
-			invalidateRect.Call(hwnd, 0, 0)
-		}
+		w.point(w.stage.under(x, y))
 		return 0
 	case wmMouseLeave:
-		w.inside, w.hover = false, -1
-		invalidateRect.Call(hwnd, 0, 0)
+		w.inside = false
+		w.point(nothing)
+		return 0
+	case wmMouseWheel:
+		w.stage.wheel(-float64(int16(wparam>>16)) / 120 * 66)
 		return 0
 	case wmSetCursor:
-		if uint16(lparam) == 1 { // over the picture, not the frame
+		if uint16(lparam) == 1 || uint16(lparam) == 2 {
 			shape := uintptr(32512)
-			if w.hover >= 0 {
-				shape = 32649
+			if uint16(lparam) == 1 {
+				shape = 32649 // a hand over what can be pressed
 			}
 			cursor, _, _ := loadCursor.Call(0, shape)
 			setCursor.Call(cursor)
 			return 1
 		}
+	case wmLButtonDown:
+		setCapture.Call(hwnd)
+		at := w.stage.under(x, y)
+		w.stage.mu.Lock()
+		w.stage.pressed, w.stage.focus = at, nothing
+		w.stage.mu.Unlock()
+		return 0
 	case wmLButtonUp:
-		buttons := w.app.view().Buttons
-		if at := w.painter.hit(buttons, x, y); at >= 0 {
-			w.focus = -1
-			w.press(buttons[at])
+		at := w.stage.under(x, y)
+		w.stage.mu.Lock()
+		same := at == w.stage.pressed
+		w.stage.pressed = nothing
+		w.stage.mu.Unlock()
+		releaseCapture.Call()
+		if same && at != nothing {
+			w.press(at)
 		}
+		return 0
+	case wmCaptureChange:
+		w.stage.mu.Lock()
+		w.stage.pressed = nothing
+		w.stage.mu.Unlock()
 		return 0
 	case wmKeyDown:
 		if lparam&(1<<30) == 0 { // not a repeat from holding it down
@@ -303,28 +538,42 @@ func handle(hwnd, id, wparam, lparam uintptr) uintptr {
 		}
 		return 0
 	case wmDpiChanged:
+		w.stage.resize(fitting(hwnd))
 		w.fit(*(**rect)(unsafe.Pointer(&lparam)))
-		invalidateRect.Call(hwnd, 0, 0)
+		w.rescaled.Store(true)
+		return 0
+	case wmShow:
+		showWindow.Call(hwnd, 5)
+		setForeground.Call(hwnd)
 		return 0
 	case wmClose:
 		w.app.stop() // what was downloaded is kept for next time
+		if !w.stop.Swap(true) {
+			showWindow.Call(hwnd, 0)
+			// The drawing thread must finish first, and may need this one for it
+			go func() {
+				select {
+				case <-w.drawn:
+				case <-time.After(time.Second):
+				}
+				postMessage.Call(hwnd, wmGone, 0, 0)
+			}()
+		}
+		return 0
+	case wmGone:
 		destroyWindow.Call(hwnd)
 		return 0
 	case wmDestroy:
 		postQuitMessage.Call(0)
 		return 0
 	}
-	r, _, _ := defWindowProc.Call(hwnd, id, wparam, lparam)
-	return r
+	return pass()
 }
 
-func play(s Store) error {
+func play(s Store) (*exec.Cmd, error) {
 	cmd := exec.Command(s.exe())
 	cmd.Dir = s.game()
-	if err := cmd.Start(); err != nil {
-		return err
-	}
-	return cmd.Process.Release()
+	return cmd, cmd.Start()
 }
 
 // only makes sure one launcher runs at a time. After replacing itself, the new
@@ -382,7 +631,7 @@ func (w *Window) look(replace, asked bool) {
 	if !free {
 		return // the player was quicker: next time
 	}
-	w.redraw()
+	w.changed()
 	limited, cancel := context.WithTimeout(ctx, time.Minute)
 	defer cancel()
 	if replaceSelf(limited, m.Launcher, self) == nil && exec.Command(self, "--updated").Start() == nil {
@@ -394,7 +643,11 @@ func (w *Window) look(replace, asked bool) {
 
 func main() {
 	runtime.LockOSThread()
-	updated := len(os.Args) > 1 && os.Args[1] == "--updated"
+	updated, soft := false, false
+	for _, arg := range os.Args[1:] {
+		updated = updated || arg == "--updated"
+		soft = soft || arg == "--no-graphics-card"
+	}
 	if !only(updated) {
 		if other, _, _ := findWindow.Call(uintptr(unsafe.Pointer(wide(className))), 0); other != 0 {
 			showWindow.Call(other, 9)
@@ -409,7 +662,7 @@ func main() {
 	}
 	self, _ := os.Executable()
 	app := &App{store: Store{filepath.Join(local, "SpaceCommander")}, changed: func() {}}
-	window = &Window{app: app, hover: -1, focus: -1, self: self}
+	app.have = app.store.installed()
 
 	instance, _, _ := getModuleHandle.Call(0)
 	icon := func(size uintptr) uintptr {
@@ -417,7 +670,7 @@ func main() {
 		return h
 	}
 	arrow, _, _ := loadCursor.Call(0, 32512)
-	class := wndClass{proc: syscall.NewCallback(handle), instance: instance, cursor: arrow,
+	class := wndClass{proc: syscall.NewCallback(handle), instance: instance, cursor: arrow, style: 0x20, // a drawing context of its own
 		icon: icon(32), iconSmall: icon(16), name: wide(className)}
 	class.size = uint32(unsafe.Sizeof(class))
 	registerClass.Call(uintptr(unsafe.Pointer(&class)))
@@ -427,17 +680,37 @@ func main() {
 		complain("The window could not be opened.\n\n" + err.Error())
 		return
 	}
-	window.handle = hwnd
-	yes := int32(1)
 	if setWindowAttribute.Find() == nil {
-		setWindowAttribute.Call(hwnd, 20, uintptr(unsafe.Pointer(&yes)), 4) // dark title bar
+		yes, round := int32(1), int32(2)
+		setWindowAttribute.Call(hwnd, 20, uintptr(unsafe.Pointer(&yes)), 4)   // dark
+		setWindowAttribute.Call(hwnd, 33, uintptr(unsafe.Pointer(&round)), 4) // round corners, from Windows 11
+		shadow := [4]int32{0, 0, 1, 0}
+		extendFrame.Call(hwnd, uintptr(unsafe.Pointer(&shadow)))
 	}
-	window.fit(nil)
-	app.changed = window.redraw
-	app.have = app.store.installed()
-	showWindow.Call(hwnd, 5)
-	setForeground.Call(hwnd)
-	go window.start(updated)
+	w := &Window{app: app, handle: hwnd, self: self, drawn: make(chan struct{})}
+	w.stage = newStage(fitting(hwnd))
+	moves := int32(1)
+	systemParameters.Call(0x1042, 0, uintptr(unsafe.Pointer(&moves)), 0)
+	w.stage.still = moves == 0
+	window = w
+	app.changed = w.changed
+	w.changed()
+	w.fit(nil)
+	first := make(chan struct{})
+	go w.stage.loadScenes(func() {
+		if first != nil {
+			close(first)
+			first = nil
+		}
+	})
+	select { // open with the picture there, unless it takes long
+	case <-first:
+	case <-time.After(3 * time.Second):
+	}
+	go w.paint(instance, soft, func() {
+		postMessage.Call(hwnd, wmShow, 0, 0)
+	})
+	go w.start(updated)
 
 	var msg message
 	for {

@@ -25,6 +25,7 @@ RAW = "https://raw.githubusercontent.com/Arlati74/space-commander/"
 PAGE = "https://github.com/Arlati74/space-commander/"
 ZIP, EXE = "SpaceCommander.zip", "SpaceCommander.exe"
 LAUNCHER = "SpaceCommanderLauncher.exe"
+HISTORY = 30  # earlier versions whose notes the launcher shows
 LIMIT = 100_000_000  # GitHub refuses files over 100 MB
 
 README = """# Space Commander for Windows
@@ -65,6 +66,7 @@ def main():
     ask.add_argument("--game", help=f"{EXE}, or a zip that holds it")
     ask.add_argument("--launcher", help=LAUNCHER)
     ask.add_argument("--note", action="append", default=[], help="a line for What's new; repeat for more")
+    ask.add_argument("--history", help="a JSON file with version and notes of earlier versions, newest first, to replace the ones there")
     ask.add_argument("--push", action="store_true")
     ask.add_argument("--remote", help="another repository, for tests")
     want = ask.parse_args()
@@ -130,8 +132,14 @@ def main():
                              for name, (version, _) in new.items())
         files = commit(f"{title} for Windows")
         if ZIP in new:
+            # What was new before stays readable in the launcher
+            history = known.get("history", [])
+            if known and known["version"] != new[ZIP][0]:
+                history = [{"version": known["version"], "notes": known["notes"]}] + history
             known = {**entry(new[ZIP][0], files, ZIP, new[ZIP][1]), "notes": want.note,
-                     "launcher": known.get("launcher")}
+                     "launcher": known.get("launcher"), "history": history[:HISTORY]}
+        if want.history:
+            known["history"] = json.loads(read(want.history))[:HISTORY]
         if LAUNCHER in new:
             known["launcher"] = entry(new[LAUNCHER][0], files, LAUNCHER, new[LAUNCHER][1])
         put("version.json", (json.dumps(known, indent=2, ensure_ascii=False) + "\n").encode())

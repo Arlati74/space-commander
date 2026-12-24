@@ -52,9 +52,10 @@ Sounds come from `tools/make_sounds.py`.
 Build: `godot --headless --path . --export-release Windows build/SpaceCommander.exe`
 
 Launcher (`launcher/`, in Go, no other tools needed):
-- `update.go` finds, downloads, checks and swaps in new versions; `app.go` what the player can do; `draw.go` the picture; `window_windows.go` the window
+- `update.go` finds, downloads, checks and swaps in new versions; `app.go` what the player can do; `stage.go` lays out and animates every frame as a list of things to draw; `art.go` pictures and letters
+- `gl_windows.go` draws a frame with the graphics card, `soft.go` without one; `window_windows.go` the window. `--no-graphics-card` forces the second
 - Build: `launcher/build.sh`. Tests: `go test .` in that folder
-- Its background comes from `tools/make_launcher_picture.gd`
+- `PICTURES=FOLDER go test .` saves pictures of every state. Its scenes come from `tools/make_launcher_scenes.gd` and `tools/pack_launcher_scenes.py`
 
 Publish a build: `tools/publish.py` (its first lines explain how). Launchers read `version.json` on the `download` branch.
 
