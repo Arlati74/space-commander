@@ -21,7 +21,7 @@ signal failed(reason: String) ## guest
 enum Role { NONE, HOST, GUEST }
 
 ## Where the meeting point runs. Without one, there are only local lobbies.
-const MEETING := ""
+const MEETING := "wss://space-commander-meeting.spacecommander.workers.dev"
 const LETTERS := "BCDFGHJKMNPQRTVWXY346789"
 const CODE_LENGTH := 6
 const RELAY_IDS := 1000 ## guest 7 of the meeting point is player 1007
