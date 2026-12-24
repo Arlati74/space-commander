@@ -4,6 +4,7 @@ Space duels with six degrees of freedom. Godot 4.8, no plugins.
 - Duels against the AI, or 1v1 up to 4v4 over the local network
 - Free flight and race courses on five space maps
 - Low flying over endless canyons and mountains on five planets, with arches, wrecks and other things to fly through, and a score for close calls
+- The Death Star, also for low flying: endless trenches full of machines, with zones where turrets lock on and shoot
 - Your pilot walks up and climbs aboard before a match (skip it with any button, or switch it off in settings)
 - Two looks: low poly (the default) or realistic, switched on the title page or in settings
 
@@ -26,11 +27,12 @@ Picture and sound:
 - `main.gd` joins menus and matches; `session.gd` runs one match and shows it
 - `front_end.gd` every menu page; `stage.gd` the turntable; `hud.gd`; `ui.gd` shared style
 - `ship_model.gd`, `mesh_kit.gd` meshes built in code; `space_view.gd` scenery (`map_view.gd` is the shared part); `effects.gd`; `sounds.gd`
+- `station.gd` the Death Star's trenches, walls and turret zones; `station_works.gd` what is built there; `turrets.gd` who shoots; `station_view.gd` draws it
 - `surface_view.gd` draws the land for low flying in chunks, built on other threads
 - `boarding.gd` the opening scene; `pilot_figure.gd` the pilot, posed in code
 - `style.gd` switches between the two looks; `real_surface_view.gd` and `shaders/real_*` draw the realistic one
 
-Tests (also `test_low_run.gd`, `test_surface.gd`, and `test_low.gd` with a display): `godot --headless --path . -s tests/test_flight.gd` and `tests/test_duel.gd`. `test_surface.gd -- PLANET real` tests the finer ground of the realistic look. With a display:
+Tests (also `test_low_run.gd`, `test_turrets.gd`, `test_surface.gd`, and `test_low.gd` with a display): `godot --headless --path . -s tests/test_flight.gd` and `tests/test_duel.gd`. `test_surface.gd -- PLANET real` tests the finer ground of the realistic look. With a display:
 `-s tests/test_play.gd -- PICTURE_FOLDER` plays from the title page to the results, and
 `-s tests/test_controls.gd -- PICTURE_FOLDER` covers the controller, settings and rebinding, and
 `-s tests/test_style.gd -- PICTURE_FOLDER` switches looks everywhere, and
