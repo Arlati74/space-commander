@@ -7,6 +7,8 @@ extends RefCounted
 
 const NEAR := 14.0 ## metres between hull and rock that count as a near miss
 const FAST := 150.0 ## m/s; slower passes earn nothing
+const BOOSTED := 50.0 ## m/s above the ship's top speed without boost that earn the bonus
+const BOOST_BONUS := 1.5
 const TOUCH := 0.35 ## a hull this close has hit
 const COMBO_SECONDS := 4.0
 const MOST_COMBO := 5
@@ -20,7 +22,9 @@ var score := 0.0
 var combo := 0 ## tricks in a row
 var combo_left := 0.0 ## seconds until it runs out
 var skimming := false
+var boosted := false ## fast enough for the bonus right now
 
+var _bonus_from := INF ## m/s
 var _passes := {} ## whole-world foot of an obstacle -> what has happened there
 var _ground_min := INF ## closest so far in this pass of ground or wall
 var _ground_speed := 0.0
@@ -55,6 +59,7 @@ func crash() -> void:
 	combo = 0
 	combo_left = 0.0
 	skimming = false
+	boosted = false
 	_skim_time = 0.0
 	_stunned = 0.0
 	_passes.clear()
@@ -74,8 +79,9 @@ func bumped() -> void:
 
 
 ## One physics step, from one place of the ship to the next in moved metres.
-## Returns the tricks finished in it: {"kind", "points", "closeness", "combo"}.
-func step(from: Vector3, to: Vector3, land: Surface, radius: float, dt: float) -> Array[Dictionary]:
+## `cruise` is the ship's top speed without boost.
+## Returns the tricks finished in it: {"kind", "points", "closeness", "combo", "boosted"}.
+func step(from: Vector3, to: Vector3, land: Surface, radius: float, dt: float, cruise := INF) -> Array[Dictionary]:
 	var out: Array[Dictionary] = []
 	combo_left = maxf(combo_left - dt, 0.0)
 	if combo_left <= 0.0:
@@ -86,10 +92,13 @@ func step(from: Vector3, to: Vector3, land: Surface, radius: float, dt: float) -
 	var length := travel.length()
 	if length < 0.01 or length > 60.0: # standing, or set down somewhere new
 		skimming = false
+		boosted = false
 		_passes.clear()
 		_ground_min = INF
 		return out
 	var speed := length / dt
+	_bonus_from = cruise + BOOSTED
+	boosted = _is_boosted(speed)
 	var forward := travel / length
 	_obstacles(from, to, forward, length, speed, land, radius, out)
 	_ground(to, forward, speed, land, radius, dt, out)
@@ -172,11 +181,11 @@ func _obstacles(from: Vector3, to: Vector3, forward: Vector3, length: float, spe
 				p.threaded = true
 				p.called = true
 				var tight := 1.0 - clampf(minf(p.tight, p.closest) / 60.0, 0.0, 1.0)
-				out.append(_pay("thread", 200.0 + 100.0 * tight + 100.0 * _quick(speed), tight))
+				out.append(_pay("thread", 200.0 + 100.0 * tight + 100.0 * _quick(p.speed), tight, p.speed))
 			elif not p.called and p.closest < NEAR and closest > p.closest + 3.0 and p.speed > FAST:
 				p.called = true
 				var tight := 1.0 - clampf(p.closest / NEAR, 0.0, 1.0)
-				out.append(_pay("close", 50.0 + 100.0 * tight + 60.0 * _quick(p.speed), tight))
+				out.append(_pay("close", 50.0 + 100.0 * tight + 60.0 * _quick(p.speed), tight, p.speed))
 			elif p.called and closest > p.closest + 30.0: # the next tooth of the same thing
 				p.called = false
 				p.closest = closest
@@ -198,7 +207,7 @@ func _ground(at: Vector3, forward: Vector3, speed: float, land: Surface, radius:
 		_skim_time += dt
 		if _skim_time > SKIM_AFTER:
 			skimming = true
-			score += SKIM_POINTS * speed / 300.0 * dt
+			score += SKIM_POINTS * speed / 300.0 * dt * (BOOST_BONUS if boosted else 1.0)
 	else:
 		_skim_time = 0.0
 	var nearest := under * g.y
@@ -233,7 +242,7 @@ func _ground(at: Vector3, forward: Vector3, speed: float, land: Surface, radius:
 		_ground_wall = wall
 	elif _ground_min < NEAR and clear > _ground_min + 4.0:
 		var tight := 1.0 - clampf(_ground_min / NEAR, 0.0, 1.0)
-		out.append(_pay("wall" if _ground_wall else "ground", 30.0 + 60.0 * tight + 40.0 * _quick(_ground_speed), tight))
+		out.append(_pay("wall" if _ground_wall else "ground", 30.0 + 60.0 * tight + 40.0 * _quick(_ground_speed), tight, _ground_speed))
 		_ground_min = INF
 		_ground_armed = false
 		_ground_wait = 1.5
@@ -243,9 +252,15 @@ static func _quick(speed: float) -> float:
 	return clampf((speed - FAST) / 550.0, 0.0, 1.0)
 
 
-func _pay(kind: String, base: float, closeness: float) -> Dictionary:
+func _is_boosted(speed: float) -> bool:
+	return speed >= _bonus_from - 0.01 # speeds are worked out from places, so never exact
+
+
+## `speed` is that at the closest point, so that is where the boost has to be on.
+func _pay(kind: String, base: float, closeness: float, speed: float) -> Dictionary:
 	combo += 1
 	combo_left = COMBO_SECONDS
-	var points := roundi(base / 10.0) * 10 * combo_times()
+	var fast := _is_boosted(speed)
+	var points := roundi(base * (BOOST_BONUS if fast else 1.0) / 10.0) * 10 * combo_times()
 	score += points
-	return {"kind": kind, "points": points, "closeness": closeness, "combo": combo_times()}
+	return {"kind": kind, "points": points, "closeness": closeness, "combo": combo_times(), "boosted": fast}

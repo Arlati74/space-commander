@@ -41,7 +41,7 @@ func post(x: float, radius := 8.0) -> Solid:
 
 ## Flies straight along -Z past whole-world place `at`, offset by `off`, and
 ## returns what was earned. `move_at` moves the world half way there.
-func fly(run: LowRun, land: Surface, at: Vector3, off: Vector3, speed := 300.0, move_at := 999999) -> Array[Dictionary]:
+func fly(run: LowRun, land: Surface, at: Vector3, off: Vector3, speed := 300.0, move_at := 999999, cruise := INF) -> Array[Dictionary]:
 	var out: Array[Dictionary] = []
 	var whole := at + off + Vector3(0, 0, 300)
 	var n := 0
@@ -49,7 +49,7 @@ func fly(run: LowRun, land: Surface, at: Vector3, off: Vector3, speed := 300.0, 
 		var next := whole + Vector3(0, 0, -speed * DT)
 		if n == move_at:
 			land.origin += Vector2i(160, -80)
-		out.append_array(run.step(whole - land.shift(), next - land.shift(), land, RADIUS, DT))
+		out.append_array(run.step(whole - land.shift(), next - land.shift(), land, RADIUS, DT, cruise))
 		whole = next
 		n += 1
 	return out
@@ -115,6 +115,18 @@ func _run() -> void:
 	run.reset()
 	got = fly(run, bare(under, bridge), under, Vector3.ZERO)
 	check("thread" in kinds(got) and kinds(got).count("thread") == 1, "under a bridge is threading too: %s" % [kinds(got)])
+
+	# Boosted: the same flight pays more for a ship whose normal top speed is lower
+	for beside: Vector3 in [Vector3.ZERO, Vector3(-55 + 8 + RADIUS + 5, 0, 0)]:
+		var here: Array[Solid] = [post(-55)]
+		if beside == Vector3.ZERO:
+			here.append(post(55))
+		run.reset()
+		var usual := fly(run, bare(at, here), at, beside, 400.0, 999999, 351.0)
+		run.reset()
+		var fast := fly(run, bare(at, here), at, beside, 400.0, 999999, 350.0)
+		check(usual.size() == 1 and not usual[0].boosted, "49 above top speed is not boosted")
+		check(fast.size() == 1 and fast[0].boosted and absf(fast[0].points - usual[0].points * LowRun.BOOST_BONUS) <= 10.0, "50 above is, and pays more: %d > %d" % [fast[0].points, usual[0].points])
 
 	# The combo grows, and runs out
 	run.reset()

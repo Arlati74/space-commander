@@ -545,7 +545,7 @@ func _step_low(from: Vector3, dt: float) -> void:
 	var ship := mine().flight
 	if land.in_canyon(ship.position) or land.above_ground(ship.position) < LOW:
 		run += Vector2(ship.position.x - from.x, ship.position.z - from.z).length()
-	for trick in low.step(from, ship.position, land, ship.stats.collision_radius, dt):
+	for trick in low.step(from, ship.position, land, ship.stats.collision_radius, dt, ship.stats.cruise_speed):
 		_cheer(trick)
 	_effects.kick_up(land, ship, dt)
 	if Vector2(ship.position.x, ship.position.z).length() > FAR_OUT:
@@ -562,7 +562,7 @@ func _step_low(from: Vector3, dt: float) -> void:
 ## A trick pays off: say so, and let the pilot feel the air go by.
 func _cheer(trick: Dictionary) -> void:
 	var close: float = trick.closeness
-	_hud.trick(trick.kind, trick.points, trick.combo)
+	_hud.trick(trick.kind, trick.points, trick.combo, trick.boosted)
 	# Farther away is quieter; a tighter pass rushes past faster.
 	sounds.play("whoosh", (1.0 - close) * 350.0, lerpf(0.85, 1.2, close) * randf_range(0.96, 1.04))
 	if trick.combo > 1:
