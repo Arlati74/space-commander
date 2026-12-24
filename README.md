@@ -1,7 +1,7 @@
 # Space Commander
 Space duels with six degrees of freedom. Godot 4.8, no plugins.
 
-- Duels against the AI, or 1v1 up to 4v4 over the local network
+- Duels against the AI, or 1v1 up to 4v4 over the local network or the internet, where friends join with a code
 - Free flight and race courses on seven space maps, from a relay station to a shattered dome city and a warship in six pieces
 - Low flying over endless canyons and mountains on five planets, with arches, wrecks and other things to fly through, and a score for close calls
 - The Death Star, also for low flying: endless trenches full of machines, with zones where turrets lock on and shoot
@@ -22,7 +22,7 @@ Rules (no nodes, so they can run on a server or in tests):
 - `surface.gd` the endless land for low flying; `planets.gd` shape and colours of each planet
 - `features.gd` picks the obstacles there; `rock_features.gd` and `landmarks.gd` make them out of `solid.gd` parts; `low_run.gd` scores the flying
 - `scenery.gd` small things on the land that are not solid
-- `net.gd` lobbies and matches over the local network; `wire.gd` what is sent
+- `net.gd` lobbies and matches; `wire.gd` what is sent; `internet.gd` finds players by code and connects them through home routers, with `stun.gd`; `meeting/` is the small service they meet at
 
 Picture and sound:
 - `main.gd` joins menus and matches; `session.gd` runs one match and shows it
@@ -42,7 +42,7 @@ Tests (also `test_livery.gd`, `test_low_run.gd`, `test_turrets.gd`, `test_surfac
 `-s tests/test_turbines.gd -- [real] PICTURE_FOLDER` watches the wind turbines turn, and
 `-s tests/test_boarding.gd -- PICTURE_FOLDER` plays the opening scene.
 Balance: `-s tests/balance.gd -- ships 1` (or `guns`, `skill`) lets the AI fight itself.
-LAN match between several copies: `tools/net_match.sh GODOT FOLDER`.
+LAN match between several copies: `tools/net_match.sh GODOT FOLDER`. Internet match between two pretend homes: `tools/home_routers.sh`.
 Menu pictures come from `tools/make_map_pictures.gd` and `tools/make_planet_pictures.gd` (add `-- real` for the realistic ones, and names of maps to redo only those).
 See all paint jobs side by side: `tools/make_skin_pictures.gd` (its first lines explain how).
 Textures come from `tools/make_textures.py`.
