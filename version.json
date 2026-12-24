@@ -8,9 +8,9 @@
     "No more gap under the dashboard at a wide field of view"
   ],
   "launcher": {
-    "version": "1.0",
-    "url": "https://raw.githubusercontent.com/Arlati74/space-commander/181f9c2447482b7d707ce8bc5fba0ad5389d1c74/SpaceCommanderLauncher.exe",
-    "size": 8223232,
-    "sha256": "3833077353aaff88ae8a0b3087022b045fbe618ebe945664da09ff9f8efb7be3"
+    "version": "1.1",
+    "url": "https://raw.githubusercontent.com/Arlati74/space-commander/97c7aa885c23a87cb9e01d9c63b2de62361224c5/SpaceCommanderLauncher.exe",
+    "size": 8223744,
+    "sha256": "6897c3b5b4dff5ee5d1a160ca7062902785ffdc5356b1ebd1bfde5eddf21eae5"
   }
 }
