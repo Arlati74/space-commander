@@ -42,6 +42,14 @@ func _run() -> void:
 	await wait(3.0, func() -> bool: return guest.found.size() > 0)
 	var mine := guest.found.filter(func(f: Dictionary) -> bool: return f.name == "Ana's lobby")
 	check(mine.size() == 1 and mine[0].players == 1, "the lobby is found once: %s" % [guest.found])
+	# What finds players over the internet; tools/home_routers.sh plays it for real
+	check(Internet.read_code(" tw8-mj8 ") == "TW8MJ8" and Internet.read_code("TW8MJ") == "" and Internet.read_code("HELLO1") == "", "codes are read as people type them")
+	var stamp := PackedByteArray([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12])
+	var told := PackedByteArray([1, 1, 0, 12, 0x21, 0x12, 0xA4, 0x42]) + stamp + PackedByteArray([0, 0x20, 0, 8, 0, 1, 0x9B, 0xDE, 0xEA, 0x12, 0xD5, 0x48])
+	check(Stun.answer(told, stamp) == ["203.0.113.10", 47820], "a server's answer is read: %s" % [Stun.answer(told, stamp)])
+	check(Stun.answer(told.slice(0, 26), stamp) == [] and Stun.answer(told, stamp.slice(1)) == [], "and a broken or foreign one is not")
+	check(Stun.check([["192.168.1.5", 5000.0], ["127.0.0.1", 5000.0], ["255.255.255.255", 5000.0], ["evil.example", 5000.0], ["1.2.3.4", 53.0], 7]) == [["192.168.1.5", 5000]], "only real addresses are tried")
+
 	guest.join("127.0.0.1", host.lobby.port, player("Ben"))
 	await wait(3.0, func() -> bool: return guest.in_lobby())
 	check(guest.in_lobby() and guest.lobby.members.size() == 2 and guest.me().name == "Ben", "a guest gets in")

@@ -6,7 +6,8 @@ extends MenuBase
 const MATCH_WINS: Array[int] = [1, 2, 3, 4, 5, 7]
 
 var net: Net
-var _joining := {} ## address, port and name of the lobby being entered
+var _joining := {} ## name of the lobby being entered, and its address and port, or its code
+var _copied := "" ## the code last put on the clipboard
 
 
 func _init(game_settings: GameSettings, sound: Sounds, game_controls: Controls, network: Net) -> void:
@@ -94,10 +95,12 @@ func show_lobbies(problem := "") -> void:
 	var had := _focused_key() if page == "lobbies" else ""
 	_open("lobbies", false, func() -> void: show_title())
 	net.search(true)
-	_heading("MULTIPLAYER", "LOBBIES ON YOUR LOCAL NETWORK SHOW UP HERE BY THEMSELVES")
+	_heading("MULTIPLAYER", "LOBBIES ON YOUR LOCAL NETWORK SHOW UP HERE BY THEMSELVES" + (". FRIENDS ELSEWHERE JOIN WITH A CODE" if Internet.available() else ""))
 	var first := _keyed(_button("CREATE LOBBY", Vector2(110, 250), Vector2(420, 84), create_lobby), "create")
-	_keyed(_button("JOIN BY ADDRESS", Vector2(94, 350), Vector2(420, 72), func() -> void: _ask_address()), "address")
-	_keyed(_button("BACK", Vector2(78, 438), Vector2(420, 72), func() -> void: show_title()), "back")
+	var others := [["JOIN WITH CODE", "code", _ask_code]] if Internet.available() else []
+	others.append_array([["JOIN BY ADDRESS", "address", _ask_address], ["BACK", "back", show_title]])
+	for i in others.size():
+		_keyed(_button(others[i][0], Vector2(94 - i * 16, 350 + i * 88), Vector2(420, 72), others[i][2]), others[i][1])
 	if problem != "":
 		_put(Ui.label(problem, 32, Ui.RED, Ui.STRONG), Vector2(110, 206))
 	if net.found.is_empty():
@@ -133,6 +136,16 @@ func create_lobby() -> void:
 		show_lobbies("COULD NOT OPEN A LOBBY. IS THE GAME ALREADY HOSTING FOUR?")
 
 
+## A code copied from a chat is filled in already.
+func _ask_code() -> void:
+	_ask("JOIN WITH CODE", "THE HOST SEES THE CODE IN THEIR LOBBY. IT WORKS FROM ANYWHERE", Internet.read_code(DisplayServer.clipboard_get().left(20)), show_lobbies, func(text: String) -> void:
+		var code := Internet.read_code(text)
+		if code == "":
+			show_lobbies("THAT IS NOT A CODE. IT HAS 6 LETTERS AND DIGITS")
+			return
+		_enter({"code": code, "name": code, "locked": false}), 12)
+
+
 func _ask_address() -> void:
 	_ask("JOIN BY ADDRESS", "THE HOST SEES THIS NUMBER IN THEIR LOBBY", "", show_lobbies, func(text: String) -> void:
 		var parts := text.split(":")
@@ -160,7 +173,10 @@ func _join(password: String) -> void:
 	_open("joining", false, func() -> void: net.leave(); show_lobbies())
 	_heading("JOINING...", _joining.name.to_upper())
 	_focus(_button("CANCEL", Vector2(110, 300), Vector2(420, 84), func() -> void: _back.call()))
-	net.join(_joining.ip, _joining.port, settings.player(), password)
+	if _joining.has("code"):
+		net.join_code(_joining.code, settings.player(), password)
+	else:
+		net.join(_joining.ip, _joining.port, settings.player(), password)
 
 
 func _refused(reason: String) -> void:
@@ -189,7 +205,7 @@ func show_lobby() -> void:
 	var l := net.lobby
 	var hosting := net.is_host()
 	_open("lobby", true, _ask_leave)
-	var where := "FRIENDS CAN ALSO JOIN BY ADDRESS:  %s%s" % [Net.address(), "" if l.port == Net.GAME_PORTS[0] else ":%d" % l.port] if hosting else "THE HOST CHOOSES THE SETTINGS"
+	var where := ("SEND FRIENDS THE JOIN CODE, SELECT IT TO COPY.  ON YOUR LOCAL NETWORK:  %s%s" if Internet.available() else "FRIENDS CAN ALSO JOIN BY ADDRESS:  %s%s") % [Net.address(), "" if l.port == Net.GAME_PORTS[0] else ":%d" % l.port] if hosting else "THE HOST CHOOSES THE SETTINGS"
 	_heading(l.name.to_upper(), where)
 
 	# Settings, which only the host can change
@@ -198,7 +214,7 @@ func show_lobby() -> void:
 	picture.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	picture.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
 	picture.mouse_filter = MOUSE_FILTER_IGNORE
-	picture.size = Vector2(440, 236)
+	picture.size = Vector2(440, 236 if not Internet.available() else 174)
 	_put(picture, Vector2(140, 226))
 	var step := func(all: Array, now: Variant, way: int) -> Variant: return all[posmod(all.find(now) + way, all.size())]
 	var maps: Array[String] = ["random"]
@@ -211,12 +227,18 @@ func show_lobby() -> void:
 		["fill", "EMPTY SEATS", fills[l.fill], func(w: int) -> void: net.configure("fill", step.call(Net.FILLS, l.fill, w))],
 		["password", "PASSWORD", "SET" if l.locked else "NONE", func(_w: int) -> void: _set_password.call_deferred()],
 	]
+	if Internet.available():
+		var code: String = l.get("code", "") if l.get("code") is String else ""
+		var shown := "COPIED" if code != "" and code == _copied else code if code else "ONE MOMENT..." if net.internet.trying or not hosting else "NO CONNECTION"
+		rows.push_front(["code", "JOIN CODE", shown, func(_w: int) -> void: _copy_code(code)])
+	var top := 796 - rows.size() * 62
 	for i in rows.size():
 		var row := OptionRow.new(rows[i][1], func() -> String: return rows[i][2])
 		row.stepped.connect(rows[i][3])
-		_add_row(row, Vector2(110 - i * 10, 486 + i * 62), 640)
+		row.arrows = rows[i][0] != "code"
+		_add_row(row, Vector2(110 - i * 10, top + i * 62), 640)
 		_keyed(row, rows[i][0])
-		if not hosting or l.playing:
+		if rows[i][0] != "code" and (not hosting or l.playing):
 			row.disabled = true
 			row.focus_mode = FOCUS_NONE
 
@@ -263,6 +285,18 @@ func show_lobby() -> void:
 	_footer([["accept", "SELECT"], ["back", "LEAVE"]])
 	var again := _find_key(had)
 	_focus(again if again else first if first and why == "" else _find_key("size") if hosting and not l.playing else ship)
+
+
+## Shows for a moment that it worked, and then the code again.
+func _copy_code(code: String) -> void:
+	if code == "" or _copied == code:
+		return
+	DisplayServer.clipboard_set(code)
+	_copied = code
+	_redraw.call_deferred(["lobby"], show_lobby)
+	await get_tree().create_timer(1.5).timeout
+	_copied = ""
+	_redraw(["lobby"], show_lobby)
 
 
 func _set_password() -> void:

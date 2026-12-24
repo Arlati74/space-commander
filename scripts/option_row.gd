@@ -8,6 +8,7 @@ var title := ""
 var read: Callable ## returns the current value as text
 var amount: Callable ## returns 0..1 for a value shown as a bar
 var rapid := false ## keeps stepping while held
+var arrows := true ## off for a row that is only pressed
 var _pushed := false
 var _click_way := 0
 var _wait := 0.0
@@ -70,7 +71,7 @@ func _draw() -> void:
 	draw_string(Ui.STRONG, Vector2(28, 38), title, HORIZONTAL_ALIGNMENT_LEFT, -1, 32, color)
 	var middle := _middle()
 	draw_string(Ui.STRONG, Vector2(middle - 150, 38), read.call(), HORIZONTAL_ALIGNMENT_CENTER, 300, 32, color)
-	for side: float in [-1.0, 1.0]:
+	for side: float in [-1.0, 1.0] if arrows else []:
 		var x := middle + side * 150.0
 		draw_colored_polygon(PackedVector2Array([Vector2(x + side * 11, 27), Vector2(x, 18), Vector2(x, 36)]), color)
 	if amount.is_valid():

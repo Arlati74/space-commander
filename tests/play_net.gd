@@ -2,6 +2,7 @@ extends SceneTree
 ## One copy of the whole game in a networked match, flown by the AI. Start several:
 ## godot --path . -s tests/play_net.gd -- host NAME SIZE FILL PLAYERS [PICTURE_FOLDER]
 ## godot --path . -s tests/play_net.gd -- join NAME PORT [PICTURE_FOLDER]
+## With CODE_FILE set, the host writes its join code there and guests use it.
 ## tools/net_match.sh runs a set of them.
 
 var main: Node
@@ -32,7 +33,11 @@ func _run() -> void:
 		net.configure("wins", 1)
 		if OS.has_environment("MAP"):
 			net.configure("map", OS.get_environment("MAP"))
-		while net.lobby.members.size() < int(args[4]):
+		if OS.has_environment("CODE_FILE"):
+			while net.lobby.code == "":
+				await process_frame
+			FileAccess.open(OS.get_environment("CODE_FILE"), FileAccess.WRITE).store_string(net.lobby.code)
+		while net.lobby.members.size() < int(args[4]) and Time.get_ticks_msec() < limit:
 			await process_frame
 		if pictures:
 			for i in 5:
@@ -43,9 +48,22 @@ func _run() -> void:
 		net.start_match()
 	else:
 		await create_timer(1.5).timeout
-		main.menu._enter({"ip": "127.0.0.1", "port": int(args[2]), "name": "test", "locked": false})
+		var began := Time.get_ticks_msec()
+		if OS.has_environment("CODE_FILE"):
+			while FileAccess.get_file_as_string(OS.get_environment("CODE_FILE")).length() < Internet.CODE_LENGTH:
+				await process_frame
+			began = Time.get_ticks_msec()
+			main.menu._enter({"code": FileAccess.get_file_as_string(OS.get_environment("CODE_FILE")), "name": "test", "locked": false})
+		else:
+			main.menu._enter({"ip": "127.0.0.1", "port": int(args[2]), "name": "test", "locked": false})
 		while not net.in_lobby():
 			await process_frame
+			if main.menu.page == "lobbies":
+				print("RESULT %s did not get in" % args[1])
+				quit(1)
+				return
+		print("JOINED %s after %.1f s, %s" % [args[1], (Time.get_ticks_msec() - began) / 1000.0,
+			"relayed" if net.internet.relayed else "directly to %s" % net._peer.get_peer(1).get_remote_address()])
 		if pictures:
 			for i in 5:
 				await process_frame

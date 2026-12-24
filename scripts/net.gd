@@ -1,7 +1,11 @@
 class_name Net
 extends Node
-## Lobbies and matches on the local network. One player hosts: their game holds
-## the lobby and runs the match, and everyone else connects to it.
+## Lobbies and matches, on the local network and over the internet. One player
+## hosts: their game holds the lobby and runs the match, and everyone else
+## connects to it.
+##
+## Over the internet a lobby is found by its code (see Internet). Its guests then
+## come in through a second port, or are relayed; from there on all are alike.
 ##
 ## Lobbies are found by asking: a searcher broadcasts a question and every host
 ## answers. Lobby talk goes as reliable dictionaries, flying as small packets
@@ -24,6 +28,7 @@ const ASK := "SPACE COMMANDER?"
 const MAX_TEAM := 4
 const FILLS: Array[String] = ["empty", "rookie", "pilot", "ace"]
 const JOIN_SECONDS := 6.0
+const CODE_SECONDS := 24.0 ## with a code there is more to try
 const LATE_INPUTS := 6 ## a queue longer than this is cut, to keep the delay short
 const REPEAT := 4 ## each input packet also carries the last few
 
@@ -31,6 +36,9 @@ const TALK := 0 ## first byte of a packet
 const INPUT := 1
 const STATE := 2
 const SHOTS := 3
+const PING := 4 ## only for relayed players; ENet has its own
+const DIRECT_SECONDS := 4.0 ## for a direct connection, before turning to the relay
+const QUIET_SECONDS := 8.0 ## a relayed player not heard from for this long is gone
 
 var role := Role.NONE
 var lobby := {} ## name, size, wins, map, fill, locked, playing, members
@@ -39,7 +47,15 @@ var opening := 0.0 ## host: seconds before the first countdown, for the opening 
 var found: Array[Dictionary] = [] ## lobbies seen lately
 var ping := 0.0 ## seconds to the host and back
 
-var _peer: ENetMultiplayerPeer
+var internet := Internet.new()
+
+var _peer: ENetMultiplayerPeer ## host: guests from the local network. Guest: the host, unless relayed
+var _door: ENetMultiplayerPeer ## host: guests from the internet
+var _links := {} ## host: connection id -> its ENetMultiplayerPeer, or null if relayed
+var _quiet := {} ## relayed players -> seconds since they were last heard
+var _ping_left := 0.0
+var _by_code := false ## guest: came with a code, so the relay is there to fall back on
+var _direct_left := 0.0
 var _me := {} ## how this player joins: name, ship, guns, skin, number
 var _password := ""
 var _nonces := {} ## host: connections that have not shown a password yet -> [nonce, seconds left]
@@ -62,6 +78,35 @@ var _tick := 0 ## host: steps shared so far, over all matches
 var _shots: Array[Dictionary] = []
 
 
+func _init() -> void:
+	internet.code_changed.connect(func() -> void:
+		if role == Role.HOST:
+			lobby.code = internet.code
+			_share_lobby())
+	internet.door_opened.connect(func(door: ENetMultiplayerPeer) -> void:
+		_door = door
+		_watch(door))
+	internet.guest_relayed.connect(func(id: int) -> void:
+		_quiet[id] = 0.0
+		_someone_connected(id, null))
+	internet.guest_gone.connect(func(id: int) -> void:
+		_quiet.erase(id)
+		_someone_left(id))
+	internet.relay_packet.connect(_take_relayed)
+	internet.way_found.connect(func(ip: String, port: int, own_port: int) -> void:
+		if not _connect_to(ip, port, own_port):
+			_use_relay()
+		_direct_left = DIRECT_SECONDS)
+	internet.relay_ready.connect(func() -> void:
+		_quiet = {1: 0.0}
+		_join_left = JOIN_SECONDS)
+	internet.failed.connect(func(reason: String) -> void:
+		if role == Role.JOINING:
+			_fail(reason)
+		else:
+			_lost())
+
+
 func _process(dt: float) -> void:
 	_search(dt)
 	_answer_searchers()
@@ -69,12 +114,17 @@ func _process(dt: float) -> void:
 		_join_left -= dt
 		if _join_left <= 0.0:
 			_fail("NO ANSWER FROM THAT LOBBY")
+	internet.poll(dt)
 	poll()
+	_watch_relayed(dt)
+	if role == Role.JOINING and _by_code and _peer and _direct_left > 0.0:
+		_direct_left -= dt
+		if _direct_left <= 0.0:
+			_use_relay()
 	for id: int in _nonces.keys():
 		_nonces[id][1] -= dt
 		if _nonces[id][1] <= 0.0:
-			_nonces.erase(id)
-			_peer.disconnect_peer(id)
+			_drop(id)
 
 
 func in_lobby() -> bool:
@@ -188,18 +238,18 @@ func host(player: Dictionary) -> bool:
 	if port < 0:
 		_peer = null
 		return false
-	_peer.peer_connected.connect(_someone_connected)
-	_peer.peer_disconnected.connect(_someone_left)
+	_watch(_peer)
 	role = Role.HOST
 	my_id = 1
 	_uid = randi() << 8 ^ Time.get_ticks_usec()
 	_password = ""
-	lobby = {"name": "%s's lobby" % player.name, "port": port, "size": 1, "wins": 3, "map": "random", "fill": "empty", "locked": false, "playing": false,
+	lobby = {"name": "%s's lobby" % player.name, "port": port, "size": 1, "wins": 3, "map": "random", "fill": "empty", "locked": false, "playing": false, "code": "",
 		"members": [_member(1, player, 0)]}
 	_answer = PacketPeerUDP.new()
 	for p in ASK_PORTS:
 		if _answer.bind(p, "0.0.0.0") == OK:
 			break
+	internet.host()
 	lobby_changed.emit()
 	return true
 
@@ -208,20 +258,60 @@ func join(ip: String, port: int, player: Dictionary, password := "") -> void:
 	leave()
 	_me = player.duplicate(true)
 	_password = password
-	_peer = ENetMultiplayerPeer.new()
-	if _peer.create_client(ip, port, 4) != OK:
-		_peer = null
+	if not _connect_to(ip, port):
 		refused.emit("THAT ADDRESS DOES NOT WORK")
 		return
-	_peer.peer_disconnected.connect(func(_id: int) -> void: _lost.call_deferred())
 	role = Role.JOINING
 	_join_left = JOIN_SECONDS
+
+
+## Joins a lobby anywhere on the internet.
+func join_code(code: String, player: Dictionary, password := "") -> void:
+	leave()
+	_me = player.duplicate(true)
+	_password = password
+	_by_code = true
+	role = Role.JOINING
+	_join_left = CODE_SECONDS
+	internet.join(code)
+
+
+func _connect_to(ip: String, port: int, own_port := 0) -> bool:
+	var link := ENetMultiplayerPeer.new()
+	if link.create_client(ip, port, 4, 0, 0, own_port) != OK:
+		return false
+	_peer = link
+	link.peer_disconnected.connect(func(_id: int) -> void: _dropped.call_deferred(link))
+	return true
+
+
+func _dropped(link: ENetMultiplayerPeer) -> void:
+	if link != _peer:
+		return
+	if role == Role.JOINING and _by_code and _direct_left > 0.0:
+		_use_relay()
+	else:
+		_lost()
+
+
+func _use_relay() -> void:
+	if _peer:
+		_peer.close()
+	_peer = null
+	_direct_left = 0.0
+	internet.use_relay()
 
 
 func leave() -> void:
 	if _peer:
 		_peer.close()
 	_peer = null
+	_door = null
+	internet.close()
+	_links.clear()
+	_quiet.clear()
+	_by_code = false
+	_direct_left = 0.0
 	if _answer:
 		_answer.close()
 	_answer = null
@@ -381,31 +471,66 @@ func _share_lobby() -> void:
 # Connections ------------------------------------------------------------------------------
 
 func poll() -> void:
-	if _peer == null:
-		return
-	var link := _peer
-	link.poll()
-	while _peer == link and link.get_available_packet_count() > 0:
-		var from := link.get_packet_peer()
-		var packet := link.get_packet()
-		if packet.size() < 2 or packet.size() > 65000:
+	for link: ENetMultiplayerPeer in [_peer, _door]:
+		if link == null:
 			continue
-		var body := packet.slice(1)
-		match packet[0]:
-			TALK:
-				var said: Variant = bytes_to_var(body)
-				if said is Dictionary and said.get("say") is String:
-					if role == Role.HOST:
-						_hear_guest(from, said)
-					elif from == 1:
-						_hear_host(said)
-			INPUT: _take_inputs(from, body)
-			STATE: _take_state(body)
-			SHOTS: _take_shots(body)
+		link.poll()
+		while link in [_peer, _door] and link.get_available_packet_count() > 0:
+			var from := link.get_packet_peer()
+			_take(from, link.get_packet())
 	if _peer and role == Role.GUEST and _peer.get_connection_status() == MultiplayerPeer.CONNECTION_CONNECTED:
 		var host_link := _peer.get_peer(1)
 		if host_link:
 			ping = host_link.get_statistic(ENetPacketPeer.PEER_ROUND_TRIP_TIME) / 1000.0
+
+
+func _take(from: int, packet: PackedByteArray) -> void:
+	if packet.size() < 2 or packet.size() > 65000:
+		return
+	var body := packet.slice(1)
+	match packet[0]:
+		TALK:
+			var said: Variant = bytes_to_var(body)
+			if said is Dictionary and said.get("say") is String:
+				if role == Role.HOST:
+					_hear_guest(from, said)
+				elif from == 1:
+					_hear_host(said)
+		INPUT: _take_inputs(from, body)
+		STATE: _take_state(body)
+		SHOTS: _take_shots(body)
+
+
+func _take_relayed(from: int, packet: PackedByteArray) -> void:
+	if not _quiet.has(from):
+		return
+	_quiet[from] = 0.0
+	if packet.size() == 9 and packet[0] == PING:
+		if role == Role.HOST:
+			internet.relay(from, packet, false)
+		else:
+			ping = clampf((Time.get_ticks_usec() - packet.decode_s64(1)) / 1e6, 0.0, QUIET_SECONDS)
+		return
+	_take(from, packet)
+
+
+func _watch_relayed(dt: float) -> void:
+	for id: int in _quiet.keys():
+		_quiet[id] += dt
+		if _quiet[id] > QUIET_SECONDS:
+			if role == Role.HOST:
+				_drop(id)
+			else:
+				_lost()
+				return
+	if internet.relayed:
+		_ping_left -= dt
+		if _ping_left <= 0.0:
+			_ping_left = 1.0
+			var packet := PackedByteArray([PING])
+			packet.resize(9)
+			packet.encode_s64(1, Time.get_ticks_usec())
+			internet.relay(1, packet, true)
 
 
 func _say(to: int, what: Dictionary) -> void:
@@ -415,16 +540,42 @@ func _say(to: int, what: Dictionary) -> void:
 
 
 func _send(to: int, packet: PackedByteArray, mode: MultiplayerPeer.TransferMode, channel: int) -> void:
-	if _peer == null or _peer.get_connection_status() != MultiplayerPeer.CONNECTION_CONNECTED:
+	if _quiet.has(to):
+		internet.relay(to, packet, mode == MultiplayerPeer.TRANSFER_MODE_RELIABLE)
 		return
-	_peer.set_target_peer(to)
-	_peer.transfer_mode = mode
-	_peer.transfer_channel = channel
-	_peer.put_packet(packet)
+	var link: ENetMultiplayerPeer = _links.get(to) if role == Role.HOST else _peer
+	if link == null or link.get_connection_status() != MultiplayerPeer.CONNECTION_CONNECTED:
+		return
+	link.set_target_peer(to)
+	link.transfer_mode = mode
+	link.transfer_channel = channel
+	link.put_packet(packet)
 
 
-func _someone_connected(id: int) -> void:
-	_peer.get_peer(id).set_timeout(32, 4000, 8000)
+func _watch(link: ENetMultiplayerPeer) -> void:
+	link.peer_connected.connect(_someone_connected.bind(link))
+	link.peer_disconnected.connect(_someone_left)
+
+
+## Host: ends a connection. `later` lets what was already said arrive first.
+func _drop(id: int, later := false) -> void:
+	var link: ENetMultiplayerPeer = _links.get(id)
+	if link and later:
+		link.get_peer(id).peer_disconnect_later()
+		return
+	if link:
+		link.disconnect_peer(id)
+	else:
+		internet.drop(id)
+		_quiet.erase(id)
+	_someone_left(id)
+
+
+## `link` is null for a relayed player.
+func _someone_connected(id: int, link: ENetMultiplayerPeer) -> void:
+	_links[id] = link
+	if link:
+		link.get_peer(id).set_timeout(32, 4000, 8000)
 	var nonce := Crypto.new().generate_random_bytes(16).hex_encode()
 	_nonces[id] = [nonce, 8.0]
 	_say.call_deferred(id, {"say": "who", "v": VERSION, "nonce": nonce})
@@ -432,6 +583,7 @@ func _someone_connected(id: int) -> void:
 
 func _someone_left(id: int) -> void:
 	_nonces.erase(id)
+	_links.erase(id)
 	if lobby.is_empty():
 		return
 	var before: int = lobby.members.size()
@@ -459,7 +611,7 @@ func _hear_guest(id: int, said: Dictionary) -> void:
 		_nonces.erase(id)
 		if reason != "":
 			_say(id, {"say": "no", "why": reason})
-			_peer.get_peer(id).peer_disconnect_later()
+			_drop(id, true)
 			return
 		lobby.members.append(_member(id, player, 0 if team(0).size() < team(1).size() else 1))
 		_even_out()
@@ -481,7 +633,10 @@ func _hear_guest(id: int, said: Dictionary) -> void:
 func _hear_host(said: Dictionary) -> void:
 	match said.say:
 		"who":
-			_peer.get_peer(1).set_timeout(32, 4000, 8000)
+			if _peer:
+				_peer.get_peer(1).set_timeout(32, 4000, 8000)
+			_direct_left = 0.0
+			_join_left = JOIN_SECONDS
 			_say(1, {"say": "me", "v": VERSION, "player": _me, "proof": _proof(str(said.get("nonce")), _password)})
 		"no":
 			_fail(str(said.get("why")))
@@ -490,6 +645,8 @@ func _hear_host(said: Dictionary) -> void:
 				return
 			lobby = said.lobby
 			my_id = said.you
+			if role == Role.JOINING and _by_code and not internet.relayed:
+				internet.done()
 			role = Role.GUEST
 			lobby_changed.emit()
 		"start":
@@ -573,6 +730,8 @@ func send_input(input: ShipInput) -> void:
 	_sent.append([_count, input])
 	if _sent.size() > 60:
 		_sent.pop_front() # the host has gone quiet
+	if internet.relayed and _count % 2 == 1:
+		return # each packet has the last few, and none get lost there
 	var b := StreamPeerBuffer.new()
 	b.put_u8(INPUT)
 	var some := _sent.slice(-REPEAT)
