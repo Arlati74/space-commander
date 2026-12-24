@@ -1,11 +1,13 @@
 {
-  "version": "0.10.2",
-  "url": "https://raw.githubusercontent.com/Arlati74/space-commander/f05a0001b432487ce8ed263f6b024b67a88341fd/SpaceCommander.zip",
-  "size": 85377327,
-  "sha256": "e37141289e2c00a4e950b211dec909a909704329ac63c50d5094c40ef9f279dc",
+  "version": "0.11.0",
+  "url": "https://raw.githubusercontent.com/Arlati74/space-commander/593c15c4f84e3a63e847c2c5a306f5aef5b50152/SpaceCommander.zip",
+  "size": 85643711,
+  "sha256": "aad9e0bfa0193cf07292ae07424bce09cb8de5de77f19ae56e06d7e67dfc7bbb",
   "notes": [
-    "The pilot now hops into the seat",
-    "No more gap under the dashboard at a wide field of view"
+    "Low Flying: 27 kinds of obstacle to fly through and around",
+    "Crashed starships, giant trees, ice gates, crystals and more",
+    "Rivers, lava, narrows, side canyons and scenery on every planet",
+    "Score points for close calls and flying through gaps"
   ],
   "launcher": {
     "version": "1.1",
