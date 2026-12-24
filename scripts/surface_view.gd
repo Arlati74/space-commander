@@ -553,18 +553,25 @@ func _part(job: Job, part: Solid, foot: Vector3, from: Vector2) -> void:
 			_facet(into, corners[f[0]], corners[f[1]], corners[f[2]], tone, foot + part.a)
 			_facet(into, corners[f[0]], corners[f[2]], corners[f[3]], tone, foot + part.a)
 	else:
-		var way := (part.b - part.a).normalized()
+		var ball := part.a == part.b
+		var way := Vector3.UP if ball else (part.b - part.a).normalized()
 		var length := part.a.distance_to(part.b)
 		var right := way.cross(Vector3.UP if absf(way.y) < 0.9 else Vector3.RIGHT).normalized()
 		var up := right.cross(way)
 		var sides := part.sides if job.step == 1 else maxi(4, part.sides - 2)
 		var bands := clampi(roundi(length / (maxf(part.ra, part.rb) * 2.2)), 1, 6) if part.rough > 0.3 and job.step < 4 else 1
+		if ball:
+			bands = 4 if part.ra > 6.0 and job.step < 4 else 2
 		var rings: Array[PackedVector3Array] = []
 		var lights := PackedFloat32Array()
 		for level in bands + 1:
 			var t := float(level) / bands
 			var middle := foot + part.a.lerp(part.b, t)
 			var radius := lerpf(part.ra, part.rb, t)
+			if ball:
+				var angle := lerpf(-1.15, 1.15, t)
+				middle += way * sin(angle) * part.ra
+				radius *= cos(angle)
 			var ring := PackedVector3Array()
 			for side in sides:
 				var angle := TAU * side / sides
@@ -583,7 +590,7 @@ func _part(job: Job, part: Solid, foot: Vector3, from: Vector2) -> void:
 		for end: int in [0, bands]:
 			var middle := foot + (part.a if end == 0 else part.b)
 			var out := -way if end == 0 else way
-			var tip := middle + out * (part.ra if end == 0 else part.rb) * 0.45 * part.rough
+			var tip := middle + out * (part.ra if end == 0 else part.rb) * (0.98 if ball else 0.0 if part.flat else 0.45 * part.rough)
 			var tone := _part_tone(part, out.y > 0.7, middle.y, 1)
 			tone.a = lights[end]
 			for side in sides:

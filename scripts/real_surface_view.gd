@@ -270,7 +270,8 @@ func _real_bridge(job: Job, o: Surface.Obstacle, from: Vector2) -> void:
 
 ## One solid part of an obstacle: rounded if it is rock, sharp-edged if it was built.
 func _real_part(job: Job, part: Solid, foot: Vector3, from: Vector2) -> void:
-	if part.box != Vector3.ZERO and part.rough < 0.3:
+	var ball := part.a == part.b and part.box == Vector3.ZERO
+	if part.rough < 0.3 and (part.box != Vector3.ZERO or (part.sides < 7 and not ball)): # beams and crystals too
 		_part(job, part, foot, from)
 		return
 	var into: Shape = job.painted if part.tint.a > 0.0 else job
@@ -294,20 +295,26 @@ func _real_part(job: Job, part: Solid, foot: Vector3, from: Vector2) -> void:
 			lights.append(1.0)
 		lights.fill(_sunlit(from, place + Vector3(0, part.box.length() + 2.0, 0)))
 	else:
-		var way := (part.b - part.a).normalized()
+		var way := Vector3.UP if ball else (part.b - part.a).normalized()
 		var length := part.a.distance_to(part.b)
 		var right := way.cross(Vector3.UP if absf(way.y) < 0.9 else Vector3.RIGHT).normalized()
 		var up := right.cross(way)
 		var sides := 6 if coarse else 12
-		var bands := clampi(roundi(length / maxf(part.ra, part.rb)), 1, 3 if coarse else 8) if part.rough > 0.3 else 1
-		var ends := [[-0.8, 0.45], [-0.45, 0.82]] if part.rough > 0.3 else [[0.0, 0.0]]
+		var bands := clampi(roundi(length / maxf(part.ra, part.rb)), 1, 3 if coarse else 8) if part.rough > 0.3 and not ball else 1
+		var ends := [[-0.8, 0.45], [-0.45, 0.82]] if part.rough > 0.3 and not part.flat else [[0.0, 0.0]]
+		var leafy := ball and part.rough > 0.9 and not coarse
+		if leafy:
+			ends = [[-1.0, 0.05], [-0.92, 0.38], [-0.74, 0.67], [-0.47, 0.88], [-0.16, 0.99]]
+			sides = 15
+		elif ball:
+			ends = [[-1.0, 0.05], [-0.8, 0.6], [-0.45, 0.89]]
 		var spots: Array[Vector3] = [] # along the bar, in rounded ends, share of the radius
 		for end: Array in ends:
 			spots.append(Vector3(0.0, end[0], end[1]))
 		for band in bands + 1:
 			spots.append(Vector3(float(band) / bands, 0.0, 1.0))
-		for end: Array in ends:
-			spots.insert(spots.size() if end == ends[0] else spots.size() - 1, Vector3(1.0, -end[0], end[1]))
+		for n in range(ends.size() - 1, -1, -1):
+			spots.append(Vector3(1.0, -ends[n][0], ends[n][1]))
 		for spot in spots:
 			var radius := lerpf(part.ra, part.rb, spot.x)
 			var middle := place.lerp(foot + part.b, spot.x) + way * radius * spot.y
@@ -315,15 +322,18 @@ func _real_part(job: Job, part: Solid, foot: Vector3, from: Vector2) -> void:
 			for side in sides:
 				var a := TAU * side / sides
 				var worn := 1.0 - part.rough * 0.07 * (1.0 + sin(side * 2.7 + middle.x * 0.13) * cos(middle.y * 0.11 + middle.z * 0.13 + side))
+				if leafy: # ragged like foliage
+					worn = 0.76 + 0.34 * fposmod(sin(side * 12.9 + rings.size() * 78.2 + place.x) * 437.5, 1.0)
 				ring.append(middle + (right * cos(a) + up * sin(a)) * radius * spot.z * worn)
 			rings.append(ring)
 			lights.append(_sunlit(from, middle + Vector3(0, radius + 3.0, 0)))
+	var leaves := ball and part.rough > 0.9
 	_tube(into, rings, lights, part.tint if part.tint.a > 0.0 else Color.WHITE)
 	if part.tint.a > 0.0:
 		into.extra.resize(into.points.size())
 		var first := into.points.size() - rings.size() * rings[0].size()
 		for n in range(first, into.points.size()):
-			into.extra[n] = Vector2(part.glow, part.rough)
+			into.extra[n] = Vector2(part.glow, 2.0 if leaves else part.rough)
 
 
 ## Stones and trees, more of them where the ground is flat enough.
