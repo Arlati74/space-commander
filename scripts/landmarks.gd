@@ -14,6 +14,8 @@ const LAVA := Color("ff6a1e")
 
 
 static func make(kind: String, site: Features.Site, rng: RandomNumberGenerator) -> Array[Solid]:
+	if site.room <= 0.0 and not _level(site, 150.0 if kind in ["turbines", "giant_trees", "lava_spire", "floaters"] else 50.0):
+		return []
 	match kind:
 		"hulk": return _hulk(site, rng)
 		"pipeline": return _pipeline(site, rng)
@@ -33,6 +35,17 @@ static func make(kind: String, site: Features.Site, rng: RandomNumberGenerator) 
 
 
 # Pieces that many of them use ---------------------------------------------------------------
+
+## Nobody builds on a cliff: is the land around no steeper than this from low to high?
+static func _level(site: Features.Site, most: float) -> bool:
+	var low := 0.0
+	var high := 0.0
+	for way: Vector3 in [site.across, -site.across, site.along, -site.along]:
+		var g := site.ground(way * 110.0)
+		low = minf(low, g)
+		high = maxf(high, g)
+	return high - low < most
+
 
 ## Half the width to fill.
 static func _room(site: Features.Site) -> float:
