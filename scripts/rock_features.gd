@@ -329,12 +329,12 @@ static func _shelf(out: Array[Solid], site: Features.Site, rng: RandomNumberGene
 
 ## Natural bridges one behind another, each at its own height.
 static func _steps(out: Array[Solid], site: Features.Site, rng: RandomNumberGenerator) -> void:
-	var heights: Array = [[50.0, 105.0, 160.0], [160.0, 105.0, 50.0], [50.0, 150.0, 55.0], [150.0, 52.0, 145.0]][rng.randi() % 4]
+	var heights: Array = [[40.0, 120.0, 165.0], [165.0, 120.0, 40.0], [42.0, 150.0, 45.0], [150.0, 42.0, 145.0]][rng.randi() % 4]
 	var order := _side(rng)
 	for n in 3:
 		var cut := Cut.new(site, (n - 1) * rng.randf_range(125, 145))
 		var up: float = heights[n] + rng.randf_range(-6, 8)
-		var slope := order * rng.randf_range(4, 22)
+		var slope := order * rng.randf_range(3, 14)
 		up = minf(cut.ledge(-1.0, up - slope) + slope, cut.ledge(1.0, up + slope) - slope)
 		var skew := rng.randf_range(-22, 22)
 		order = -order
