@@ -1,13 +1,11 @@
 {
-  "version": "0.15",
-  "url": "https://raw.githubusercontent.com/Arlati74/space-commander/7087335ab5da938f03920c7a586f38963c5bbb57/SpaceCommander.zip",
-  "size": 86970571,
-  "sha256": "73e51b520e33e74a341e57cdbfc203f96ac2fbad5d5f722e9e22dfc8a59b4065",
+  "version": "0.15.1",
+  "url": "https://raw.githubusercontent.com/Arlati74/space-commander/c5113d2878c69cc5e52d91fce66a36f290fc3c99/SpaceCommander.zip",
+  "size": 86969627,
+  "sha256": "9589b8aef2476b07d8177f3b3df3004f56fbbd106f6b92bcd53c79d7ac627b73",
   "notes": [
-    "Settings now have tabs: gameplay, display, controller, keyboard and mouse",
-    "Every setting explains what it does, and buttons and keys are one simple list",
-    "Hold a direction to scroll, click Back, and menus remember where you were",
-    "Graphics presets: low, medium and high"
+    "Climbing aboard is now one shot, with no fade before you take over",
+    "You fly from the same cockpit the pilot climbs into, different on every ship"
   ],
   "launcher": {
     "version": "1.1",
