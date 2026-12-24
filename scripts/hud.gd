@@ -181,11 +181,11 @@ func _bars(bar: float, skippable: bool) -> void:
 
 ## The flash as one's own ship blows up, then a film of the wreck.
 func _crash(age: float) -> void:
-	var glare := 1.0 - smoothstep(0.0, 0.4, age)
+	var glare := 1.0 - smoothstep(0.0, 0.28, age)
 	if glare > 0.0:
 		draw_rect(Rect2(Vector2.ZERO, size), Color(1.0, lerpf(0.55, 0.97, glare), lerpf(0.25, 0.88, glare), glare * 0.95))
 	if session.land:
-		_bars(126.0 * smoothstep(0.1, 0.45, age), true)
+		_bars(126.0 * smoothstep(0.05, 0.3, age), true)
 
 
 ## The instruments come on one after another. True once they all work as usual.

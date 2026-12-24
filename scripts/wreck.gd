@@ -5,7 +5,7 @@ extends Node3D
 
 const GRAVITY := 34.0 ## m/s^2 over a planet; more than real, to suit the speeds
 const DRAG := 0.6 ## of the air, share of the speed per second
-const COOK_OFF := 1.5 ## seconds until the core blows up at the latest
+const COOK_OFF := 0.8 ## seconds until the core blows up at the latest
 const HOT := 2.6 ## how bright torn edges are at first
 const TORN := Color(1.0, 0.50, 0.12)
 const INSIDE := Color(0.10, 0.085, 0.085)
@@ -85,7 +85,7 @@ func animate(dt: float) -> void:
 	_material.set_shader_parameter("glow", 0.25 + HOT * exp(-age * 0.9))
 	for piece in pieces:
 		_move(piece, dt)
-	var still := _land != null and age > 0.7 and core.body.velocity.length() < 22.0
+	var still := _land != null and age > 0.5 and core.body.velocity.length() < 22.0
 	if not cooked and dt > 0.0 and (age > COOK_OFF or still):
 		_cook_off()
 

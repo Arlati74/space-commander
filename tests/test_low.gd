@@ -111,13 +111,13 @@ func _run() -> void:
 		if session.mine().deaths > before:
 			break
 	check(session.mine().deaths > before, "diving into the ground destroys the ship")
+	main._command("fire")
+	check(not session.mine().is_alive(), "a trigger that is still held skips nothing")
 	_crash_now = false
 	for n in 12:
 		await physics_frame
 	await save("low_crash")
 	check(session.crash_age >= 0.0 and main.camera.position.distance_to(session._wreck.core.body.position) < 120.0, "the camera watches the wreck")
-	main._command("fire")
-	check(not session.mine().is_alive(), "a trigger that is still held skips nothing")
 	for n in roundi(Session.WRECK_SECONDS * 60.0) + 10:
 		await physics_frame
 	check(session.mine().is_alive() and session.running, "and a new start follows")

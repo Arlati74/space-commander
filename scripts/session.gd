@@ -8,10 +8,10 @@ signal finished(won: bool)
 const CORRECTION_FADE := 0.86 ## per tick, how much of a network correction still shows
 const FAR_OUT := 4000.0 ## metres from zero where the endless land is moved back
 const LOW := 120.0 ## metres above the ground that still count as low
-const WRECK_SECONDS := 4.4 ## before a new start after hitting the ground
-const WRECK_SKIP := 0.6 ## seconds of that which cannot be skipped, so a held trigger does not
+const WRECK_SECONDS := 2.0 ## before a new start after hitting the ground
+const WRECK_SKIP := 0.3 ## seconds of that which cannot be skipped, so a held trigger does not
 const WRECK_WATCH := 2.3 ## how long the camera stays with one's own wreck in a match
-const SLOW := 0.16 ## how slowly time runs right after a crash in low flying
+const SLOW := 0.3 ## how slowly time runs right after a crash in low flying
 const WATCH_AWAY := Vector3(0, 6, 26)
 
 var settings: GameSettings
@@ -441,7 +441,7 @@ func _process(dt: float) -> void:
 func _pace() -> float:
 	if land == null or crash_age < 0.0:
 		return 1.0
-	return lerpf(SLOW, 1.0, smoothstep(0.35, 1.1, crash_age)) if crash_age > 0.05 else 1.0
+	return lerpf(SLOW, 1.0, smoothstep(0.15, 0.45, crash_age)) if crash_age > 0.05 else 1.0
 
 
 ## Where the aiming mark for shots of this speed belongs in the picture being
@@ -552,7 +552,7 @@ func _show_event(e: Dictionary) -> void:
 				var text := ("NEW BEST RUN  %.1f KM" if record else "SHOT DOWN AFTER %.1f KM" if e.get("shot") else "CRASHED AFTER %.1f KM") % (run / 1000.0)
 				if high:
 					text += "   -   NEW BEST SCORE  %d" % roundi(low.score)
-				_hud.toast(text, Ui.ORANGE if record or high else Ui.RED, WRECK_SECONDS - 0.4)
+				_hud.toast(text, Ui.ORANGE if record or high else Ui.RED, WRECK_SECONDS)
 		"watched":
 			sounds.play("alarm")
 		"locked":
@@ -786,7 +786,7 @@ func _film_wreck(dt: float) -> void:
 	var jolt := Vector3(randf_range(-1, 1), randf_range(-1, 1), 0) * minf(_shake * _shake, 1.6) * 0.022
 	camera.transform = Transform3D(Basis.IDENTITY, here).looking_at(_wreck_focus + Vector3.UP * 1.5)
 	camera.basis = camera.basis * Basis.from_euler(jolt)
-	camera.fov = lerpf(62.0, 54.0, smoothstep(0.0, 2.5, crash_age))
+	camera.fov = lerpf(62.0, 54.0, smoothstep(0.0, 1.8, crash_age))
 
 
 func _place_camera(dt: float) -> void:
