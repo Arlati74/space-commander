@@ -1,10 +1,12 @@
 {
-  "version": "0.16.1",
-  "url": "https://raw.githubusercontent.com/Arlati74/space-commander/ac80a98d09978a413705a51ea5dce14c0ef272ef/SpaceCommander.zip",
-  "size": 87019425,
-  "sha256": "2fbbfb8ef5f7c794cc2940d242d9e08d47449dc2ab57d69ab3620e4f6df92bfc",
+  "version": "0.17",
+  "url": "https://raw.githubusercontent.com/Arlati74/space-commander/8f5dcd9f0072517c97fba066cc797b02186439d0/SpaceCommander.zip",
+  "size": 87027978,
+  "sha256": "aaafbe96759320852a8bce33b787865a48a3a2758a0cd271cfb0380373abc391",
   "notes": [
-    "Wind turbines in the Green Highlands now spin, and their blades are solid where you see them"
+    "Paint your ship: pick a decal, then any three colors for it",
+    "Find it on the ship page under COLORS AND NUMBER",
+    "Other players see your colors online"
   ],
   "launcher": {
     "version": "1.1",
