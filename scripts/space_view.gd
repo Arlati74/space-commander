@@ -21,6 +21,8 @@ func _init(arena: Arena) -> void:
 	_add_dust()
 	_add_rocks(arena)
 	_add_station(arena)
+	_add_pieces(arena)
+	_add_beacons(arena)
 	_add_gates(arena)
 
 
@@ -247,6 +249,38 @@ func _add_station(arena: Arena) -> void:
 		kit.box(b.transform, b.half * 2.0, paint, b.kind == 2)
 	if arena.blocks:
 		_show(kit.commit(), Style.hull(0.4, _sky.hull, 40.0), _solids)
+
+
+## Large structures, in chunks so that what is out of sight costs nothing.
+func _add_pieces(arena: Arena) -> void:
+	var kits := {}
+	var clear := MeshKit.new()
+	for piece: Piece in arena.pieces + arena.decor:
+		var place := Vector3i((piece.middle / 500.0).round())
+		if not piece.glass and not kits.has(place):
+			kits[place] = MeshKit.new()
+		var kit: MeshKit = clear if piece.glass else kits[place]
+		for face in piece.faces:
+			kit.face(face, piece.middle, piece.paint, piece.lit)
+	var material := Style.hull(0.3, _sky.hull, 28.0)
+	for kit: MeshKit in kits.values():
+		_show(kit.commit(), material, _solids).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+	if arena.pieces.any(func(p: Piece) -> bool: return p.glass):
+		_show(clear.commit(), _material(preload("res://shaders/glass.gdshader")), _solids)
+
+
+func _add_beacons(arena: Arena) -> void:
+	if not arena.beacons:
+		return
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for b in arena.beacons:
+		for corner: Vector2 in [Vector2(-1, -1), Vector2(1, -1), Vector2(1, 1), Vector2(-1, -1), Vector2(1, 1), Vector2(-1, 1)]:
+			st.set_color(b.color)
+			st.set_uv(corner)
+			st.set_uv2(Vector2(b.size, b.rate))
+			st.add_vertex(b.position)
+	_show(st.commit(), _material(preload("res://shaders/beacon.gdshader")), _solids)
 
 
 func _add_gates(arena: Arena) -> void:

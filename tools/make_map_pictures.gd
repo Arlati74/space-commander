@@ -7,6 +7,8 @@ const VIEWS := { ## camera place and what it looks at
 	"wreck": [Vector3(-620, 260, 330), Vector3(70, -30, -120)],
 	"yard": [Vector3(-560, 330, 760), Vector3(20, -20, -150)],
 	"moon": [Vector3(-260, 420, 900), Vector3(0, 0, -330)],
+	"dome": [Vector3(-620, 420, 900), Vector3(0, 40, 0)],
+	"titan": [Vector3(-700, 420, 900), Vector3(0, 0, 0)],
 	"drift": [Vector3(300, 330, 1500), Vector3(-60, -60, 0)],
 }
 
@@ -45,9 +47,10 @@ func _run() -> void:
 		strips.append(picture)
 	# Random: a slice of each
 	var mixed := Image.create_empty(550, 295, false, Image.FORMAT_RGB8)
+	var wide := 550.0 / strips.size()
 	for y in 295:
 		for x in 550:
-			var n := clampi(int((x + (y - 147) * 0.3) / 110.0), 0, 4)
-			mixed.set_pixel(x, y, strips[n].get_pixel(clampi(x - n * 110 + 220, 0, 549), y))
+			var n := clampi(int((x + (y - 147) * 0.3) / wide), 0, strips.size() - 1)
+			mixed.set_pixel(x, y, strips[n].get_pixel(clampi(int(x - (n + 0.5) * wide) + 275, 0, 549), y))
 	mixed.save_png("res://art/maps/%srandom.png" % style)
 	quit()
