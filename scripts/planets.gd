@@ -20,7 +20,7 @@ const IDS: Array[String] = ["mesa", "frost", "highland", "dusk", "ash"]
 const ALL := {
 	"mesa": {"name": "RED MESA", "blurb": "Deep canyons under lone table mountains.",
 		"floor": 110.0, "wall": 105.0, "peaks": 620.0, "ranges": 0.60, "sharp": 1.5, "spires": 0.50, "bridges": 0.36,
-		"gullies": 0.8, "river": true, "lone": "table", "lone_cell": 1500.0, "dunes": 20.0, "steps": 0.8.0,
+		"gullies": 0.8, "river": true, "lone": "table", "lone_cell": 1500.0, "dunes": 20.0, "steps": 135.0,
 		"scenery": {"boulder": 60, "cactus": 44, "bush": 90, "scrub": 40}, "mix": ["bd8f52", "c98f58"], "plant": "8a9452",
 		"busy": 0.75, "canyon": {"arch": 1.6, "keyhole": 1.3, "hoodoos": 1.4, "leaning": 0.7, "shelf": 0.7, "garden": 0.6, "gate": 0.5, "steps": 0.4, "hulk": 0.9, "pipeline": 1, "pylons": 0.6}, "open": {"arch": 1.0, "hoodoos": 1.0, "monoliths": 0.6, "ring": 0.4, "hulk": 0.7, "pylons": 0.4},
 		"top": "cf8450", "bed": "e3ae70", "peak": "e9b98a", "rock": ["a34b30", "c76b40", "86402f"], "zenith": "2f66a8", "horizon": "f0cba4", "light": "ffe2bd", "shade": "8d8fb4", "moon": "e8d3c0",
