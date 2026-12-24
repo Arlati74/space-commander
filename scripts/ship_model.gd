@@ -449,18 +449,6 @@ static func _add_seat(k: MeshKit, stats: ShipStats) -> void:
 	var hips := seat_head(stats).y - PilotFigure.HEAD
 	var half := func(at: float) -> float: return remap(at, w.front, w.back, w.wide_front, w.wide_back)
 	var sill := func(at: float) -> float: return decking(id, at) + 0.05
-	# Decks in front of and behind the well
-	var rings: Array = CANOPY[id]
-	for span: Array in [[rings[0][0], w.front], [w.back, rings[3][0]]]:
-		var from: float = span[0]
-		var to: float = span[1]
-		for n in 3:
-			var a := lerpf(from, to, n / 3.0)
-			var b := lerpf(from, to, (n + 1) / 3.0)
-			var wa := canopy_size(id, a).x * 0.46
-			var wb := canopy_size(id, b).x * 0.46
-			k.slab(_quad(Vector3(-wa, decking(id, a) + 0.02, a), Vector3(wa, decking(id, a) + 0.02, a), Vector3(wb, decking(id, b) + 0.02, b), Vector3(-wb, decking(id, b) + 0.02, b)),
-				Vector3.UP, 0.06, deep if n % 2 else lining)
 	# Floor and end walls
 	k.slab(_quad(Vector3(-w.wide_front, ground, w.front), Vector3(w.wide_front, ground, w.front), Vector3(w.wide_back, ground, w.back), Vector3(-w.wide_back, ground, w.back)), Vector3.UP, 0.04, deep)
 	for n in 4: # treads
@@ -489,8 +477,8 @@ static func _add_seat(k: MeshKit, stats: ShipStats) -> void:
 		k.beam(Vector3(half.call(a) - 0.015, ground + 0.05, a + 0.03), Vector3(half.call(b) - 0.015, ground + 0.05, b - 0.03), 0.018, amber, true)
 		if n > 0:
 			k.beam(Vector3(half.call(a) - 0.01, ground, a), Vector3(half.call(a) - 0.01, sill.call(a), a), 0.04, trim)
-	# A padded rim round the opening
-	k.beam(Vector3(w.wide_front + 0.03, sill.call(w.front) + 0.01, w.front), Vector3(w.wide_back + 0.03, sill.call(w.back) + 0.01, w.back), 0.09, trim)
+	# A slim lip on the hull's edge
+	k.beam(Vector3(w.wide_front + 0.012, sill.call(w.front) + 0.004, w.front + 0.01), Vector3(w.wide_back + 0.012, sill.call(w.back) + 0.004, w.back), 0.03, trim)
 	# Consoles on both sides, reaching in to the seat, with switches, and pedals
 	var shelf := hips + 0.12
 	var inner := 0.34
@@ -553,6 +541,8 @@ static func _build_skua(k: MeshKit, open := false) -> ArrayMesh:
 	_add_glass(k, "skua")
 	k.silent = false
 	k.zone = "spine"
+	if open:
+		_add_surround(k, "skua")
 	k.loft([R.call(-0.6, 0, 0.9, 0.9, 0.7), R.call(4.6, 0, 0.7, 0.4, 0.4)], SHADE)
 	k.loft([R.call(-5.6, 0, -0.75, 0.35, 0.3), R.call(-1.0, 0, -0.9, 0.7, 0.6)], DARK)
 	k.mirror = true
@@ -591,6 +581,8 @@ static func _build_kestrel(k: MeshKit, open := false) -> ArrayMesh:
 	_add_glass(k, "kestrel")
 	k.silent = false
 	k.zone = "spine"
+	if open:
+		_add_surround(k, "kestrel")
 	k.loft([R.call(-1.2, 0, 1.3, 1.4, 1.0), R.call(5.8, 0, 1.4, 0.5, 0.5)], SHADE)
 	k.zone = "trim"
 	k.loft([R.call(-8.6, 0, -1.2, 0.9, 0.5), R.call(-4.0, 0, -1.3, 1.5, 0.9)], SHADE) # chin mount
@@ -628,6 +620,8 @@ static func _build_condor(k: MeshKit, open := false) -> ArrayMesh:
 	_add_glass(k, "condor")
 	k.silent = false
 	k.zone = "spine"
+	if open:
+		_add_surround(k, "condor")
 	k.loft([R.call(-4.0, 0, 2.0, 2.4, 1.6), R.call(3.0, 0, 2.2, 2.2, 1.4), R.call(8.0, 0, 1.8, 1.0, 0.8)], SHADE)
 	k.loft([R.call(-9.0, 0, -1.6, 1.6, 0.8), R.call(4.0, 0, -2.0, 2.6, 1.0)], DARK)
 	k.zone = "body"
@@ -658,18 +652,45 @@ static func _build_condor(k: MeshKit, open := false) -> ArrayMesh:
 
 
 ## The canopy's frame as the pilot sees it, measured from the eye with the hinge
-## at zero. It stands on the hull's edges and leaves the middle of the view free.
+## at zero: one slim rounded bow that grows out of the hull's edges beside the
+## dashboard and leans back over the pilot's head. Nothing crosses the view ahead.
 static func _build_frame(k: MeshKit, stats: ShipStats) -> ArrayMesh:
-	const SLANT := 0.84 # keeps the front posts upright on screen, outside the gauges
+	const PARTS := 10
+	const AHEAD := 1.05
 	var hinge := Vector3(0, 0, FRAME_HINGE)
-	var corner := Vector3(0.52, 0.78, -0.62) - hinge
-	var foot := 0.6 # how far ahead of the eye the posts stand
-	for n in 8:
-		foot = canopy_size(stats.id, stats.eye.z - foot).x * 0.5 / SLANT
-	var ahead := stats.eye.z - foot
+	var z := stats.eye.z - AHEAD
+	var foot := Vector3(canopy_size(stats.id, z).x * 0.5, decking(stats.id, z) - 0.06 - stats.eye.y, -AHEAD)
+	var wide := maxf(foot.x, 0.62)
+	var side := Vector3(wide + 0.20, foot.y + 0.42, -0.86)
+	var shoulder := Vector3(wide + 0.06, 0.84, -0.50)
+	var top := Vector3(0, 0.88, -0.14)
+	var rings := []
+	for n in PARTS + 1:
+		var t := n / float(PARTS)
+		var at := foot.bezier_interpolate(side, shoulder, top, t)
+		var along := foot.bezier_derivative(side, shoulder, top, t).normalized()
+		var inward := (Vector3(0, 0, -0.4) - at).slide(along).normalized()
+		var across := along.cross(inward) * lerpf(0.075, 0.030, smoothstep(0.0, 0.55, t)) # it flares into the hull
+		inward *= 0.012
+		at -= hinge
+		rings.append(PackedVector3Array([at + across, at + across * 0.35 + inward, at - across * 0.35 + inward, at - across, at - inward]))
+	k.zone = "spine"
 	k.mirror = true
-	k.beam(Vector3(foot * SLANT, decking(stats.id, ahead) - 0.05 - stats.eye.y, -foot) - hinge, corner, 0.03, SHADE)
-	k.beam(corner, Vector3(0.46, 0.82, 0.5) - hinge, 0.04, SHADE)
+	k.loft(rings, SHADE)
 	k.mirror = false
-	k.beam(corner + Vector3(0.02, 0, 0), Vector3(-0.54, 0.78, -0.62) - hinge, 0.04, SHADE)
 	return k.commit()
+
+
+## The raised edge the glass shuts on, tapering into the hull ahead and behind.
+static func _add_surround(k: MeshKit, id: String) -> void:
+	var rings := []
+	var ends: Array = CANOPY[id]
+	for n in 11:
+		var t := n / 10.0
+		var z := lerpf(ends[0][0] - (0.0 if id == "skua" else 0.25), ends[3][0], t)
+		var wide := canopy_size(id, maxf(z, ends[0][0])).x if n < 10 else ends[3][2] as float
+		var high := decking(id, z) + lerpf(-0.02, 0.055, smoothstep(0.0, 0.25, t))
+		wide *= 0.6 if n == 0 else 1.0
+		rings.append(PackedVector3Array([Vector3(wide * 0.48, high, z), Vector3(wide * 0.53, high - 0.035, z), Vector3(wide * 0.53, high - 0.5, z),
+			Vector3(-wide * 0.53, high - 0.5, z), Vector3(-wide * 0.53, high - 0.035, z), Vector3(-wide * 0.48, high, z)]))
+	k.loft(rings, SHADE)

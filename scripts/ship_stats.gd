@@ -21,7 +21,7 @@ var accel_up := 48.0
 var accel_down := 38.0
 var boost_accel_scale := 1.8
 
-var turn_rate := Vector3(72.0, 58.0, 150.0) ## pitch, yaw, roll
+var turn_rate := Vector3(72.0, 50.0, 150.0) ## pitch, yaw, roll
 var turn_accel := Vector3(230.0, 190.0, 480.0)
 
 var boost_seconds := 7.0
@@ -55,7 +55,7 @@ static func by_id(ship_id: String) -> ShipStats:
 			s.accel_strafe = 36.0
 			s.accel_up = 42.0
 			s.accel_down = 33.0
-			s.turn_rate = Vector3(60.0, 48.0, 125.0)
+			s.turn_rate = Vector3(60.0, 42.0, 125.0)
 			s.turn_accel = Vector3(180.0, 150.0, 380.0)
 			s.hull = 130.0
 			s.shield = 85.0
@@ -79,7 +79,7 @@ static func by_id(ship_id: String) -> ShipStats:
 			s.accel_strafe = 30.0
 			s.accel_up = 34.0
 			s.accel_down = 28.0
-			s.turn_rate = Vector3(48.0, 39.0, 95.0)
+			s.turn_rate = Vector3(48.0, 34.0, 95.0)
 			s.turn_accel = Vector3(130.0, 110.0, 260.0)
 			s.hull = 180.0
 			s.shield = 100.0
