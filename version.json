@@ -1,11 +1,12 @@
 {
-  "version": "0.11.2",
-  "url": "https://raw.githubusercontent.com/Arlati74/space-commander/374dfc7ffa79490492a636bc47a798b78a152e9a/SpaceCommander.zip",
-  "size": 85644176,
-  "sha256": "a6e57671779527fdb468f1b2667f1421035dc31b9262cf27e85587013fd5b314",
+  "version": "0.12",
+  "url": "https://raw.githubusercontent.com/Arlati74/space-commander/f35a62fd8a3c93dc3f8d7479b548005ae65ca73c/SpaceCommander.zip",
+  "size": 86434348,
+  "sha256": "0e0f86849261a45b3e8ea647503c41924bc70797f21d2b834062dae27264fd19",
   "notes": [
-    "Low Flying: the faster you boost, the more each trick pays",
-    "Tricks at top boost speed are SUPER and pay 30% more on top"
+    "New map: Shattered Dome, a farming city under broken glass, split in two",
+    "New map: Fallen Titan, a giant warship in six pieces you can fly through",
+    "The AI finds its way around cover instead of waiting behind it"
   ],
   "launcher": {
     "version": "1.1",
