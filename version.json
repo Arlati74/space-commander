@@ -1,12 +1,10 @@
 {
-  "version": "0.19",
-  "url": "https://raw.githubusercontent.com/Arlati74/space-commander/f4163521a4510395a2170503d7fdd66c6aa2c35e/SpaceCommander.zip",
-  "size": 87073590,
-  "sha256": "8e5c36c8cad5206e765c35431173f4aa03f9ca54f8ecdb51626e97bb1fed49b6",
+  "version": "0.19.1",
+  "url": "https://raw.githubusercontent.com/Arlati74/space-commander/41e4d8183897e9dac5f1a723cd5a49b6eea5a5cd/SpaceCommander.zip",
+  "size": 87074212,
+  "sha256": "fe51edaf92bfeb4636f6e64b0767d1c9b3c7273e909b5a7adc94ce685a6b3a27",
   "notes": [
-    "Play with friends over the internet: send them your lobby's join code",
-    "They pick MULTIPLAYER, then JOIN WITH CODE. No router setup",
-    "Works for duels and Low Flying races"
+    "Low Flying keeps a separate best distance and best score for each map"
   ],
   "launcher": {
     "version": "1.1",
