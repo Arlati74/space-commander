@@ -30,6 +30,8 @@ func _dress_up() -> void:
 	_ground_material = _material(load("res://shaders/real_ground.gdshader"), colors)
 	for pair: Array in [["rock", "rock"], ["top", _real.surfaces[0]], ["bed", _real.surfaces[1]], ["peak", _real.surfaces[2]], ["noise", "noise"]]:
 		_ground_material.set_shader_parameter(pair[0], Style.texture(pair[1]))
+	_ground_material.set_shader_parameter("top_other", _mix[0])
+	_ground_material.set_shader_parameter("bed_other", _mix[1])
 	_ground_material.set_shader_parameter("layers", _real.layers)
 	_ground_material.set_shader_parameter("depth", Surface.DEPTH)
 	_ground_material.set_shader_parameter("peaks", _look.peaks)
@@ -41,6 +43,15 @@ func _dress_up() -> void:
 		_stones.append(MeshKit.smooth_rock(n * 5 + 2, 3, 0.9))
 		_far_stones.append(MeshKit.smooth_rock(n * 5 + 2, 2, 0.9))
 	_paint_material = _material(load("res://shaders/real_feature.gdshader"), {"stone": Style.texture("rock"), "plate": Style.texture("hull")})
+	_scenery_material = _material(load("res://shaders/real_scenery.gdshader"), {"noise": Style.texture("noise")})
+	for kind: String in _look.scenery:
+		if kind != "boulder" and not (kind == "fir" and _real.trees > 0): # it has better ones of its own
+			_scenery[kind] = Scenery.mesh(kind, _look, false)
+			_fine_scenery[kind] = Scenery.mesh(kind, _look, true)
+	if _look.has("water"):
+		var w: Dictionary = _look.water
+		_water_material = _material(load("res://shaders/real_water.gdshader"), {"noise": Style.texture("noise"), "sun": _sun, "sun_light": Color(_real.sun), "sky_light": Color(_real.ambient),
+			"horizon": Color(_real.air[1]), "zenith": Color(_real.air[0]), "tone": Color(w.tone), "deep": Color(w.deep), "glow": w.glow, "shine": w.shine})
 	if _real.trees > 0:
 		_tree = _make_tree()
 		_tree_material = _material(load("res://shaders/real_tree.gdshader"))
@@ -165,8 +176,14 @@ func _build(job: Job) -> void:
 			_real_spire(job, o, from)
 		else:
 			_real_bridge(job, o, from)
+	var ups := PackedFloat32Array()
+	ups.resize(row * row)
+	for i in row * row:
+		ups[i] = job.points[i].y
+	_fill_water(job, from, ups, sunny, n, cell)
 	if job.step <= 2:
-		_strew(job, from)
+		_strew(job, from, ups, sunny, n, cell)
+		_scatter(job, from, ups, sunny, n, cell)
 
 
 func _fill_between(sunny: PackedFloat32Array, row: int) -> void:
@@ -310,7 +327,7 @@ func _real_part(job: Job, part: Solid, foot: Vector3, from: Vector2) -> void:
 
 
 ## Stones and trees, more of them where the ground is flat enough.
-func _strew(job: Job, from: Vector2) -> void:
+func _strew(job: Job, from: Vector2, ups: PackedFloat32Array, sunny: PackedFloat32Array, points: int, cell: float) -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = hash([_land.dice, job.chunk.x, job.chunk.y, 5])
 	job.extras = [PackedFloat32Array(), PackedFloat32Array(), PackedFloat32Array(), PackedFloat32Array()]
@@ -320,11 +337,13 @@ func _strew(job: Job, from: Vector2) -> void:
 		var size := rng.randf_range(0.5, 1.0) * pow(rng.randf(), 3.0) * 7.0 + 0.8
 		var turn := rng.randf() * TAU
 		var kind := rng.randi() % 3
-		var g := _land.height(from.x + x, from.y + z)
-		var slope := Vector2(_land.height(from.x + x + 6.0, from.y + z) - g, _land.height(from.x + x, from.y + z + 6.0) - g).length() / 6.0
+		var g := _level(ups, points, cell, x, z)
+		if _in_water(job, x, z, g):
+			continue
+		var slope := Vector2(_level(ups, points, cell, minf(x + 6.0, SIDE), z) - g, _level(ups, points, cell, x, minf(z + 6.0, SIDE)) - g).length() / 6.0
 		var basis := Basis(Vector3.UP, turn)
 		if n >= _real.boulders:
-			if slope > 0.55 or g < 130.0 or g > Surface.DEPTH + _look.peaks * 0.34:
+			if slope > 0.55 or g < 130.0 or _land.patches(from.x + x, from.y + z) < rng.randf_range(-0.3, 0.15) or g > Surface.DEPTH + _look.peaks * 0.34:
 				continue
 			kind = 3
 			size = rng.randf_range(0.7, 1.35)
@@ -335,7 +354,7 @@ func _strew(job: Job, from: Vector2) -> void:
 		else:
 			basis = basis.scaled(Vector3(size, size * rng.randf_range(0.5, 0.9), size))
 			g -= size * 0.12
-		var sun := _sunlit(from, Vector3(x, g + 2.0, z))
+		var sun := sunny[roundi(z / cell) * (points + 1) + roundi(x / cell)]
 		job.extras[kind].append_array([basis.x.x, basis.y.x, basis.z.x, x, basis.x.y, basis.y.y, basis.z.y, g, basis.x.z, basis.y.z, basis.z.z, z, 1.0, 1.0, 1.0, sun])
 
 

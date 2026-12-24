@@ -1,7 +1,9 @@
 class_name Surface
 extends Arena
 ## Endless ground for low flying: winding canyons through high plains and mountain
-## ranges, with rock spires and natural bridges here and there. Everything follows from the seed and
+## ranges, with rock spires and natural bridges here and there. Canyons widen and tighten,
+## side channels loop around buttes, and gullies cut the walls. Each planet has something
+## of its own standing or lying on the plains (`lone`). Everything follows from the seed and
 ## the place, so no part of it has to be stored. Reading it is safe from threads.
 ##
 ## The game's numbers lose precision far from zero, so the world is moved back
@@ -11,6 +13,10 @@ const CELL := 24.0 ## metres between ground points
 const CHUNK := 20 ## cells along the side of a chunk
 const DEPTH := 250.0 ## of the canyons below the plain
 const CRASH := 65.0 ## m/s straight into the ground that destroys the ship
+const RIVER := 27.0 ## half the width of the river bed, and how deep it is cut
+const RIVER_DEEP := 13.0
+const DRY := -1e6 ## what `water` says where there is none
+enum {TABLE, TOWER, CONE, LAKE} ## what `lone` can be
 const CEILING := 1700.0 ## above the plain; the air gets too thin beyond
 const SPEED_UP := 2.1 ## how much faster ships are here than in space
 const PUSH_UP := 4.6 ## and how much stronger their thrusters
@@ -40,6 +46,24 @@ var _hills := FastNoiseLite.new()
 var _rough := FastNoiseLite.new()
 var _ranges := FastNoiseLite.new() ## where the mountains are
 var _ridges := FastNoiseLite.new()
+var _width := FastNoiseLite.new() ## where canyons widen, tighten and split
+var _gully := FastNoiseLite.new() ## gullies run where this is zero; also bends the river
+var _narrow: float ## share of the usual floor that is left in the tightest places
+var _gullies: float
+var _river: bool
+var _wet: bool
+var _lone: int
+var _lone_cell: float
+var _lone_most: float ## how far from its middle the largest one reaches
+var _lone_step: float ## a 1023rd of how much its middle can move about in its square
+var _lone_dice: int
+var _rim: float ## metres from the middle of a canyon to where its usual walls end
+var _bays: float ## and to where side channels no longer hold back the mountains
+var _dunes: float
+var _steps: float
+var _edge: float ## noise above this is mountain country
+var _sharp: float
+var _cracks: float
 var _near := {} ## chunk -> obstacles, for collisions
 
 
@@ -51,7 +75,23 @@ func _init(seed_value := 1, on := "mesa") -> void:
 	_floor = shape.floor
 	_wall = shape.wall
 	_peaks = shape.peaks
-	for pair: Array in [[_paths, 1.0 / 5600.0], [_forks, 1.0 / 8600.0], [_hills, 1.0 / 1500.0], [_rough, 1.0 / 130.0], [_ranges, 1.0 / 7500.0], [_ridges, 1.0 / 2400.0]]:
+	_narrow = maxf(0.7, 80.0 / _floor)
+	_gullies = shape.gullies
+	_river = shape.river
+	_wet = shape.has("water")
+	_lone = ["table", "tower", "cone", "lake"].find(shape.lone)
+	_lone_cell = shape.lone_cell
+	_lone_most = [546.0, 124.0, 900.0, 608.0][_lone]
+	_lone_step = (_lone_cell - _lone_most * 2.0) / 1023.0
+	_lone_dice = dice * 83492791
+	_rim = _floor + _wall * 1.6
+	_bays = _floor * 1.5 + _wall + 386.0 + (_wall * 1.6 + 520.0) * 75.0 / _wall
+	_dunes = shape.get("dunes", 0.0)
+	_edge = 0.7 - shape.ranges * 1.4
+	_sharp = shape.sharp
+	_steps = shape.get("steps", 0.0)
+	_cracks = shape.get("cracks", 0.0)
+	for pair: Array in [[_width, 1.0 / 3700.0], [_gully, 1.0 / 1000.0], [_paths, 1.0 / 5600.0], [_forks, 1.0 / 8600.0], [_hills, 1.0 / 1500.0], [_rough, 1.0 / 130.0], [_ranges, 1.0 / 7500.0], [_ridges, 1.0 / 2400.0]]:
 		pair[0].seed = hash([seed_value, pair[1]]) % 100000
 		pair[0].frequency = pair[1]
 		pair[0].noise_type = FastNoiseLite.TYPE_SIMPLEX_SMOOTH
@@ -91,32 +131,226 @@ static func _to_middle(noise: FastNoiseLite, x: float, z: float) -> float:
 
 
 func height(x: float, z: float) -> float:
+	# As in _to_middle, but written out and with a sign, because this is asked so often
+	var s := _paths.get_noise_2d(x, z)
+	var sx := _paths.get_noise_2d(x + 8.0, z) - s
+	var sz := _paths.get_noise_2d(x, z + 8.0) - s
+	s *= 8.0 / maxf(sqrt(sx * sx + sz * sz), _paths.frequency * 3.6)
+	var f := _forks.get_noise_2d(x, z)
+	var least := absf(f) / (_forks.frequency * 4.8) # this noise is never steeper than 4.6
+	if least > 260.0 and least > absf(s):
+		f = least # the other canyon is nearer, whatever the slope here
+	else:
+		sx = _forks.get_noise_2d(x + 8.0, z) - f
+		sz = _forks.get_noise_2d(x, z + 8.0) - f
+		f *= 8.0 / maxf(sqrt(sx * sx + sz * sz), _forks.frequency * 3.6)
+	var d := minf(absf(s), absf(f))
 	var hills := _hills.get_noise_2d(x, z)
-	var plain := DEPTH + hills * 90.0
-	var d := minf(_to_middle(_paths, x, z), _to_middle(_forks, x, z))
 	var rough := _rough.get_noise_2d(x, z)
-	if d > _floor + _wall * 1.6:
-		return plain + rough * 9.0 + _mountain(x, z, d)
-	var rise := clampf((d + rough * 16.0 - _floor) / _wall, 0.0, 1.0)
-	# Two steps with a ledge between them, as in layered rock
-	var shape := 0.5 * smoothstep(0.0, 0.42, rise) + 0.5 * smoothstep(0.55, 1.0, rise)
-	var y := lerpf(hills * 25.0 + rough * 5.0, plain + rough * 9.0, shape)
+	var plain := DEPTH + hills * 90.0
+	if d > _bays:
+		return _top(x, z, d, plain, hills, rough)
+	var wide := _width.get_noise_2d(x, z)
+	# How far beyond the edge of the canyon floor
+	var out := d - _floor
+	var side := absf(wide)
+	if side > 0.08:
+		out -= _floor * smoothstep(0.08, 0.42, side) * (0.5 if wide > 0.0 else _narrow - 1.0)
+	if side > 0.17:
+		# A side channel leaves the canyon, runs behind a butte and comes back.
+		var away := signf(wide) * smoothstep(0.17, 0.62, side) * (_floor + _wall + 268.0)
+		out = minf(out, (absf(s - away) - 70.0 - 48.0 * smoothstep(0.17, 0.34, side)) * _wall / 75.0)
+	d = minf(d, maxf(out, 0.0) + _floor) # mountains stand back from side channels too
+	if out > _wall + 185.0:
+		return _top(x, z, d, plain, hills, rough)
+	var gully := _gully.get_noise_2d(x, z)
+	if out > 0.0:
+		var cut := 1.0 - absf(gully) * 3.0
+		if cut > 0.0:
+			out -= minf(out, 210.0) * 0.78 * cut * _gullies
+	var rise := (out + rough * 16.0) / _wall
+	if rise >= 1.0:
+		return _top(x, z, d, plain, hills, rough)
+	var bed := hills * 25.0 + rough * 5.0
+	if _river and rise < 0.42:
+		var swing := clampf(gully, -0.6, 0.6) * _floor * 0.8
+		var off := minf(absf(s - swing), absf(f - swing))
+		if off < RIVER * 1.4:
+			bed -= RIVER_DEEP * (1.0 - smoothstep(RIVER * 0.6, RIVER * 1.4, off))
+	if rise <= 0.0:
+		return bed + (_rough.get_noise_2d(x * 3.1, z * 3.1) * 1.2 if detailed else 0.0)
+	# Two steps with a ledge between them, as in layered rock. The ledge climbs and falls.
+	var ledge := 0.5 + gully * 0.3
+	var up := ledge * smoothstep(0.0, 0.42, rise) + (1.0 - ledge) * smoothstep(0.55, 1.0, rise)
+	var y := lerpf(bed, _top(x, z, d, plain, hills, rough), up)
 	if detailed: # ribs and gullies down the walls
-		y += _rough.get_noise_2d(x * 2.7, z * 2.7) * 26.0 * shape * (1.0 - shape) * 4.0 + _rough.get_noise_2d(x * 3.1, z * 3.1) * 1.2
+		y += _rough.get_noise_2d(x * 2.7, z * 2.7) * 26.0 * up * (1.0 - up) * 4.0 + _rough.get_noise_2d(x * 3.1, z * 3.1) * 1.2
 	return y
+
+
+## Half the width of the main canyon's floor at a place, for what has to reach its walls.
+func floor_at(x: float, z: float) -> float:
+	var wide := _width.get_noise_2d(x, z)
+	return _floor * (1.0 + smoothstep(0.08, 0.42, absf(wide)) * (0.5 if wide > 0.0 else _narrow - 1.0))
+
+
+## Metres to the middle of the river, which swings from side to side in the canyon.
+func _to_river(to_path: float, to_fork: float, gully: float) -> float:
+	var swing := clampf(gully, -0.6, 0.6) * _floor * 0.8
+	return minf(absf(to_path - swing), absf(to_fork - swing))
+
+
+## The land outside the canyons: plain, mountains and what stands alone.
+func _top(x: float, z: float, d: float, plain: float, hills: float, rough: float) -> float:
+	var y := plain + rough * 9.0
+	var hill := _mountain(x, z, d)
+	if _dunes > 0.0:
+		var where := smoothstep(0.0, 0.3, hills) * (1.0 - minf(hill * 0.02, 1.0)) * smoothstep(_rim, _rim + 150.0, d)
+		if where > 0.0:
+			var wave := sin(x * 0.041 + z * 0.018 + hills * 7.0 + rough * 0.9) * 0.5 + 0.5
+			y += wave * wave * _dunes * where
+	if _cracks > 0.0:
+		var where := smoothstep(0.02, 0.25, hills) * smoothstep(_floor + _wall + 60.0, _floor + _wall + 260.0, d) * (1.0 - minf(hill * 0.008, 1.0))
+		if where > 0.0:
+			y -= _cracks * where * clampf(1.6 - absf(_gully.get_noise_2d(x * 2.0, z * 2.0)) * 11.0, 0.0, 1.0)
+	# Something that stands alone in this square of land, if it is near
+	var cx := floori(x / _lone_cell)
+	var cz := floori(z / _lone_cell)
+	var roll := (cx * 73856093) ^ (cz * 19349663) ^ _lone_dice # as in _roll
+	roll = (roll ^ (roll >> 31)) * 2685821657736338717
+	roll ^= roll >> 29
+	var px := x - cx * _lone_cell - _lone_most - ((roll >> 10) & 1023) * _lone_step
+	var pz := z - cz * _lone_cell - _lone_most - ((roll >> 20) & 1023) * _lone_step
+	var far := px * px + pz * pz
+	if far > _lone_most * _lone_most:
+		return y + hill
+	return _alone(x, z, px, pz, sqrt(far), roll, d, y, hill, rough)
+
+
+## Dice for a square of land: one big number, whose bits are handed out ten at a time.
+func _roll(cx: int, cz: int) -> int:
+	var h := (cx * 73856093) ^ (cz * 19349663) ^ _lone_dice
+	h = (h ^ (h >> 31)) * 2685821657736338717
+	return h ^ (h >> 29)
+
+
+## Adds what stands alone on the plains to the height `y` of the plain: table
+## mountains, stone towers, volcanoes or lakes. One in each square of land, well inside it.
+## `px`, `pz` and `far` are measured from its middle.
+func _alone(x: float, z: float, px: float, pz: float, far: float, roll: int, d: float, y: float, hill: float, rough: float) -> float:
+	var size := (roll & 1023) / 1023.0
+	var other := ((roll >> 30) & 1023) / 1023.0
+	if _lone == TOWER:
+		var inside := lerpf(26.0, 62.0, size) + rough * 9.0 - far
+		if size > 0.22 and inside > -52.0:
+			y += lerpf(90.0, 330.0, other) * smoothstep(-52.0, 30.0, inside) * smoothstep(_rim - 30.0, _rim + 130.0, d)
+	elif _lone == TABLE:
+		var inside := lerpf(120.0, 330.0, size * size) * (1.0 + 0.20 * sin(atan2(pz, px) * 2.0 + other * 6.0)) + rough * 26.0 - far
+		if inside > -110.0: # a skirt of rubble, then a cliff
+			y += lerpf(110.0, 330.0, other) * (0.3 * smoothstep(-110.0, 5.0, inside) + 0.7 * smoothstep(0.0, 52.0, inside)) * smoothstep(_rim - 30.0, _rim + 130.0, d)
+	elif _lone == CONE:
+		var t := far / lerpf(420.0, 820.0, size)
+		t += t * (0.05 * sin(atan2(pz, px) * 7.0 + size * 9.0) + rough * 0.05) + 0.05
+		if t < 1.0:
+			var pit := _pit(other)
+			var flank := 1.0 - (maxf(t, pit.x) - pit.x) / (1.0 - pit.x)
+			var cone := pit.y * flank * (0.45 + 0.55 * flank) + rough * 26.0 * minf(flank * 3.0, 1.0) * (1.0 - flank)
+			cone -= (pit.y - pit.z + 12.0) * (1.0 - smoothstep(pit.x * 0.55, pit.x, t)) # down to the lava
+			y += cone * smoothstep(_rim - 30.0, _rim + 390.0, d)
+			hill *= 1.0 - smoothstep(0.0, 0.7, flank)
+	else:
+		var radius := lerpf(180.0, 380.0, size)
+		if far < radius * 1.6:
+			var level := _lake_level(x - px, z - pz, radius)
+			if level > 0.0:
+				var t := _lake_shore(px, pz, radius, size, rough)
+				return lerpf(level + 4.0, y + hill, smoothstep(1.0, 1.45, t)) - 18.0 * (1.0 - smoothstep(0.72, 1.0, t))
+	return y + hill
+
+
+## A volcano: share of its radius that is crater, height of the rim, height of the lava.
+func _pit(throw: float) -> Vector3:
+	if throw < 0.35: # an old, low and wide one
+		return Vector3(0.55, 85.0, 12.0)
+	var tall := lerpf(300.0, 640.0, (throw - 0.35) / 0.65)
+	return Vector3(0.27, tall, tall - 62.0)
+
+
+## Zero if there is no lake, because a canyon is too close.
+func _lake_level(mx: float, mz: float, radius: float) -> float:
+	if minf(_to_middle(_paths, mx, mz), _to_middle(_forks, mx, mz)) < _rim + 300.0 + radius * 1.3:
+		return 0.0
+	return DEPTH + _hills.get_noise_2d(mx, mz) * 90.0
+
+
+## 1 at the shore, less inside: a lake is longer one way and has bays.
+static func _lake_shore(x: float, z: float, radius: float, turn: float, rough: float) -> float:
+	return sqrt(x * x + z * z) / radius * (1.24 + 0.16 * sin(atan2(z, x) * 2.0 + turn * 40.0) + rough * 0.13)
+
+
+## How high water (or lava, or ice) stands here, for drawing, or DRY. The ground may be higher.
+func water(x: float, z: float, ground_there: float) -> float:
+	if not _wet:
+		return DRY
+	if ground_there < 60.0:
+		if not _river:
+			return DRY
+		var to_path := _signed(_paths, x, z)
+		var to_fork := _signed(_forks, x, z)
+		if _to_river(to_path, to_fork, _gully.get_noise_2d(x, z)) > RIVER * 1.4 + 30.0:
+			return DRY
+		return _hills.get_noise_2d(x, z) * 25.0 - 6.0
+	if _lone != CONE and _lone != LAKE:
+		return DRY
+	var cx := floori(x / _lone_cell)
+	var cz := floori(z / _lone_cell)
+	var roll := _roll(cx, cz)
+	var mx := cx * _lone_cell + _lone_most + ((roll >> 10) & 1023) * _lone_step
+	var mz := cz * _lone_cell + _lone_most + ((roll >> 20) & 1023) * _lone_step
+	var far := sqrt((x - mx) * (x - mx) + (z - mz) * (z - mz))
+	if far > _lone_most:
+		return DRY
+	var size := (roll & 1023) / 1023.0
+	if _lone == LAKE:
+		var radius := lerpf(180.0, 380.0, size)
+		if far > radius * 1.6 or _lake_shore(x - mx, z - mz, radius, size, _rough.get_noise_2d(x, z)) > 1.2:
+			return DRY
+		var level := _lake_level(mx, mz, radius)
+		return level if level > 0.0 else DRY
+	var pit := _pit(((roll >> 30) & 1023) / 1023.0)
+	var crater := lerpf(420.0, 820.0, size) * (pit.x * 0.72 - 0.04) # as far as the lava reaches
+	if far > crater or minf(_to_middle(_paths, mx, mz), _to_middle(_forks, mx, mz)) < _rim + 750.0 + crater:
+		return DRY
+	return DEPTH + _hills.get_noise_2d(mx, mz) * 90.0 + pit.z
+
+
+## Slow changes across the land, about -0.8 to 0.8: groves, meadows, stains. For drawing only.
+func patches(x: float, z: float) -> float:
+	return _rough.get_noise_2d(x * 0.24 + 4000.0, z * 0.24)
+
+
+## 1 in the river's own bed and in patches elsewhere on the canyon floor. For drawing only.
+func bed_grain(x: float, z: float, y: float) -> float:
+	var cut := y - _hills.get_noise_2d(x, z) * 25.0
+	return maxf(smoothstep(-3.0, -7.0, cut), smoothstep(-0.12, 0.22, _rough.get_noise_2d(x * 0.6, z * 0.6 + 700.0)) * 0.85)
+
+
+static func _signed(noise: FastNoiseLite, x: float, z: float) -> float:
+	return _to_middle(noise, x, z) * signf(noise.get_noise_2d(x, z))
 
 
 ## Metres of mountain on top of the plain. They stand back from the canyon rims.
 func _mountain(x: float, z: float, to_canyon: float) -> float:
-	var rim := _floor + _wall * 1.6
-	var back := smoothstep(rim, rim + 520.0, to_canyon)
-	if back <= 0.0:
+	if to_canyon <= _rim:
 		return 0.0
-	var edge: float = 0.7 - shape.ranges * 1.4 # noise above this is mountain country
-	var here := smoothstep(edge - 0.22, edge + 0.22, _ranges.get_noise_2d(x, z))
+	var back := smoothstep(_rim, _rim + 520.0, to_canyon)
+	var here := smoothstep(_edge - 0.22, _edge + 0.22, _ranges.get_noise_2d(x, z))
 	if here <= 0.0:
 		return 0.0
-	var tall := pow(_ridges.get_noise_2d(x, z) * 0.5 + 0.5, shape.sharp) * here * back
+	var tall := pow(_ridges.get_noise_2d(x, z) * 0.5 + 0.5, _sharp) * here * back
+	if _steps > 0.0: # flat shelves with cliffs between them
+		var shelf := tall * _peaks / _steps
+		tall = (floorf(shelf) + smoothstep(0.45, 1.0, shelf - floorf(shelf))) * _steps / _peaks
 	# Crags, which also hide the regular grid on long slopes
 	return tall * _peaks + _rough.get_noise_2d(x * 0.55 + 900.0, z * 0.55) * 95.0 * minf(tall * 3.0, 1.0)
 
@@ -252,9 +486,7 @@ func above_ground(at: Vector3) -> float:
 
 ## Is there canyon here? For the little map.
 func is_floor(x: float, z: float) -> bool:
-	x += origin.x * CELL
-	z += origin.y * CELL
-	return minf(_to_middle(_paths, x, z), _to_middle(_forks, x, z)) < _floor + _wall * 0.4
+	return height(x + origin.x * CELL, z + origin.y * CELL) < 95.0
 
 
 ## Below the rim, where the walls are.

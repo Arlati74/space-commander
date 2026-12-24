@@ -9,35 +9,55 @@ const IDS: Array[String] = ["mesa", "frost", "highland", "dusk", "ash"]
 ## metres; `peaks` how high mountains rise above the plain; `ranges` how much of the
 ## land they cover, 0 to 1; `sharp` 1 for rounded and more for pointed mountains;
 ## `spires` and `bridges` how often they stand in the way, 0 to 1.
+## `gullies` how deep gullies cut the walls, 0 to 1; `river` whether a river bed winds
+## through the canyons, and `water` what fills it (and lakes), if anything. `lone` is what
+## stands on the plains, one in each square of `lone_cell` metres. `dunes`, `steps` (height of
+## shelves on mountains) and `cracks` (depth of crevasses) are in metres.
+## `scenery` lists the kinds from Scenery and how many a chunk may hold, `mix` a second
+## colour for the plain and for the canyon bed, `plant` the colour of leaves.
 ## `busy` is how many stretches of canyon hold something from Features, 0 to 1, and
 ## `canyon` and `open` (the plains) which kinds, with weights.
 const ALL := {
 	"mesa": {"name": "RED MESA", "blurb": "Deep canyons under lone table mountains.",
 		"floor": 110.0, "wall": 105.0, "peaks": 620.0, "ranges": 0.60, "sharp": 1.5, "spires": 0.50, "bridges": 0.36,
+		"gullies": 0.8, "river": true, "lone": "table", "lone_cell": 1500.0, "dunes": 20.0, "steps": 135.0,
+		"scenery": {"boulder": 60, "cactus": 44, "bush": 90, "scrub": 40}, "mix": ["bd8f52", "c98f58"], "plant": "8a9452",
 		"busy": 0.5, "canyon": {"arch": 1.0}, "open": {},
 		"top": "cf8450", "bed": "e3ae70", "peak": "e9b98a", "rock": ["a34b30", "c76b40", "86402f"], "zenith": "2f66a8", "horizon": "f0cba4", "light": "ffe2bd", "shade": "8d8fb4", "moon": "e8d3c0",
 		"real": {"surfaces": ["ground", "sand", "ground"], "stone": ["6e3a26", "c08a63"], "plain": ["75492f", "bb8a60"], "river": ["a87448", "dcb688"], "summit": ["8a5c40", "d0a47c"],
 			"layers": 1.0, "cover": 0.30, "air": ["38659a", "dcc3a6"], "sun": "ffe3c0", "ambient": "8f9ab4", "boulders": 40, "trees": 0}},
 	"frost": {"name": "FROST PEAKS", "blurb": "Sharp, snowy ranges with frozen rivers between them.",
 		"floor": 115.0, "wall": 130.0, "peaks": 1150.0, "ranges": 0.95, "sharp": 1.9, "spires": 0.35, "bridges": 0.18,
+		"gullies": 0.7, "river": true, "lone": "lake", "lone_cell": 2300.0, "cracks": 62.0,
+		"water": {"tone": "9ccde0", "deep": "4f93b8", "glow": 0.0, "shine": 0.5},
+		"scenery": {"boulder": 50, "shard": 60, "fir": 170}, "mix": ["a9c6da", "b4d5e4"], "plant": "5f8578", "fir": "3d6466", "snowy": true,
 		"busy": 0.5, "canyon": {"arch": 1.0}, "open": {},
 		"top": "c3d6e4", "bed": "86b6cd", "peak": "ffffff", "rock": ["5c718a", "8199ae", "4a5d75"], "zenith": "2358a4", "horizon": "c9e1f0", "light": "fff1dc", "shade": "7f9cc8", "moon": "f0e4d8",
 		"real": {"surfaces": ["snow", "ice", "snow"], "stone": ["2c3138", "7f868e"], "plain": ["aebccc", "f2f6fc"], "river": ["1f4a5c", "c4dfe8"], "summit": ["bccadb", "ffffff"],
 			"layers": 0.45, "cover": 0.48, "air": ["3a6fae", "ccdae6"], "sun": "fff0dc", "ambient": "93acd0", "boulders": 22, "trees": 0}},
 	"highland": {"name": "GREEN HIGHLANDS", "blurb": "Wide valleys and round mountains. The easiest one.",
 		"floor": 165.0, "wall": 230.0, "peaks": 780.0, "ranges": 1.0, "sharp": 1.1, "spires": 0.30, "bridges": 0.0,
+		"gullies": 1.0, "river": true, "lone": "lake", "lone_cell": 1800.0,
+		"water": {"tone": "3f8f9c", "deep": "2a6a86", "glow": 0.0, "shine": 1.0},
+		"scenery": {"boulder": 34, "fir": 230, "leaf": 110, "bush": 90}, "mix": ["8fa552", "97a468"], "plant": "6d9a45", "fir": "3f6f45",
 		"busy": 0.5, "canyon": {"arch": 1.0}, "open": {},
 		"top": "6b9a55", "bed": "c0b283", "peak": "e6ebe4", "rock": ["746a5b", "948870", "5c554c"], "zenith": "2b71bb", "horizon": "d2e7e8", "light": "fff0cf", "shade": "8199b5", "moon": "e4dccf",
 		"real": {"surfaces": ["grass", "ground", "snow"], "stone": ["3e3a34", "8c8577"], "plain": ["2c3b16", "7f8c46"], "river": ["5d5240", "a99c80"], "summit": ["b4bec8", "fbfcff"],
 			"layers": 0.35, "cover": 0.52, "air": ["3c74b4", "cddbe2"], "sun": "fff2da", "ambient": "8da4c0", "boulders": 26, "trees": 190}},
 	"dusk": {"name": "VIOLET DUSK", "blurb": "Evening light, stone bridges and a forest of spires.",
 		"floor": 115.0, "wall": 100.0, "peaks": 800.0, "ranges": 0.75, "sharp": 1.6, "spires": 0.85, "bridges": 0.50,
+		"gullies": 0.6, "river": true, "lone": "tower", "lone_cell": 540.0,
+		"water": {"tone": "8a6fc0", "deep": "5b4a9c", "glow": 0.0, "shine": 1.0},
+		"scenery": {"boulder": 36, "crystal": 90, "umbrella": 130, "bush": 60}, "mix": ["5d6296", "b87286"], "plant": "b05a86",
 		"busy": 0.5, "canyon": {"arch": 1.0}, "open": {},
 		"top": "7a578c", "bed": "e0967a", "peak": "f0b8a8", "rock": ["573d6e", "8a5680", "432f5a"], "zenith": "332763", "horizon": "f4a27c", "light": "ffc79a", "shade": "8a78b8", "moon": "f7cfae",
 		"real": {"surfaces": ["ground", "sand", "ground"], "stone": ["362a38", "806474"], "plain": ["4a3846", "93788a"], "river": ["8a6058", "d8ae98"], "summit": ["6c5464", "c09cA4"],
 			"layers": 0.7, "cover": 0.45, "air": ["3b3a72", "eba47c"], "sun": "ffb880", "ambient": "8478a8", "boulders": 34, "trees": 0}},
 	"ash": {"name": "ASH RANGE", "blurb": "Black volcanic mountains above glowing river beds.",
 		"floor": 105.0, "wall": 95.0, "peaks": 1000.0, "ranges": 0.90, "sharp": 1.7, "spires": 0.50, "bridges": 0.30,
+		"gullies": 0.9, "river": true, "lone": "cone", "lone_cell": 2500.0,
+		"water": {"tone": "ff8a2a", "deep": "f0480e", "glow": 1.0, "shine": 0.0},
+		"scenery": {"boulder": 50, "stump": 110, "ember": 80}, "mix": ["85584a", "4a3a3c"], "plant": "5a4a40",
 		"busy": 0.5, "canyon": {"arch": 1.0}, "open": {},
 		"top": "6a6670", "bed": "f0783a", "peak": "a39aa0", "rock": ["4a464f", "67606a", "39353e"], "zenith": "3c4660", "horizon": "d9a48c", "light": "ffd9bd", "shade": "8a8294", "moon": "e0a890",
 		"real": {"surfaces": ["ground", "crust", "ground"], "stone": ["181719", "565052"], "plain": ["242224", "5c5656"], "river": ["151112", "4a403e"], "summit": ["4a4648", "a49c98"],

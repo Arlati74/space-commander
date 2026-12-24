@@ -26,6 +26,9 @@ class Job extends Shape:
 	var task := -1
 	var painted := Shape.new() ## parts with a colour of their own
 	var extras: Array[PackedFloat32Array] = [] ## places of loose stones and trees
+	var water := Shape.new()
+	var levels := PackedFloat32Array() ## of water at the corners of its squares, if there is any
+	var scenery := {} ## kind -> places, as a MultiMesh wants them
 
 var _land: Surface
 var _looks_toward_sun := PackedFloat32Array([35, 80, 140, 220, 320, 480, 750]) ## metres
@@ -34,6 +37,11 @@ var _sun := Vector3(0.62, 0.55, 0.42).normalized()
 var _paint: Array[Color] = [] ## top, canyon bed, peaks, then the rock layers
 var _ground_material: ShaderMaterial
 var _paint_material: ShaderMaterial
+var _water_material: ShaderMaterial
+var _scenery_material: ShaderMaterial
+var _scenery := {} ## kind -> mesh
+var _fine_scenery := {} ## better meshes for chunks close by, if there are any
+var _mix: Array[Color] = [] ## second colours of plain and canyon bed
 var _offsets: Array[Vector3i] = [] ## x, z and step, nearest first
 var _pieces := {} ## chunk -> its node
 var _steps := {} ## chunk -> the step it is drawn with
@@ -49,6 +57,8 @@ func _init(land: Surface) -> void:
 	_sun = _sun.rotated(Vector3.UP, land.dice % 628 / 100.0)
 	for name: String in [_look.top, _look.bed, _look.peak] + _look.rock:
 		_paint.append(Color(name))
+	for name: String in _look.mix:
+		_mix.append(Color(name))
 	var reach := ceili(EDGE)
 	for x in range(-reach, reach + 1):
 		for z in range(-reach, reach + 1):
@@ -73,6 +83,13 @@ func _dress_up() -> void:
 	var shade := Color(_look.shade)
 	_ground_material = _material(preload("res://shaders/ground.gdshader"), {"sun": _sun, "sun_light": Color(_look.light) * 0.92, "sky_light": shade, "depth": Surface.DEPTH})
 	_paint_material = _material(preload("res://shaders/feature.gdshader"), {"sun": _sun, "sun_light": Color(_look.light) * 0.92, "sky_light": shade})
+	_scenery_material = _material(preload("res://shaders/scenery.gdshader"), {"sun": _sun, "sun_light": Color(_look.light) * 0.92, "sky_light": shade})
+	for kind: String in _look.scenery:
+		_scenery[kind] = Scenery.mesh(kind, _look, false)
+	if _look.has("water"):
+		var w: Dictionary = _look.water
+		_water_material = _material(preload("res://shaders/water.gdshader"), {"sun": _sun, "sun_light": Color(_look.light) * 0.92, "sky_light": shade,
+			"horizon": Color(_look.horizon), "zenith": Color(_look.zenith), "tone": Color(w.tone), "deep": Color(w.deep), "glow": w.glow, "shine": w.shine})
 
 
 func _add_sky() -> void:
@@ -227,6 +244,21 @@ func _place_extras(job: Job, piece: MeshInstance3D) -> void:
 		old.queue_free()
 	if job.painted.points:
 		_show(_mesh_of(job.painted), _paint_material, piece)
+	if job.water.points:
+		_show(_mesh_of(job.water), _water_material, piece)
+	for kind: String in job.scenery:
+		var multi := MultiMesh.new()
+		multi.transform_format = MultiMesh.TRANSFORM_3D
+		multi.use_colors = true
+		multi.mesh = _fine_scenery.get(kind, _scenery[kind]) if job.step == 1 else _scenery[kind]
+		multi.instance_count = job.scenery[kind].size() / 16
+		multi.buffer = job.scenery[kind]
+		var node := MultiMeshInstance3D.new()
+		node.multimesh = multi
+		node.material_override = _scenery_material
+		node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		node.visibility_range_end = Scenery.KINDS[kind].seen
+		piece.add_child(node)
 
 
 func _notification(what: int) -> void:
@@ -271,7 +303,7 @@ func _build(job: Job) -> void:
 			# Coloured and lit like the ground beside it, so that it never stands out
 			var normal := (spots[edge[0] + edge[2]] - a).cross(b - a).normalized()
 			normal *= signf(normal.y)
-			var tone := _tone((a + b) / 2.0, normal.y, 0.0)
+			var tone := _tone((a + b) / 2.0 + Vector3(from.x, 0, from.y), normal.y, 0.0)
 			tone.a = sunny[edge[0]]
 			for p: Vector3 in [a, b, a + drop, b, b + drop, a + drop]:
 				job.points.append(p)
@@ -285,6 +317,106 @@ func _build(job: Job) -> void:
 			_spire(job, o, from)
 		else:
 			_bridge(job, o, from)
+	var ups := PackedFloat32Array()
+	for p in spots:
+		ups.append(p.y)
+	_fill_water(job, from, ups, sunny, n, cell)
+	if job.step == 1:
+		_scatter(job, from, ups, sunny, n, cell)
+
+
+## Height of the drawn ground at a place in the chunk, from the heights of its corners.
+static func _level(ups: PackedFloat32Array, n: int, cell: float, x: float, z: float) -> float:
+	var gx := mini(int(x / cell), n - 1)
+	var gz := mini(int(z / cell), n - 1)
+	var u := x / cell - gx
+	var v := z / cell - gz
+	var i := gz * (n + 1) + gx
+	if u + v <= 1.0:
+		return ups[i] + (ups[i + 1] - ups[i]) * u + (ups[i + n + 1] - ups[i]) * v
+	var far := ups[i + n + 2]
+	return far + (ups[i + n + 1] - far) * (1.0 - u) + (ups[i + 1] - far) * (1.0 - v)
+
+
+## Rivers and lakes: level squares wherever the ground dips below the water.
+func _fill_water(job: Job, from: Vector2, ups: PackedFloat32Array, sunny: PackedFloat32Array, n: int, cell: float) -> void:
+	if not _look.has("water"):
+		return
+	var skip := 2 if cell < Surface.CELL else 1
+	var wide := cell * skip
+	var row := n / skip + 1
+	var levels := PackedFloat32Array()
+	levels.resize(row * row)
+	var any := false
+	for z in row:
+		for x in row:
+			var y := ups[z * skip * (n + 1) + x * skip]
+			# Rivers are too narrow for the coarse land far away.
+			var level := Surface.DRY if wide > 60.0 and y < 60.0 else _land.water(from.x + x * wide, from.y + z * wide, y)
+			levels[z * row + x] = level
+			any = any or level > y
+	if not any:
+		return
+	job.levels = levels
+	for z in row - 1:
+		for x in row - 1:
+			var highest := Surface.DRY
+			var wet := false
+			for c: Vector2i in [Vector2i(0, 0), Vector2i(1, 0), Vector2i(0, 1), Vector2i(1, 1)]:
+				var level := levels[(z + c.y) * row + x + c.x]
+				highest = maxf(highest, level)
+				wet = wet or level > ups[(z + c.y) * skip * (n + 1) + (x + c.x) * skip]
+			if not wet:
+				continue
+			for tri: Array in [[Vector2i(0, 0), Vector2i(1, 0), Vector2i(0, 1)], [Vector2i(1, 1), Vector2i(0, 1), Vector2i(1, 0)]]:
+				var facet := fposmod(sin(x * 12.9 + z * 78.2 + from.x * 0.01 + tri[0].x * 5.0) * 437.5, 1.0)
+				for c: Vector2i in tri:
+					var level := levels[(z + c.y) * row + x + c.x]
+					if level == Surface.DRY:
+						level = highest
+					var i := (z + c.y) * skip * (n + 1) + (x + c.x) * skip
+					job.water.points.append(Vector3((x + c.x) * wide, level, (z + c.y) * wide))
+					job.water.normals.append(Vector3.UP)
+					job.water.colors.append(Color(1, 1, 1, sunny[i]))
+					job.water.extra.append(Vector2(maxf(level - ups[i], 0.0), facet))
+
+
+static func _in_water(job: Job, x: float, z: float, y: float) -> bool:
+	if job.levels.is_empty():
+		return false
+	var row := roundi(sqrt(job.levels.size()))
+	var i := roundi(z / SIDE * (row - 1)) * row + roundi(x / SIDE * (row - 1))
+	return job.levels[i] > y - 0.5
+
+
+## Boulders, trees and the like. They stand on the ground as drawn, which is known already.
+func _scatter(job: Job, from: Vector2, ups: PackedFloat32Array, sunny: PackedFloat32Array, n: int, cell: float) -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = hash([_land.dice, job.chunk.x, job.chunk.y, 9])
+	for kind: String in _scenery:
+		var rule: Dictionary = Scenery.KINDS[kind]
+		var places := PackedFloat32Array()
+		for k: int in _look.scenery[kind]:
+			var x := rng.randf() * SIDE
+			var z := rng.randf() * SIDE
+			var size := lerpf(rule.size[0], rule.size[1], pow(rng.randf(), 2.5 if rule.size[1] > 2.5 else 1.0))
+			var turn := rng.randf() * TAU
+			var bright := rng.randf_range(0.82, 1.0)
+			var y := _level(ups, n, cell, x, z)
+			if rule.on == "top" and y < 130.0 or rule.on == "bed" and y > 60.0 or rule.on == "banks" and y > 60.0 and k % 4 or y > Surface.DEPTH + _look.peaks * 0.45 and k % 5:
+				continue
+			var slope := maxf(absf(_level(ups, n, cell, minf(x + 9.0, SIDE), z) - y), absf(_level(ups, n, cell, x, minf(z + 9.0, SIDE)) - y)) / 9.0
+			if slope > rule.steep:
+				continue
+			if rule.clumps > 0.0 and _land.patches(from.x + x, from.y + z) < rule.clumps - 0.45 + rng.randf_range(-0.2, 0.2):
+				continue
+			if _in_water(job, x, z, y):
+				continue
+			var basis := Basis(Vector3.UP, turn).scaled(Vector3(size, size * rng.randf_range(0.85, 1.2), size))
+			var sun := sunny[roundi(z / cell) * (n + 1) + roundi(x / cell)]
+			places.append_array([basis.x.x, basis.y.x, basis.z.x, x, basis.x.y, basis.y.y, basis.z.y, y - slope * size * 0.5, basis.x.z, basis.y.z, basis.z.z, z, bright, bright, bright, sun])
+		if places:
+			job.scenery[kind] = places
 
 
 ## How much sun reaches a place: looks along the ray toward the sun for higher ground.
@@ -306,7 +438,7 @@ func _ground(job: Job, spots: PackedVector3Array, sunny: PackedFloat32Array, i: 
 	var b := spots[j]
 	var c := spots[k]
 	var normal := (c - a).cross(b - a).normalized()
-	var tone := _tone((a + b + c) / 3.0, normal.y, fposmod(sin(a.x * 12.9 + c.z * 78.2 + b.y) * 437.5, 1.0) - 0.5)
+	var tone := _tone((a + b + c) / 3.0 + Vector3(job.chunk.x, 0, job.chunk.y) * SIDE, normal.y, fposmod(sin(a.x * 12.9 + c.z * 78.2 + b.y) * 437.5, 1.0) - 0.5)
 	for corner: int in [i, j, k]:
 		job.points.append(spots[corner])
 		job.normals.append(normal)
@@ -314,14 +446,26 @@ func _ground(job: Job, spots: PackedVector3Array, sunny: PackedFloat32Array, i: 
 		job.colors.append(tone)
 
 
+## The colour of the ground at a place in whole-world metres.
 func _tone(at: Vector3, up: float, grain: float) -> Color:
 	var tone: Color
+	var patch := _land.patches(at.x, at.z)
 	# High up, snow or dust also clings to steeper slopes.
-	var high := smoothstep(0.34, 0.50, (at.y - Surface.DEPTH) / _look.peaks + grain * 0.10)
+	var high := smoothstep(0.34, 0.50, (at.y - Surface.DEPTH) / _look.peaks + grain * 0.10 + patch * 0.10)
 	if up > lerpf(0.80, 0.58, high):
-		tone = _paint[1].lerp(_paint[0], smoothstep(60.0, 150.0, at.y)).lerp(_paint[2], high)
+		var bed := _paint[1]
+		if at.y < 60.0:
+			# Banks and river bed, or crust that has gone cold beside the lava
+			bed = bed.lerp(_mix[1], clampf(_land.bed_grain(at.x, at.z, at.y) + grain * 0.5, 0.0, 1.0))
+		var top := _paint[0].lerp(_mix[0], smoothstep(-0.05, 0.40, patch + grain * 0.25))
+		tone = bed.lerp(top, smoothstep(60.0, 150.0, at.y)).lerp(_paint[2], high)
 	else:
-		tone = _paint[3 + posmod(floori(at.y / 27.0 if at.y < Surface.DEPTH else at.y / 75.0 + grain * 0.9), 3)] # layers of rock
+		# Layers of rock, not quite level, with a pale one now and then
+		var layer := floori((at.y + patch * 22.0) / 27.0 if at.y < Surface.DEPTH else at.y / 75.0 + grain * 0.9)
+		tone = _paint[3 + posmod(layer, 3)]
+		if posmod(layer, 7) == 4:
+			tone = tone.lerp(_paint[1] if _look.get("water", {}).get("glow", 0.0) < 0.5 else _paint[2], 0.4)
+		tone = tone.lerp(_mix[0], 0.35 * smoothstep(0.62, 0.8, up) * smoothstep(0.0, 0.4, patch)) # growth on gentler rock
 	return tone.lightened(grain * 0.10) if grain > 0.0 else tone.darkened(-grain * 0.10)
 
 

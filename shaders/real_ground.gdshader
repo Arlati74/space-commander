@@ -15,6 +15,8 @@ uniform vec3 bed_dark : source_color;
 uniform vec3 bed_light : source_color;
 uniform vec3 peak_dark : source_color;
 uniform vec3 peak_light : source_color;
+uniform vec3 top_other : source_color; // stains and meadows on the plain
+uniform vec3 bed_other : source_color; // and on the canyon bed
 uniform vec3 molten : source_color = vec3(0.0); // light from cracks in the canyon bed
 uniform float bed_rough = 0.95;
 uniform float peak_rough = 0.95;
@@ -66,6 +68,9 @@ void fragment() {
 	float high = smoothstep(0.30, 0.52, (place.y - depth) / peaks + (broad.g - 0.5) * 0.16 + (patches.r - 0.5) * 0.12);
 	vec3 top_paint = mix(top_dark, top_light, clamp(t.b * 0.9 + (broad.r - 0.5) * 0.7 + (patches.r - 0.5) * 0.4, 0.0, 1.0));
 	vec3 bed_paint = mix(bed_dark, bed_light, clamp(b.b + (patches.r - 0.5) * 0.3, 0.0, 1.0));
+	vec4 stain = texture(noise, place.xz / 960.0 + 0.17);
+	top_paint = mix(top_paint, top_other * mix(0.35, 1.1, t.b), smoothstep(0.48, 0.66, stain.g + (t.a - 0.5) * 0.25) * 0.6);
+	bed_paint = mix(bed_paint, bed_other * mix(0.35, 1.0, b.b), smoothstep(0.45, 0.62, stain.r + (b.a - 0.5) * 0.25) * 0.6);
 	vec3 peak_paint = mix(peak_dark, peak_light, clamp(p.b * 1.1, 0.0, 1.0));
 	vec3 flat_paint = mix(mix(top_paint, bed_paint, bedded), peak_paint, high);
 	vec4 f = mix(mix(t, b, bedded), p, high);
