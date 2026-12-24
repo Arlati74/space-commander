@@ -30,6 +30,8 @@ func _run() -> void:
 		net.configure("size", int(args[2]))
 		net.configure("fill", args[3])
 		net.configure("wins", 1)
+		if OS.has_environment("MAP"):
+			net.configure("map", OS.get_environment("MAP"))
 		while net.lobby.members.size() < int(args[4]):
 			await process_frame
 		if pictures:

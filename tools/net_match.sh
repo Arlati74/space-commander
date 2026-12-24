@@ -1,6 +1,7 @@
 #!/bin/bash
 # Plays networked matches between separate copies of the game on this machine.
 # usage: net_match.sh GODOT PICTURE_FOLDER   (needs xvfb-run)
+# MAP=dome net_match.sh ... picks the map
 cd "$(dirname "$0")/.."
 G=$1; OUT=$2
 QUIET="timeout 110 $G --headless --path . -s tests/play_net.gd --"

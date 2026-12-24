@@ -8,7 +8,7 @@ var checks := 0
 
 func _initialize() -> void:
 	_coupled(); _decoupled(); _brake(); _turning(); _boost(); _limiter()
-	_collisions(); _boundary(); _gates(); _maps(); _repeatable()
+	_collisions(); _boundary(); _gates(); _maps(); _pieces(); _repeatable()
 	print("%d checks, %d failed" % [checks, failures])
 	quit(1 if failures else 0)
 
@@ -220,6 +220,54 @@ func _maps() -> void:
 				var local := b.inverse * r.position
 				if local.distance_to(local.clamp(-b.half, b.half)) < r.radius:
 					check(false, "%s: rock at %s touches a structure" % [map, r.position])
+
+
+## Large structures: a box made as a piece acts like a block, and nothing gets through a thin pane.
+func _pieces() -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 4
+	var worst := 0.0
+	for n in 300:
+		var turned := Basis.from_euler(Vector3(rng.randf(), rng.randf(), rng.randf()) * TAU)
+		var half := Vector3(rng.randf_range(2, 30), rng.randf_range(2, 30), rng.randf_range(2, 30))
+		var piece := Piece.box(Vector3(5, 6, 7), turned, half * 2.0)
+		var p := Vector3(rng.randfn(), rng.randfn(), rng.randfn()) * 50.0
+		var way := Vector3(rng.randfn(), rng.randfn(), rng.randfn()).normalized()
+		var local := turned.inverse() * (p - Vector3(5, 6, 7))
+		worst = maxf(worst, absf(piece.ray(p, way) - Arena.ray_box(local, turned.inverse() * way, -half, half)))
+		if local.clamp(-half, half) != local:
+			worst = maxf(worst, absf(piece.gap(p).w - local.distance_to(local.clamp(-half, half))))
+	check(worst < 0.01, "a piece is where it looks to be: %.4f" % worst)
+	for map: String in ["dome", "titan"]:
+		var a := Arena.new(map)
+		var through := 0
+		var tried := 0
+		for piece in a.pieces:
+			var biggest := 0
+			for i in piece.normals.size(): # head on into the widest face
+				biggest = i if _area(piece.faces[i]) > _area(piece.faces[biggest]) else biggest
+			var middle := Vector3.ZERO
+			for p in piece.faces[biggest]:
+				middle += p / piece.faces[biggest].size()
+			var out := piece.normals[biggest]
+			var s := ship()
+			s.position = middle + out * 12.0
+			s.velocity = -out * 320.0
+			tried += 1
+			for t in 12:
+				s.position += s.velocity * DT
+				a.collide(s)
+			var end := piece.gap(s.position) # sliding round a narrow beam is fine, so look straight behind
+			var open := a.ray(middle + out * 12.0, -out, 11.0) >= 11.0
+			through += int(open and Vector3(end.x, end.y, end.z).dot(out) < -0.9)
+		check(through == 0, "%s: full boost does not pass through: %d of %d" % [map, through, tried])
+
+
+func _area(face: PackedVector3Array) -> float:
+	var n := Vector3.ZERO
+	for i in face.size():
+		n += (face[i] - face[0]).cross(face[(i + 1) % face.size()] - face[0])
+	return n.length()
 
 
 func _repeatable() -> void:
