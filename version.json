@@ -1,11 +1,11 @@
 {
-  "version": "0.10.1",
-  "url": "https://raw.githubusercontent.com/Arlati74/space-commander/8d391d3e73dd379e5ec21bb24fd095e36ae99906/SpaceCommander.zip",
-  "size": 85375585,
-  "sha256": "bf87cf9fa6a36ca3b26b60f0332ccfb2d8c1d1365c59e6a07a123101c835ac04",
+  "version": "0.10.2",
+  "url": "https://raw.githubusercontent.com/Arlati74/space-commander/f05a0001b432487ce8ed263f6b024b67a88341fd/SpaceCommander.zip",
+  "size": 85377327,
+  "sha256": "e37141289e2c00a4e950b211dec909a909704329ac63c50d5094c40ef9f279dc",
   "notes": [
-    "The ships now have a real cockpit inside: seat, walls, screens, stick and throttle",
-    "The view from the seat has instruments to match"
+    "The pilot now hops into the seat",
+    "No more gap under the dashboard at a wide field of view"
   ],
   "launcher": {
     "version": "1.0",
