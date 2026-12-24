@@ -172,8 +172,9 @@ func open_canopy(open: float) -> void:
 		_outside.add_child(_canopy)
 		_seat = MeshInstance3D.new()
 		_seat.mesh = _cached("seat %s %s" % [_stats.id, _skin.id], func() -> ArrayMesh:
-			var kit := MeshKit.new()
-			Skins.dress(kit, _skin, 10.0)
+			var kit := MeshKit.new() # the accent comes from the skin, the rest does not
+			var accent: Color = _skin.get("accent", ORANGE)
+			kit.painter = func(color: Color, _at: Vector3, _normal: Vector3) -> Color: return accent if color == ORANGE else color
 			_add_seat(kit, _stats)
 			return kit.commit())
 		_seat.material_override = _material
@@ -218,6 +219,8 @@ func _hull_mesh(open: bool) -> ArrayMesh:
 	return _cached("%s %s%s" % [_stats.id, _skin.id, " open" if open else ""], func() -> ArrayMesh:
 		var kit := MeshKit.new()
 		Skins.dress(kit, _skin, _stats.hit_boxes[0].size.z)
+		if open:
+			kit.hole = _well_planes(_stats)
 		match _stats.id:
 			"kestrel": return _build_kestrel(kit, open)
 			"condor": return _build_condor(kit, open)
@@ -359,27 +362,133 @@ static func _build_canopy(k: MeshKit, id: String) -> ArrayMesh:
 	return k.commit()
 
 
-## What shows once the glass is up: a dark well with a seat and a lit panel.
+## Where the pilot's head is when seated. Low enough to sit in the hull, not on it.
+static func seat_head(stats: ShipStats) -> Vector3:
+	var z := stats.eye.z
+	return Vector3(0, minf(minf(stats.eye.y, canopy_size(stats.id, z).y - 0.26), decking(stats.id, z) + 0.42), z)
+
+
+## The opening in the hull: front and back (z), half widths there, and the floor.
+static func _well(stats: ShipStats) -> Dictionary:
+	var front := stats.eye.z - 1.22
+	var back := stats.eye.z + 0.5
+	return {"front": front, "back": back, "wide_front": canopy_size(stats.id, front).x * 0.44, "wide_back": canopy_size(stats.id, back).x * 0.44,
+		"floor": seat_head(stats).y - PilotFigure.HEAD - 0.36}
+
+
+## The same opening as planes, for cutting the hull.
+static func _well_planes(stats: ShipStats) -> Array[Plane]:
+	var w := _well(stats)
+	var out: Array[Plane] = [Plane(Vector3.FORWARD, Vector3(0, 0, w.front)), Plane(Vector3.BACK, Vector3(0, 0, w.back)), Plane(Vector3.DOWN, Vector3(0, w.floor, 0))]
+	for side: float in [-1.0, 1.0]:
+		var along := Vector3(side * (w.wide_back - w.wide_front), 0, w.back - w.front)
+		out.append(Plane(Vector3(side * along.z, 0, -side * along.x).normalized(), Vector3(side * w.wide_front, 0, w.front)))
+	return out
+
+
+## The cockpit under the glass: a well cut into the hull with a floor, walls,
+## seat, instruments and controls. Its colours stay the same on every skin.
 static func _add_seat(k: MeshKit, stats: ShipStats) -> void:
 	var id := stats.id
-	var well := Color(0.07, 0.08, 0.11)
-	var rings: Array = CANOPY[id]
-	for r in 3:
-		var a: float = rings[r][0]
-		var b: float = rings[r + 1][0]
-		var wa: float = rings[r][2] * 0.46
-		var wb: float = rings[r + 1][2] * 0.46
-		var ya := decking(id, a) + 0.02
-		var yb := decking(id, b) + 0.02
-		k.slab(_quad(Vector3(-wa, ya, a), Vector3(wa, ya, a), Vector3(wb, yb, b), Vector3(-wb, yb, b)), Vector3.UP, 0.06, well)
-		for side: float in [-1.0, 1.0]:
-			k.beam(Vector3(side * wa, ya + 0.05, a), Vector3(side * wb, yb + 0.05, b), 0.1, SHADE)
+	var w := _well(stats)
+	var lining := Color(0.50, 0.56, 0.65)
+	var trim := Color(0.62, 0.68, 0.76)
+	var deep := Color(0.38, 0.43, 0.52)
+	var soft := Color(0.36, 0.40, 0.48)
+	var glow := Color(0.55, 0.90, 1.0)
+	var amber := Color(1.0, 0.62, 0.20)
+	var X := Transform3D.IDENTITY
 	var z := stats.eye.z
-	var y := decking(id, z)
-	k.box(Transform3D(Basis(Vector3.RIGHT, 0.12), Vector3(0, y + 0.18, z + 0.36)), Vector3(0.46, 0.62, 0.12), DARK)
-	k.box(Transform3D(Basis(Vector3.RIGHT, 0.12), Vector3(0, y + 0.45, z + 0.36)), Vector3(0.26, 0.16, 0.13), ORANGE)
-	k.box(Transform3D(Basis.IDENTITY, Vector3(0, y + 0.10, z - 0.95)), Vector3(0.62, 0.22, 0.30), DARK)
-	k.box(Transform3D(Basis(Vector3.RIGHT, -0.3), Vector3(0, y + 0.13, z - 0.79)), Vector3(0.50, 0.12, 0.02), FIRE, true)
+	var ground: float = w.floor
+	var hips := seat_head(stats).y - PilotFigure.HEAD
+	var half := func(at: float) -> float: return remap(at, w.front, w.back, w.wide_front, w.wide_back)
+	var sill := func(at: float) -> float: return decking(id, at) + 0.05
+	# Decks in front of and behind the well
+	var rings: Array = CANOPY[id]
+	for span: Array in [[rings[0][0], w.front], [w.back, rings[3][0]]]:
+		var from: float = span[0]
+		var to: float = span[1]
+		for n in 3:
+			var a := lerpf(from, to, n / 3.0)
+			var b := lerpf(from, to, (n + 1) / 3.0)
+			var wa := canopy_size(id, a).x * 0.46
+			var wb := canopy_size(id, b).x * 0.46
+			k.slab(_quad(Vector3(-wa, decking(id, a) + 0.02, a), Vector3(wa, decking(id, a) + 0.02, a), Vector3(wb, decking(id, b) + 0.02, b), Vector3(-wb, decking(id, b) + 0.02, b)),
+				Vector3.UP, 0.06, deep if n % 2 else lining)
+	# Floor and end walls
+	k.slab(_quad(Vector3(-w.wide_front, ground, w.front), Vector3(w.wide_front, ground, w.front), Vector3(w.wide_back, ground, w.back), Vector3(-w.wide_back, ground, w.back)), Vector3.UP, 0.04, deep)
+	for n in 4: # treads
+		k.box(X.translated(Vector3(0, ground + 0.025, z - 0.42 - n * 0.16)), Vector3(0.42, 0.02, 0.05), trim)
+	for wall: Array in [[w.front, w.wide_front, -1.0], [w.back, w.wide_back, 1.0]]:
+		var high: float = sill.call(wall[0])
+		k.box(X.translated(Vector3(0, (ground + high) * 0.5, wall[0] + wall[2] * 0.03)), Vector3(wall[1] * 2.0 + 0.1, high - ground, 0.06), lining)
+	k.mirror = true
+	# Lockers and lights on the wall behind the seat
+	var behind: float = sill.call(w.back)
+	var room: float = w.wide_back - 0.30
+	if room > 0.12:
+		for n in 2:
+			var tall: float = (behind - ground) * 0.36
+			k.box(X.translated(Vector3(0.28 + room * 0.5, ground + (behind - ground) * (0.27 + n * 0.42), w.back - 0.02)), Vector3(room * 0.8, tall, 0.05), trim.lerp(lining, n * 0.6))
+			k.box(X.translated(Vector3(0.28 + room * 0.5, ground + (behind - ground) * (0.27 + n * 0.42) + tall * 0.32, w.back - 0.05)), Vector3(room * 0.45, 0.03, 0.02), amber if n else soft, n == 1)
+	k.beam(Vector3(0.02, behind - 0.05, w.back - 0.03), Vector3(w.wide_back - 0.05, behind - 0.05, w.back - 0.03), 0.022, glow, true)
+	# Side walls in panels, with a light along the top and the bottom
+	for n in 4:
+		var a := lerpf(w.front, w.back, n / 4.0)
+		var b := lerpf(w.front, w.back, (n + 1) / 4.0)
+		var out := Vector3(0.03, 0, 0)
+		k.slab(_quad(Vector3(half.call(a), ground, a) + out, Vector3(half.call(b), ground, b) + out, Vector3(half.call(b), sill.call(b), b) + out, Vector3(half.call(a), sill.call(a), a) + out),
+			Vector3.RIGHT, 0.06, lining if n % 2 else lining.lerp(deep, 0.45))
+		k.beam(Vector3(half.call(a) - 0.01, sill.call(a) - 0.07, a + 0.03), Vector3(half.call(b) - 0.01, sill.call(b) - 0.07, b - 0.03), 0.022, glow, true)
+		k.beam(Vector3(half.call(a) - 0.015, ground + 0.05, a + 0.03), Vector3(half.call(b) - 0.015, ground + 0.05, b - 0.03), 0.018, amber, true)
+		if n > 0:
+			k.beam(Vector3(half.call(a) - 0.01, ground, a), Vector3(half.call(a) - 0.01, sill.call(a), a), 0.04, trim)
+	# A padded rim round the opening
+	k.beam(Vector3(w.wide_front + 0.03, sill.call(w.front) + 0.01, w.front), Vector3(w.wide_back + 0.03, sill.call(w.back) + 0.01, w.back), 0.09, trim)
+	# Consoles on both sides, reaching in to the seat, with switches, and pedals
+	var shelf := hips + 0.12
+	var inner := 0.34
+	for n in 3:
+		var a := z - 0.68 + n * 0.29
+		var b := a + 0.27
+		var edge_a := minf(inner, half.call(a) - 0.13)
+		var edge_b := minf(inner, half.call(b) - 0.13)
+		k.slab(_quad(Vector3(edge_a, shelf, a), Vector3(half.call(a), shelf, a), Vector3(half.call(b), shelf, b), Vector3(edge_b, shelf, b)), Vector3.UP, 0.10, soft if n % 2 else trim.lerp(deep, 0.5))
+		var spare: float = half.call(a) - edge_a
+		if spare > 0.3: # room for a screen
+			k.box(X.translated(Vector3(edge_a + spare * 0.62, shelf + 0.055, a + 0.135)), Vector3(spare * 0.5, 0.015, 0.17), Color(0.35, 0.95, 0.75) if n % 2 else glow, true)
+		for i in 3:
+			k.box(X.translated(Vector3(edge_a + 0.045 + 0.04 * (i % 2), shelf + 0.055, a + 0.06 + i * 0.07)), Vector3(0.022, 0.02, 0.03), [glow, amber, Color(0.5, 1.0, 0.6)][(i + n) % 3], true)
+	k.box(Transform3D(Basis(Vector3.RIGHT, 0.7), Vector3(0.12, ground + 0.13, w.front + 0.16)), Vector3(0.12, 0.03, 0.20), trim)
+	# Seat: side bolsters
+	k.box(X.translated(Vector3(0.20, hips - 0.12, z - 0.10)), Vector3(0.07, 0.15, 0.46), soft)
+	k.box(Transform3D(Basis(Vector3.RIGHT, 0.14), Vector3(0.21, hips + 0.22, z + 0.31)), Vector3(0.08, 0.56, 0.13), soft)
+	k.box(Transform3D(Basis(Vector3.RIGHT, 0.14), Vector3(0.10, hips + 0.30, z + 0.235)), Vector3(0.05, 0.42, 0.02), ORANGE) # harness
+	# Screens either side of the middle one
+	var face := Basis(Vector3.RIGHT, -0.3)
+	var top: float = sill.call(w.front) + 0.10
+	var panel_z: float = w.front + 0.10
+	var wide: float = w.wide_front * 2.0
+	k.box(Transform3D(face, Vector3(wide * 0.34, top - 0.14, panel_z + 0.085)), Vector3(wide * 0.22, 0.13, 0.015), Color(0.35, 0.95, 0.75), true)
+	for i in 3:
+		k.box(Transform3D(face, Vector3(0.04 + i * wide * 0.13, top - 0.25, panel_z + 0.115)), Vector3(0.03, 0.02, 0.015), amber if i % 2 else glow, true)
+	k.mirror = false
+	k.box(X.translated(Vector3(0, hips - 0.15, z - 0.12)), Vector3(0.34, 0.12, 0.50), soft)
+	k.box(X.translated(Vector3(0, hips - 0.085, z - 0.13)), Vector3(0.28, 0.03, 0.44), ORANGE)
+	k.box(X.translated(Vector3(0, (ground + hips - 0.2) * 0.5, z - 0.08)), Vector3(0.26, hips - 0.2 - ground, 0.36), trim)
+	k.box(Transform3D(Basis(Vector3.RIGHT, 0.14), Vector3(0, hips + 0.24, z + 0.33)), Vector3(0.38, 0.62, 0.10), soft)
+	k.box(Transform3D(Basis(Vector3.RIGHT, 0.14), Vector3(0, hips + 0.68, z + 0.37)), Vector3(0.26, 0.18, 0.12), ORANGE)
+	# Instrument panel under a hood
+	k.box(Transform3D(face, Vector3(0, top - 0.18, panel_z + 0.03)), Vector3(wide * 0.96, 0.30, 0.10), deep)
+	k.box(Transform3D(Basis(Vector3.RIGHT, 0.12), Vector3(0, top + 0.0, panel_z + 0.03)), Vector3(wide * 0.98, 0.035, 0.26), soft)
+	k.box(Transform3D(Basis(Vector3.RIGHT, 0.12), Vector3(0, top + 0.004, panel_z + 0.163)), Vector3(wide * 0.98, 0.02, 0.012), ORANGE)
+	k.box(Transform3D(face, Vector3(0, top - 0.14, panel_z + 0.085)), Vector3(wide * 0.36, 0.15, 0.015), glow, true)
+	# Stick on the right, throttle on the left, where the hands rest
+	k.beam(Vector3(0.26, shelf, z - 0.36), Vector3(0.24, hips + 0.25, z - 0.37), 0.035, trim)
+	k.box(X.translated(Vector3(0.24, hips + 0.26, z - 0.37)), Vector3(0.05, 0.10, 0.05), soft)
+	k.box(X.translated(Vector3(0.24, hips + 0.32, z - 0.37)), Vector3(0.03, 0.02, 0.03), Color(1.0, 0.25, 0.2), true)
+	k.beam(Vector3(-0.27, shelf, z - 0.30), Vector3(-0.25, hips + 0.22, z - 0.37), 0.035, trim)
+	k.box(X.translated(Vector3(-0.24, hips + 0.23, z - 0.37)), Vector3(0.10, 0.05, 0.06), ORANGE)
 
 
 static func _build_skua(k: MeshKit, open := false) -> ArrayMesh:
@@ -480,12 +589,21 @@ static func _build_condor(k: MeshKit, open := false) -> ArrayMesh:
 static func _build_cockpit(k: MeshKit) -> ArrayMesh:
 	var accent := ORANGE
 	var X := Transform3D.IDENTITY
-	var panel := Color(0.30, 0.35, 0.44)
-	var screen := Color(0.05, 0.22, 0.30)
+	var panel := Color(0.42, 0.47, 0.56)
+	var screen := Color(0.04, 0.17, 0.24)
+	var glow := Color(0.40, 0.72, 0.82)
+	var amber := Color(0.85, 0.50, 0.16)
 	k.box(X.translated(Vector3(0, -0.52, -1.06)), Vector3(0.86, 0.035, 0.22), panel)
 	k.box(X.translated(Vector3(0, -0.498, -1.15)), Vector3(0.86, 0.01, 0.016), accent)
-	k.box(X.translated(Vector3(0, -0.80, -1.02)), Vector3(1.7, 0.54, 0.08), DARK)
+	k.box(X.translated(Vector3(0, -0.80, -1.02)), Vector3(1.7, 0.54, 0.08), Color(0.31, 0.36, 0.44))
+	k.box(X.translated(Vector3(0, -0.655, -0.977)), Vector3(0.42, 0.20, 0.01), screen, true) # behind the radar
 	k.mirror = true
+	k.box(X.translated(Vector3(0.325, -0.625, -0.977)), Vector3(0.17, 0.12, 0.01), screen, true)
+	for n in 4: # a small readout
+		k.box(X.translated(Vector3(0.27 + 0.035 * n, -0.668 + 0.012 * (n % 3 + 1), -0.970)), Vector3(0.018, 0.024 * (n % 3 + 1), 0.004), glow, true)
+	for n in 4:
+		k.box(X.translated(Vector3(0.265 + 0.04 * n, -0.712, -0.970)), Vector3(0.020, 0.014, 0.012), amber if n == 1 else glow, true)
+	k.beam(Vector3(0.83, -0.60, -0.95), Vector3(0.83, -0.60, 0.4), 0.014, glow, true)
 	k.box(Transform3D(Basis(Vector3.UP, -0.3), Vector3(0.62, -0.55, -0.96)), Vector3(0.46, 0.035, 0.24), panel)
 	k.box(Transform3D(Basis(Vector3.UP, -0.3) * Basis(Vector3.RIGHT, -0.25), Vector3(0.62, -0.68, -0.90)), Vector3(0.3, 0.13, 0.01), screen, true)
 	k.box(X.translated(Vector3(0.92, -0.64, -0.2)), Vector3(0.22, 0.16, 1.7), SHADE)

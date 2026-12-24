@@ -59,7 +59,7 @@ func _init(stats: ShipStats, skin: Dictionary, model: ShipModel, sounds: Sounds,
 	var fit: Dictionary = FIT[stats.id]
 	var glass := ShipModel.canopy_size(stats.id, stats.eye.z)
 	var back := ShipModel.decking(stats.id, stats.eye.z)
-	_head = Vector3(0, minf(stats.eye.y, glass.y - 0.26), stats.eye.z)
+	_head = ShipModel.seat_head(stats)
 	_seat = _head - Vector3(0, PilotFigure.HEAD, 0)
 	_sill = glass.x * 0.5
 	_top = Vector3(-_sill - 0.16, back + 0.08, stats.eye.z - 0.3)
@@ -218,7 +218,7 @@ func _enter(part: float) -> void:
 		var out := -1.0 if side == 0 else 1.0
 		var step := smoothstep(0.02 + side * 0.3, 0.55 + side * 0.33, part)
 		var begun := _ladder_foot(CLIMBED, side)
-		var well := _seat + Vector3(out * 0.11, -0.28, -0.72)
+		var well := _seat + Vector3(out * 0.12, -0.33, -0.70)
 		var spot := begun.origin.lerp(well, step) + Vector3(0, sin(step * PI) * 0.62, 0)
 		feet.append(Transform3D(begun.basis.slerp(Basis.IDENTITY, step), spot))
 		var sill := Vector3(-_sill + 0.02, _top.y + 0.06, _seat.z - 0.45) if side == 0 else Vector3(-_sill + 0.02, _top.y + 0.06, _seat.z + 0.05)
@@ -361,3 +361,9 @@ func _build_deck(fit: Dictionary, base: Vector3) -> void:
 	lamp.light_energy = 1.6
 	lamp.omni_range = 9.0
 	_deck.add_child(lamp)
+	var glow := OmniLight3D.new() # inside the cockpit
+	glow.position = _head + Vector3(0, 0.25, -0.45)
+	glow.light_color = Color(0.85, 0.95, 1.0)
+	glow.light_energy = 1.3
+	glow.omni_range = 2.2
+	_deck.add_child(glow)

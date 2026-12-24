@@ -3,6 +3,7 @@ extends RefCounted
 ## Builds flat-shaded low-poly meshes from convex parts, in code.
 
 var mirror := false ## also add each part reflected across x = 0
+var hole: Array[Plane] = [] ## whatever lies behind all of these is cut away
 var silent := false ## parts are left out, but later faces keep their brightness
 var shade_variation := 0.05 ## each face gets a slightly different brightness
 var _vertices := PackedVector3Array()
@@ -245,7 +246,42 @@ func _triangle(a: Vector3, b: Vector3, c: Vector3, n: Vector3, color: Color, lit
 	if silent:
 		return
 	var paint := Color(color.r * bright, color.g * bright, color.b * bright, 0.0 if lit else 1.0)
+	if hole:
+		_cut_hole(PackedVector3Array([a, b, c]), n, paint)
+		return
 	for q: Vector3 in [a, b, c]:
 		_vertices.append(q)
 		_normals.append(n)
 		_colors.append(paint)
+
+
+## Keeps the parts of a flat shape that are in front of any of the hole's planes.
+func _cut_hole(rest: PackedVector3Array, n: Vector3, paint: Color) -> void:
+	var kept: Array[PackedVector3Array] = []
+	for plane in hole:
+		var front := PackedVector3Array()
+		var behind := PackedVector3Array()
+		for i in rest.size():
+			var p := rest[i]
+			var q := rest[(i + 1) % rest.size()]
+			var dp := plane.distance_to(p)
+			var dq := plane.distance_to(q)
+			if dp >= 0.0:
+				front.append(p)
+			if dp <= 0.0:
+				behind.append(p)
+			if dp * dq < 0.0:
+				var m := p.lerp(q, dp / (dp - dq))
+				front.append(m)
+				behind.append(m)
+		if front.size() > 2:
+			kept.append(front)
+		rest = behind
+		if rest.size() < 3:
+			break
+	for shape in kept:
+		for i in range(1, shape.size() - 1):
+			for q: Vector3 in [shape[0], shape[i], shape[i + 1]]:
+				_vertices.append(q)
+				_normals.append(n)
+				_colors.append(paint)
