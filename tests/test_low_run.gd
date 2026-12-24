@@ -1,0 +1,192 @@
+extends SceneTree
+## The points for daring flying. godot --headless --path . -s tests/test_low_run.gd
+
+const DT := 1.0 / 60.0
+const RADIUS := 6.0
+const HIGH := 1500.0 ## up here there is no ground to earn anything from
+
+var failures := 0
+
+
+func _initialize() -> void:
+	_run.call_deferred()
+
+
+func check(ok: bool, what: String) -> void:
+	print("ok    " if ok else "FAIL  ", what)
+	failures += 0 if ok else 1
+
+
+## Land with nothing standing on it but what is given, around the place `at`.
+func bare(at: Vector3, parts: Array[Solid] = []) -> Surface:
+	var land := Surface.new(3, "mesa")
+	var side := Surface.CHUNK * Surface.CELL
+	for x in range(-4, 5):
+		for z in range(-4, 5):
+			var none: Array[Surface.Obstacle] = []
+			land._near[Vector2i(x, z) + Vector2i(floori(at.x / side), floori(at.z / side))] = none
+	if not parts.is_empty():
+		var o := Surface.Obstacle.new()
+		o.at = at
+		o.parts = parts
+		for part in parts:
+			o.reach = maxf(o.reach, part.reach())
+		land._near[Vector2i(floori(at.x / side), floori(at.z / side))].append(o)
+	return land
+
+
+func post(x: float, radius := 8.0) -> Solid:
+	return Solid.bar(Vector3(x, -80, 0), Vector3(x, 80, 0), radius, radius)
+
+
+## Flies straight along -Z past whole-world place `at`, offset by `off`, and
+## returns what was earned. `move_at` moves the world half way there.
+func fly(run: LowRun, land: Surface, at: Vector3, off: Vector3, speed := 300.0, move_at := 999999) -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
+	var whole := at + off + Vector3(0, 0, 300)
+	var n := 0
+	while whole.z > at.z - 300.0:
+		var next := whole + Vector3(0, 0, -speed * DT)
+		if n == move_at:
+			land.origin += Vector2i(160, -80)
+		out.append_array(run.step(whole - land.shift(), next - land.shift(), land, RADIUS, DT))
+		whole = next
+		n += 1
+	return out
+
+
+func kinds(tricks: Array[Dictionary]) -> Array:
+	return tricks.map(func(t: Dictionary) -> String: return t.kind)
+
+
+func _run() -> void:
+	var at := Vector3(100, HIGH, 100)
+	var run := LowRun.new()
+	var land := bare(at, [post(0)])
+
+	var got := fly(run, land, at, Vector3(8 + RADIUS + 5, 0, 0))
+	check(kinds(got) == ["close"], "passing close counts once: %s" % [kinds(got)])
+	check(run.score == got[0].points and got[0].points > 0, "and scores %d" % run.score)
+	var near_points: int = got[0].points
+	run.reset()
+	got = fly(run, land, at, Vector3(8 + RADIUS + 1, 0, 0), 700.0)
+	check(got.size() == 1 and got[0].points > near_points, "closer and faster pays more: %s > %d" % [got[0].points if got else 0, near_points])
+	run.reset()
+	check(fly(run, land, at, Vector3(8 + RADIUS + 25, 0, 0)).is_empty() and run.score == 0.0, "passing far does not count")
+	check(fly(run, land, at, Vector3(8 + RADIUS + 5, 0, 0), 120.0).is_empty(), "nor does creeping past")
+
+	# Into it: the game pushes the ship out to touching and reports the bump.
+	run.reset()
+	var tricks: Array[Dictionary] = []
+	for n in 40:
+		var z := 100.0 - n * 5.0
+		var x := 8.0 + RADIUS + maxf(0.0, absf(z) - 40.0) * 0.2
+		if n == 20:
+			run.bumped()
+		tricks.append_array(run.step(at + Vector3(x, 0, z + 5.0), at + Vector3(x, 0, z), land, RADIUS, DT))
+	check(tricks.is_empty(), "grazing it does not count: %s" % [kinds(tricks)])
+	run.reset()
+	for n in 21:
+		var z := 100.0 - n * 5.0
+		tricks.append_array(run.step(at + Vector3(22, 0, z + 5.0), at + Vector3(22, 0, z), land, RADIUS, DT))
+	run.crash()
+	tricks.append_array(fly(run, bare(at), at, Vector3(40, 0, 0)))
+	check(tricks.is_empty() and run.score == 0.0, "a crash part way through earns nothing")
+
+	# Between two posts, not close to either
+	run.reset()
+	var gate := bare(at, [post(-55), post(55)])
+	got = fly(run, gate, at, Vector3.ZERO)
+	check(kinds(got) == ["thread"], "threading a gate counts once: %s" % [kinds(got)])
+	got = fly(run, bare(at, [post(-55)]), at, Vector3.ZERO)
+	check(got.is_empty(), "one post beside is not a gate")
+	var arch: Array[Solid] = [post(-60), post(60), Solid.bar(Vector3(-60, 60, 0), Vector3(60, 60, 0), 10, 10)]
+	run.reset()
+	got = fly(run, bare(at, arch), at, Vector3(0, 20, 0), 700.0)
+	check(kinds(got) == ["thread"], "threading an arch counts once, even boosting: %s" % [kinds(got)])
+	got = fly(run, bare(at, arch), at, Vector3(0, 130, 0))
+	check(got.is_empty(), "flying over it does not: %s" % [kinds(got)])
+
+	# Under a bridge, with the ground below
+	var spot := Surface.new(3, "mesa").spawn.origin
+	var floor_y := bare(spot).ground(spot.x, spot.z).w
+	var under := Vector3(spot.x, floor_y + 60.0, spot.z)
+	var bridge: Array[Solid] = [Solid.block(Vector3(0, 45, 0), Vector3(120, 8, 10))]
+	run.reset()
+	got = fly(run, bare(under, bridge), under, Vector3.ZERO)
+	check("thread" in kinds(got) and kinds(got).count("thread") == 1, "under a bridge is threading too: %s" % [kinds(got)])
+
+	# The combo grows, and runs out
+	run.reset()
+	got = fly(run, gate, at, Vector3.ZERO)
+	got.append_array(fly(run, gate, at, Vector3.ZERO))
+	check(run.combo == 2 and got.size() == 2 and got[1].points == got[0].points * 2, "a second trick in time is worth double: %s" % [got.map(func(t: Dictionary) -> int: return t.points)])
+	var idle := bare(at)
+	for n in 60 * 5:
+		run.step(at, at + Vector3(0, 0, -5), idle, RADIUS, DT)
+	check(run.combo == 0 and run.combo_left == 0.0, "the combo runs out")
+	got = fly(run, gate, at, Vector3.ZERO)
+	check(got.size() == 1 and got[0].combo == 1, "and starts again at one")
+
+	# Moving the world
+	for move: int in [50, 57, 60, 61, 64]:
+		run.reset()
+		var here := bare(at, [post(19)])
+		got = fly(run, here, at, Vector3.ZERO)
+		var still := run.score
+		run.reset()
+		var moved := fly(run, bare(at, [post(19)]), at, Vector3.ZERO, 300.0, move)
+		check(run.score == still and kinds(moved) == kinds(got) and still > 0, "moving the world at step %d changes nothing: %s %d" % [move, kinds(moved), run.score])
+
+	# The ground: down close and away again, once; then held low, slowly adding up
+	var plain := bare(spot)
+	var way := -Surface.new(3, "mesa").spawn.basis.z
+	var heights := func(clearance: Callable, seconds: float) -> Array[Dictionary]:
+		var out: Array[Dictionary] = []
+		var last := Vector3.INF
+		for n in roundi(seconds * 60.0):
+			var p := spot + way * n * 3.0 # 180 m/s
+			p.y = plain.ground(p.x, p.z).w + RADIUS + clearance.call(n / 60.0)
+			if last != Vector3.INF:
+				out.append_array(run.step(last, p, plain, RADIUS, DT))
+			last = p
+		return out
+	run.reset()
+	got = heights.call(func(t: float) -> float: return 6.0 + absf(t - 1.0) * 40.0, 2.0)
+	check(got.size() == 1 and got[0].kind in ["ground", "wall"], "a dip to the ground counts once: %s" % [kinds(got)])
+	run.reset()
+	got = heights.call(func(_t: float) -> float: return 16.0, 4.0)
+	check(got.is_empty() and run.score > 40.0 and run.score < 100.0 and run.skimming, "skimming adds up slowly: %d in 4 s" % run.score)
+	run.reset()
+	got = heights.call(func(_t: float) -> float: return 70.0, 3.0)
+	check(got.is_empty() and run.score == 0.0, "high up earns nothing")
+
+	# Speed: in real land, with the autopilot's way down the canyon
+	var total := 0
+	var steps := 0
+	var worst := 0
+	var score := 0.0
+	var seen := {}
+	for seed_value: int in [1, 5, 9]:
+		var real := Surface.new(seed_value, "dusk")
+		var place := real.spawn.origin
+		var heading := -real.spawn.basis.z
+		run.reset()
+		for n in 1500:
+			var ahead := real.canyon_ahead(place, heading, 150.0) + Vector3(0, 30, 0)
+			heading = heading.slerp((ahead - place).normalized(), 0.08).normalized()
+			var next := place + heading * 5.0
+			real.near(next) # the game has this cached for collisions
+			var t := Time.get_ticks_usec()
+			for trick in run.step(place, next, real, RADIUS, DT):
+				seen[trick.kind] = seen.get(trick.kind, 0) + 1
+			t = Time.get_ticks_usec() - t
+			total += t
+			worst = maxi(worst, t)
+			steps += 1
+			place = next
+		score += run.score
+	print("      %.0f us a step, worst %d us; %s, %d points" % [float(total) / steps, worst, seen, score])
+	check(float(total) / steps < 150.0, "cheap enough")
+	print("%d failed" % failures)
+	quit(1 if failures else 0)

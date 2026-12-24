@@ -5,7 +5,7 @@ extends RefCounted
 const PATH := "user://settings.cfg"
 const SAVED: Array[String] = ["sensitivity", "invert_y", "fov", "cockpit_view", "show_fps", "fullscreen",
 	"volume", "render_scale", "antialias", "bloom", "pip", "mouse_deadzone", "stick_deadzone",
-	"stick_sensitivity", "look_sensitivity", "frame_rate", "skins", "invert_stick", "set_throttle", "vibration", "pad_layout", "show_help", "ship", "guns", "skill", "username", "best_run", "realistic", "launch_scene"]
+	"stick_sensitivity", "look_sensitivity", "frame_rate", "skins", "invert_stick", "set_throttle", "vibration", "pad_layout", "show_help", "ship", "guns", "skill", "username", "best_run", "best_score", "realistic", "launch_scene"]
 
 const FRAME_RATES: Array[int] = [60, 120, 144, 165, 240, 0]
 
@@ -36,6 +36,7 @@ var key_binds: Dictionary = Controls.KEYBOARD.duplicate()
 var show_help := true
 var best_laps := {} ## map -> seconds
 var best_run := 0.0 ## metres flown low without a crash
+var best_score := 0 ## most points in one such run
 var username := "" ## empty until the player has chosen one
 # The last choices made in the menu
 var ship := "skua"
@@ -80,6 +81,7 @@ func load_file() -> void:
 				best_laps[id] = laps[id]
 	username = Net.clean(username)
 	best_run = maxf(best_run, 0.0)
+	best_score = maxi(best_score, 0)
 	if pip not in ["lag", "lead"]:
 		pip = "lag"
 	mouse_deadzone = clampf(mouse_deadzone, 0.0, 0.3)

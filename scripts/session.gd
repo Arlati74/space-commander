@@ -27,6 +27,7 @@ var next_gate := 0
 var lap := -1.0
 var land: Surface ## when flying low over a planet, else null
 var run := 0.0 ## metres flown low since the last crash
+var low := LowRun.new() ## points for daring, while flying low
 var places: Array[Transform3D] = [] ## every ship, smoothed for drawing
 var watching := -1 ## a team mate to follow after being shot down
 var boarding: Boarding ## the opening scene, while it lasts
@@ -144,6 +145,7 @@ func _start(match_up: Duel, seat: int, scene: bool) -> void:
 	next_gate = 0
 	lap = -1.0
 	run = 0.0
+	low.reset()
 	pilot.coupled = true
 	pilot.limiter = 1.0
 	_round = 0
@@ -472,6 +474,7 @@ func _show_event(e: Dictionary) -> void:
 				_effects.sparks(e.at, Vector3.ZERO, Color(0.8, 0.88, 0.95), 4, 25.0, 0.6, 0.5)
 		"impact":
 			if e.who == me:
+				low.bumped()
 				_shake = clampf(e.speed / 90.0, 0.25, 1.0)
 				controls.rumble(0.4, clampf(e.speed / 80.0, 0.2, 1.0), 0.25)
 				if e.speed > Duel.SAFE_IMPACT:
@@ -489,8 +492,13 @@ func _show_event(e: Dictionary) -> void:
 			_tell_loss(e.who, e.by)
 			if land:
 				_wreck_left = WRECK_SECONDS
+				low.crash()
 				var record := run > settings.best_run and run > 500.0
-				_hud.toast(("NEW BEST RUN  %.1f KM" if record else "CRASHED AFTER %.1f KM") % (run / 1000.0), Ui.ORANGE if record else Ui.RED, WRECK_SECONDS)
+				var high := roundi(low.score) > settings.best_score and low.score > 500.0
+				var text := ("NEW BEST RUN  %.1f KM" if record else "CRASHED AFTER %.1f KM") % (run / 1000.0)
+				if high:
+					text += "   -   NEW BEST SCORE  %d" % roundi(low.score)
+				_hud.toast(text, Ui.ORANGE if record or high else Ui.RED, WRECK_SECONDS)
 		"round_over":
 			var won: bool = e.winner == mine().team
 			_hud.shout("DOUBLE KILL" if e.winner < 0 else "ROUND WON" if won else "ROUND LOST", Ui.WHITE if e.winner < 0 else Ui.ORANGE if won else Ui.RED, 2.6)
@@ -537,6 +545,9 @@ func _step_low(from: Vector3, dt: float) -> void:
 	var ship := mine().flight
 	if land.in_canyon(ship.position) or land.above_ground(ship.position) < LOW:
 		run += Vector2(ship.position.x - from.x, ship.position.z - from.z).length()
+	for trick in low.step(from, ship.position, land, ship.stats.collision_radius, dt):
+		_cheer(trick)
+	_effects.kick_up(land, ship, dt)
 	if Vector2(ship.position.x, ship.position.z).length() > FAR_OUT:
 		var by := -land.recentre(ship.position)
 		ship.position += by
@@ -548,12 +559,26 @@ func _step_low(from: Vector3, dt: float) -> void:
 		_effects.shift(by)
 
 
-## Ends a low run, and remembers it if it was the longest.
+## A trick pays off: say so, and let the pilot feel the air go by.
+func _cheer(trick: Dictionary) -> void:
+	var close: float = trick.closeness
+	_hud.trick(trick.kind, trick.points, trick.combo)
+	# Farther away is quieter; a tighter pass rushes past faster.
+	sounds.play("whoosh", (1.0 - close) * 350.0, lerpf(0.85, 1.2, close) * randf_range(0.96, 1.04))
+	if trick.combo > 1:
+		sounds.play("combo", 0.0, pow(2.0, (trick.combo - 2) / 6.0))
+	controls.rumble(0.2 + 0.4 * close, 0.1 + 0.25 * close, 0.16)
+	_shake = maxf(_shake, 0.18 + 0.22 * close)
+
+
+## Ends a low run, and remembers its length and score if they were the best.
 func _keep_run() -> void:
-	if land and run > settings.best_run:
-		settings.best_run = run
+	if land and (run > settings.best_run or roundi(low.score) > settings.best_score):
+		settings.best_run = maxf(settings.best_run, run)
+		settings.best_score = maxi(settings.best_score, roundi(low.score))
 		settings.save_file()
 	run = 0.0
+	low.reset()
 
 
 func _step_course(from: Vector3, dt: float) -> void:

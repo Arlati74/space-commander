@@ -1,0 +1,251 @@
+class_name LowRun
+extends RefCounted
+## What makes flying low pay: points for near misses, for threading through
+## obstacles and for skimming the ground, and a combo for doing one after another.
+## No nodes. Between steps it keeps distances and obstacle places in whole-world
+## metres, never ship positions, so moving the world changes nothing.
+
+const NEAR := 14.0 ## metres between hull and rock that count as a near miss
+const FAST := 150.0 ## m/s; slower passes earn nothing
+const TOUCH := 0.35 ## a hull this close has hit
+const COMBO_SECONDS := 4.0
+const MOST_COMBO := 5
+const SKIM := 20.0 ## metres under the hull that count as skimming
+const SKIM_AFTER := 0.7 ## seconds of it before points start
+const SKIM_POINTS := 25.0 ## each second, at cruise speed
+const SIDE := 100.0 ## metres to a part beside the ship for it to be a side of a gap
+const ABOVE := 115.0 ## and to one overhead
+
+var score := 0.0
+var combo := 0 ## tricks in a row
+var combo_left := 0.0 ## seconds until it runs out
+var skimming := false
+
+var _passes := {} ## whole-world foot of an obstacle -> what has happened there
+var _ground_min := INF ## closest so far in this pass of ground or wall
+var _ground_speed := 0.0
+var _ground_wall := false
+var _ground_armed := true
+var _ground_wait := 0.0
+var _skim_time := 0.0
+var _stunned := 0.0 ## seconds after a bump in which nothing counts
+
+
+class Pass:
+	var closest := INF ## clearance from the hull
+	var speed := 0.0 ## when closest
+	var through := false ## hard parts are on opposite sides right now
+	var tight := INF ## metres to the nearer side while through
+	var threaded := false ## already paid for
+	var called := false ## already paid for
+	var spoiled := false ## hit it
+
+
+func combo_times() -> int:
+	return clampi(combo, 1, MOST_COMBO)
+
+
+func reset() -> void:
+	score = 0.0
+	crash()
+
+
+## The run is over. The score stays to be read until the next one starts.
+func crash() -> void:
+	combo = 0
+	combo_left = 0.0
+	skimming = false
+	_skim_time = 0.0
+	_stunned = 0.0
+	_passes.clear()
+	_ground_min = INF
+	_ground_armed = true
+	_ground_wait = 0.0
+
+
+## The ship touched something: whatever was under way earns nothing.
+func bumped() -> void:
+	_stunned = 0.6
+	_ground_min = INF
+	_ground_armed = false
+	_skim_time = 0.0
+	for p: Pass in _passes.values():
+		p.spoiled = true
+
+
+## One physics step, from one place of the ship to the next in moved metres.
+## Returns the tricks finished in it: {"kind", "points", "closeness", "combo"}.
+func step(from: Vector3, to: Vector3, land: Surface, radius: float, dt: float) -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
+	combo_left = maxf(combo_left - dt, 0.0)
+	if combo_left <= 0.0:
+		combo = 0
+	_stunned = maxf(_stunned - dt, 0.0)
+	_ground_wait = maxf(_ground_wait - dt, 0.0)
+	var travel := to - from
+	var length := travel.length()
+	if length < 0.01 or length > 60.0: # standing, or set down somewhere new
+		skimming = false
+		_passes.clear()
+		_ground_min = INF
+		return out
+	var speed := length / dt
+	var forward := travel / length
+	_obstacles(from, to, forward, length, speed, land, radius, out)
+	_ground(to, forward, speed, land, radius, dt, out)
+	return out
+
+
+func _obstacles(from: Vector3, to: Vector3, forward: Vector3, length: float, speed: float, land: Surface, radius: float, out: Array[Dictionary]) -> void:
+	var moved := land.shift()
+	var right := forward.cross(Vector3.UP).normalized()
+	var seen := {}
+	var ground_below := INF
+	for o in land.near(to):
+		var foot := o.at - moved
+		var far := o.reach + radius + ABOVE
+		if (to - foot).length_squared() > far * far:
+			continue
+		var a := from - foot
+		var b := to - foot
+		var closest := INF
+		var left := INF
+		var rightward := INF
+		var above := INF
+		var below := INF
+		for part in o.parts:
+			if not part.hard:
+				continue
+			var g := part.gap(b)
+			var clear := g.w - radius
+			closest = minf(closest, clear)
+			if clear < NEAR + length: # it may have been closer between the two steps
+				closest = minf(closest, part.gap(a.lerp(b, 0.33)).w - radius)
+				closest = minf(closest, part.gap(a.lerp(b, 0.67)).w - radius)
+			if clear > ABOVE:
+				continue
+			var way := Vector3(-g.x, -g.y, -g.z) # from the ship to the part
+			# Level with the ship, not merely ahead of it or behind
+			if absf(way.dot(forward)) * g.w > maxf(g.w * 0.3, length * 0.7):
+				continue
+			if way.y > 0.75:
+				above = minf(above, clear)
+			elif way.y < -0.75:
+				below = minf(below, clear)
+			elif clear < SIDE:
+				var side := way.dot(right)
+				if side > 0.85:
+					rightward = minf(rightward, clear)
+				elif side < -0.85:
+					left = minf(left, clear)
+		var p: Pass = _passes.get(o.at)
+		if p == null:
+			if closest > NEAR and above == INF and (left == INF or rightward == INF):
+				continue
+			p = Pass.new()
+			_passes[o.at] = p
+		seen[o.at] = true
+		if above < INF:
+			if ground_below == INF:
+				ground_below = land.above_ground(to) - radius
+			below = minf(below, ground_below)
+		p.through = false
+		var sides := left < INF and rightward < INF
+		var under := above < INF and below < ABOVE
+		if sides or under:
+			p.through = true
+			p.tight = minf(p.tight, maxf(minf(left, rightward) if sides else INF, 0.0))
+			if under:
+				p.tight = minf(p.tight, maxf(above, 0.0))
+		if closest < p.closest:
+			p.closest = closest
+			p.speed = speed
+		if closest < TOUCH or _stunned > 0.0:
+			p.spoiled = true
+		if p.spoiled:
+			if closest > NEAR * 2.0 and _stunned <= 0.0:
+				_passes.erase(o.at)
+			continue
+		if not p.through:
+			if p.tight < INF and not p.threaded and speed > FAST:
+				# Out the other side
+				p.threaded = true
+				p.called = true
+				var tight := 1.0 - clampf(minf(p.tight, p.closest) / 60.0, 0.0, 1.0)
+				out.append(_pay("thread", 200.0 + 100.0 * tight + 100.0 * _quick(speed), tight))
+			elif not p.called and p.closest < NEAR and closest > p.closest + 3.0 and p.speed > FAST:
+				p.called = true
+				var tight := 1.0 - clampf(p.closest / NEAR, 0.0, 1.0)
+				out.append(_pay("close", 50.0 + 100.0 * tight + 60.0 * _quick(p.speed), tight))
+			elif p.called and closest > p.closest + 30.0: # the next tooth of the same thing
+				p.called = false
+				p.closest = closest
+	for key: Vector3 in _passes.keys():
+		if not seen.has(key):
+			_passes.erase(key)
+
+
+## Ground and canyon walls.
+func _ground(at: Vector3, forward: Vector3, speed: float, land: Surface, radius: float, dt: float, out: Array[Dictionary]) -> void:
+	skimming = false
+	if speed < FAST:
+		_skim_time = 0.0
+		_ground_min = INF
+		return
+	var g := land.ground(at.x, at.z)
+	var under := at.y - g.w
+	if under - radius < SKIM and _stunned <= 0.0:
+		_skim_time += dt
+		if _skim_time > SKIM_AFTER:
+			skimming = true
+			score += SKIM_POINTS * speed / 300.0 * dt
+	else:
+		_skim_time = 0.0
+	var nearest := under * g.y
+	var wall := false
+	if under < 45.0 or land.in_canyon(at):
+		var right := forward.cross(Vector3.UP).normalized()
+		for off: float in [-22.0, -14.0, -7.0, 7.0, 14.0, 22.0]:
+			var x := at.x + right.x * off
+			var z := at.z + right.z * off
+			var s := land.ground(x, z)
+			var d: float
+			if s.w >= at.y: # it rises past the ship: a wall
+				var plane := (at.x - x) * s.x + (at.y - s.w) * s.y + (at.z - z) * s.z
+				d = minf(absf(off), maxf(plane, 0.0))
+			else:
+				d = Vector2(off, at.y - s.w).length()
+			if d < nearest:
+				nearest = d
+				wall = s.y < 0.7
+	var clear := nearest - radius
+	if clear > NEAR + 8.0 and _ground_wait <= 0.0 and _stunned <= 0.0:
+		_ground_armed = true
+	if not _ground_armed:
+		return
+	if clear < TOUCH:
+		_ground_armed = false
+		_ground_min = INF
+		return
+	if clear < minf(_ground_min, NEAR):
+		_ground_min = clear
+		_ground_speed = speed
+		_ground_wall = wall
+	elif _ground_min < NEAR and clear > _ground_min + 4.0:
+		var tight := 1.0 - clampf(_ground_min / NEAR, 0.0, 1.0)
+		out.append(_pay("wall" if _ground_wall else "ground", 30.0 + 60.0 * tight + 40.0 * _quick(_ground_speed), tight))
+		_ground_min = INF
+		_ground_armed = false
+		_ground_wait = 1.5
+
+
+static func _quick(speed: float) -> float:
+	return clampf((speed - FAST) / 550.0, 0.0, 1.0)
+
+
+func _pay(kind: String, base: float, closeness: float) -> Dictionary:
+	combo += 1
+	combo_left = COMBO_SECONDS
+	var points := roundi(base / 10.0) * 10 * combo_times()
+	score += points
+	return {"kind": kind, "points": points, "closeness": closeness, "combo": combo_times()}

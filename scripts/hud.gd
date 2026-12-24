@@ -18,6 +18,10 @@ var _big_left := 0.0
 var _hit_left := 0.0
 var _hit_kill := false
 var _map_spots := PackedVector2Array() ## canyon floor on the little map
+var _feet := {} ## chunk -> where obstacles stand, in whole-world metres
+var _feet_land: Surface
+var _tricks: Array[Dictionary] = [] ## callouts for daring flying, newest first
+var _score_bump := 0.0 ## the score swells when points arrive
 var _lock := 0.0 ## eases to 1 while the guns hold the target
 var _feed: Array[Dictionary] = [] ## who shot down whom, for a few seconds
 var _hurt: Array[Dictionary] = [] ## {"from": world direction, "left": seconds}
@@ -60,11 +64,22 @@ func hit_marker(kill: bool) -> void:
 	_hit_kill = kill
 
 
+## Points earned by flying low.
+func trick(kind: String, points: int, times: int) -> void:
+	var name: String = {"close": "CLOSE CALL", "thread": "THREADED", "wall": "WALL KISS", "ground": "GROUND KISS"}[kind]
+	_tricks.push_front({"text": "%s  +%d" % [name, points], "big": kind == "thread", "times": times, "age": 0.0})
+	if _tricks.size() > 3:
+		_tricks.pop_back()
+	_score_bump = 1.0
+
+
 func hurt(toward_source: Vector3) -> void:
 	_hurt.append({"from": toward_source, "left": 0.8})
 
 
 func reset() -> void:
+	_tricks.clear()
+	_score_bump = 0.0
 	_hurt.clear()
 	_feed.clear()
 	_toast_left = 0.0
@@ -87,6 +102,11 @@ func _process(dt: float) -> void:
 		line.left -= dt
 		if line.left <= 0.0:
 			_feed.erase(line)
+	for t: Dictionary in _tricks.duplicate():
+		t.age += dt
+		if t.age > 1.8:
+			_tricks.erase(t)
+	_score_bump = move_toward(_score_bump, 0.0, dt * 4.0)
 	queue_redraw()
 
 
@@ -103,6 +123,7 @@ func _draw() -> void:
 	if me.is_alive():
 		if session.land:
 			_height(mid)
+			_callouts(mid)
 		elif session.duel.practice:
 			_gate_marker(mid)
 		else:
@@ -422,6 +443,31 @@ func _height(mid: Vector2) -> void:
 		_text(Vector2(mid.x, mid.y - 190), "TURN AWAY", 44, Ui.RED, 0.5, Ui.STRONG)
 
 
+## Names each trick high above the aim, clear of the warnings.
+func _callouts(mid: Vector2) -> void:
+	for i in _tricks.size():
+		var t: Dictionary = _tricks[i]
+		var arrive := 1.0 - clampf(t.age / 0.15, 0.0, 1.0)
+		var seen := clampf((1.8 - t.age) * 2.5, 0.0, 1.0) * (1.0 - 0.35 * i)
+		var font_size := roundi((58 if t.big else 46) * (1.0 if i == 0 else 0.7) * (1.0 + 0.35 * arrive))
+		var color := Ui.ORANGE if t.big else Ui.WHITE if i == 0 else Ui.ICE
+		_text(Vector2(mid.x, mid.y - 334 - i * 46), t.text, font_size, Color(color, seen), 0.5, Ui.TITLE)
+
+
+## Score, best score, and the combo with its time running out.
+func _score() -> void:
+	var low := session.low
+	var x := 390.0
+	var points := roundi(low.score)
+	_text(Vector2(x, 76), "SCORE  %d" % points, roundi(44 + 8 * _score_bump), Ui.WHITE.lerp(Ui.ORANGE, _score_bump), 0.0, Ui.TITLE)
+	_text(Vector2(x, 116), "BEST  %d" % maxi(session.settings.best_score, points), 32, Ui.DIM)
+	if low.combo > 0:
+		_text(Vector2(x, 164), "COMBO x%d" % low.combo_times(), 36, Ui.ORANGE, 0.0, Ui.TITLE)
+		_bar(x, 174, 150, 8, low.combo_left / LowRun.COMBO_SECONDS, Ui.ORANGE)
+	elif low.skimming:
+		_text(Vector2(x, 158), "SKIMMING", 28, Ui.ICE)
+
+
 ## The canyons around the ship, seen from above with the nose pointing up.
 func _canyon_map(at: Vector2, w: float, tilt: float) -> void:
 	const ACROSS := 10
@@ -440,7 +486,46 @@ func _canyon_map(at: Vector2, w: float, tilt: float) -> void:
 						_map_spots.append(Vector2(x, -y))
 	for spot in _map_spots:
 		draw_rect(Rect2(at + (spot - Vector2(0.5, 0.5)) * Vector2(cell, cell * tilt), Vector2(cell, cell * tilt)), Color(Ui.ORANGE, 0.55))
+	_map_obstacles(at, w, tilt, Vector2(place.origin.x, place.origin.z), right, ahead)
 	draw_colored_polygon(PackedVector2Array([at + Vector2(0, -8), at + Vector2(7, 6), at + Vector2(-7, 6)]), Ui.WHITE)
+
+
+## Obstacles as dots. Making a chunk's obstacles takes a moment, so only one new
+## chunk is looked at each frame.
+func _map_obstacles(at: Vector2, w: float, tilt: float, ship: Vector2, right: Vector2, ahead: Vector2) -> void:
+	var land := session.land
+	if land != _feet_land or _feet.size() > 300:
+		_feet_land = land
+		_feet.clear()
+	var side := Surface.CHUNK * Surface.CELL
+	var moved := Vector2(land.shift().x, land.shift().z)
+	var here := ship + moved
+	var middle := Vector2i((here / side).floor())
+	var span := ceili(MAP_RANGE / side)
+	var wanted: Variant = null
+	var closest := INF
+	for x in range(-span, span + 1):
+		for z in range(-span, span + 1):
+			var chunk := middle + Vector2i(x, z)
+			var off := ((Vector2(chunk) + Vector2(0.5, 0.5)) * side).distance_to(here)
+			if off > MAP_RANGE + side * 0.7:
+				continue
+			if not _feet.has(chunk):
+				if off < closest:
+					closest = off
+					wanted = chunk
+				continue
+			for foot: Vector2 in _feet[chunk]:
+				var spot := (foot - here) / MAP_RANGE
+				if spot.length() < 0.96:
+					var p := at + Vector2(spot.dot(right), -spot.dot(ahead) * tilt) * w
+					draw_circle(p, 3.6, Color(Ui.INK, 0.85), true, -1.0, true)
+					draw_circle(p, 2.4, Ui.ICE, true, -1.0, true)
+	if wanted != null:
+		var feet := PackedVector2Array()
+		for o in land.obstacles(wanted):
+			feet.append(Vector2(o.at.x, o.at.z))
+		_feet[wanted] = feet
 
 
 ## A flat disc seen at an angle. Stalks show how far above or below things are.
@@ -495,6 +580,7 @@ func _scoreboard(mid: Vector2) -> void:
 	if session.land:
 		_text(Vector2(64, 76), "LOW RUN  %.1f KM" % (session.run / 1000.0), 44, Ui.ORANGE, 0.0, Ui.TITLE)
 		_text(Vector2(64, 116), "BEST  %.1f KM" % (maxf(session.settings.best_run, session.run) / 1000.0), 32, Ui.DIM)
+		_score()
 		return
 	if session.duel.practice:
 		var best := session.settings.best_lap(session.world.arena.map)
