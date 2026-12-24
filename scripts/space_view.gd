@@ -85,7 +85,7 @@ func _add_real_sky() -> void:
 	air.ground_horizon_color = air.sky_horizon_color
 	air.ground_bottom_color = _sky.base
 	_reflect(air)
-	environment.ambient_light_energy = 0.62
+	environment.ambient_light_energy = 0.62 * _sky.get("fill", 1.0)
 	_soften(2.0, 260.0)
 	var noise := Style.texture("noise")
 	var dome := SphereMesh.new()
@@ -254,17 +254,21 @@ func _add_station(arena: Arena) -> void:
 ## Large structures, in chunks so that what is out of sight costs nothing.
 func _add_pieces(arena: Arena) -> void:
 	var kits := {}
+	var soft := MeshKit.new() # earth and plants
 	var clear := MeshKit.new()
 	for piece: Piece in arena.pieces + arena.decor:
 		var place := Vector3i((piece.middle / 500.0).round())
-		if not piece.glass and not kits.has(place):
+		var other := piece.glass or (piece.natural and Style.realistic)
+		if not other and not kits.has(place):
 			kits[place] = MeshKit.new()
-		var kit: MeshKit = clear if piece.glass else kits[place]
+		var kit: MeshKit = clear if piece.glass else soft if other else kits[place]
 		for face in piece.faces:
 			kit.face(face, piece.middle, piece.paint, piece.lit)
 	var material := Style.hull(0.3, _sky.hull, 28.0)
 	for kit: MeshKit in kits.values():
 		_show(kit.commit(), material, _solids).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+	if Style.realistic and arena.pieces.any(func(p: Piece) -> bool: return p.natural):
+		_show(soft.commit(), _material(load("res://shaders/real_soil.gdshader"), {"surface": Style.texture("ground")}), _solids).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
 	if arena.pieces.any(func(p: Piece) -> bool: return p.glass):
 		_show(clear.commit(), _material(preload("res://shaders/glass.gdshader")), _solids)
 

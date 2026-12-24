@@ -2,7 +2,7 @@
 Space duels with six degrees of freedom. Godot 4.8, no plugins.
 
 - Duels against the AI, or 1v1 up to 4v4 over the local network
-- Free flight and race courses on five space maps
+- Free flight and race courses on seven space maps, from a relay station to a shattered dome city and a warship in six pieces
 - Low flying over endless canyons and mountains on five planets, with arches, wrecks and other things to fly through, and a score for close calls
 - Your pilot walks up and climbs aboard before a match (skip it with any button, or switch it off in settings)
 - Two looks: low poly (the default) or realistic, switched on the title page or in settings
@@ -16,7 +16,7 @@ Rules (no nodes, so they can run on a server or in tests):
 - `fighter.gd` shield, hull, energy; `duel.gd` shots, damage, rounds; `ai_pilot.gd` the opponent
 - Guns are on gimbals: `duel.gd` GIMBAL_* sets how close to the nose a target must be
 - `controls.gd` bindings, layouts and which device is in use; `pilot.gd` turns them into ShipInput
-- `arena.gd` solid objects, gates and spawn points; `maps.gd` the maps in space
+- `arena.gd` solid objects, gates and spawn points; `maps.gd` the maps in space, with `dome.gd` and `titan.gd` for the two big ones, made of `piece.gd` parts
 - `surface.gd` the endless land for low flying; `planets.gd` shape and colours of each planet
 - `features.gd` picks the obstacles there; `rock_features.gd` and `landmarks.gd` make them out of `solid.gd` parts; `low_run.gd` scores the flying
 - `scenery.gd` small things on the land that are not solid
@@ -37,7 +37,7 @@ Tests (also `test_low_run.gd`, `test_surface.gd`, and `test_low.gd` with a displ
 `-s tests/test_boarding.gd -- PICTURE_FOLDER` plays the opening scene.
 Balance: `-s tests/balance.gd -- ships 1` (or `guns`, `skill`) lets the AI fight itself.
 LAN match between several copies: `tools/net_match.sh GODOT FOLDER`.
-Menu pictures come from `tools/make_map_pictures.gd` and `tools/make_planet_pictures.gd` (add `-- real` for the realistic ones).
+Menu pictures come from `tools/make_map_pictures.gd` and `tools/make_planet_pictures.gd` (add `-- real` for the realistic ones, and names of maps to redo only those).
 Textures come from `tools/make_textures.py`.
 Sounds come from `tools/make_sounds.py`.
 Build: `godot --headless --path . --export-release Windows build/SpaceCommander.exe`

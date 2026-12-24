@@ -12,6 +12,7 @@ var reach := 0.0 ## radius around the middle that holds all of it
 var paint := Color.WHITE
 var lit := false
 var glass := false
+var natural := false ## earth and plants: no metal plates on it in the realistic style
 
 
 ## From faces whose corners run round the edge, either way.
@@ -104,6 +105,12 @@ func painted(color: Color, glowing := false) -> Piece:
 func as_glass(color: Color) -> Piece:
 	paint = color
 	glass = true
+	return self
+
+
+## Earth, ice or leaves rather than something built.
+func grown() -> Piece:
+	natural = true
 	return self
 
 

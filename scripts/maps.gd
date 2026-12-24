@@ -5,6 +5,7 @@ extends RefCounted
 const IDS: Array[String] = ["relay", "wreck", "yard", "moon", "drift", "dome", "titan"]
 ## Sky: `base` is empty space, `cloud` two nebula colours, `planet` a gradient,
 ## `sun` the light's direction, `rock` tints loose rocks and `hull` structures.
+## `fill` brightens the shadows of the realistic style.
 const ALL := {
 	"relay": {"name": "RELAY RING", "blurb": "A broken relay station in open rock.",
 		"sky": {"seed": 8, "base": Color(0.030, 0.042, 0.095), "cloud": [Color(0.44, 0.22, 0.62), Color(0.08, 0.50, 0.58)], "thick": 0.95,
@@ -32,7 +33,7 @@ const ALL := {
 			"sun": Vector3(-0.45, 0.62, 0.50), "light": Color(1.0, 0.93, 0.82), "rock": Color(0.92, 0.88, 0.86), "hull": Color.WHITE}},
 	"titan": {"name": "FALLEN TITAN", "blurb": "A giant warship in pieces. Fly its decks, or fight in between.",
 		"sky": {"seed": 44, "base": Color(0.022, 0.040, 0.075), "cloud": [Color(0.12, 0.34, 0.62), Color(0.60, 0.30, 0.22)], "thick": 0.85,
-			"planet": ["0f2430", "1d4a58", "3d8088", "8cc0b8", "e6f5ea"], "at": Vector3(-5200, -1500, -4200), "size": 2000.0, "ring": false,
+			"planet": ["0f2430", "1d4a58", "3d8088", "8cc0b8", "e6f5ea"], "at": Vector3(-5200, -1500, -4200), "size": 2000.0, "ring": false, "fill": 1.7,
 			"sun": Vector3(0.62, 0.38, 0.50), "light": Color(1.0, 0.94, 0.86), "rock": Color(0.90, 0.92, 1.0), "hull": Color.WHITE}},
 }
 
