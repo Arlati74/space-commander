@@ -206,5 +206,31 @@ func _run() -> void:
 		score += run.score
 	print("      %.0f us a step, worst %d us; %s, %d points" % [float(total) / steps, worst, seen, score])
 	check(float(total) / steps < 150.0, "cheap enough")
+	_records()
 	print("%d failed" % failures)
 	quit(1 if failures else 0)
+
+
+## Each planet has its own best run and score.
+func _records() -> void:
+	var path := "user://test_low_run.cfg"
+	var old := ConfigFile.new() # as 0.19 left it
+	old.set_value("game", "best_run", 81234.5)
+	old.set_value("game", "best_score", 99000)
+	old.save(path)
+	var kept := GameSettings.new()
+	kept.path = path
+	kept.load_file()
+	check(kept.best_run_on("mesa") == 0.0 and kept.best_score_on("mesa") == 0, "an old best counts for no planet, as nobody knows which it was")
+	check(kept.keep_run("mesa", 5000.0, 700) and kept.keep_run("station", 900.0, 1200), "the first run on a planet is its best")
+	check(not kept.keep_run("mesa", 4000.0, 600), "a worse one is not")
+	check(kept.keep_run("mesa", 3000.0, 800), "a shorter one can still have the best score")
+	kept.save_file()
+	var again := GameSettings.new()
+	again.path = path
+	again.load_file()
+	check(again.best_run_on("mesa") == 5000.0 and again.best_score_on("mesa") == 800, "and both are saved")
+	check(again.best_run_on("station") == 900.0 and again.best_score_on("station") == 1200, "for each planet by itself")
+	check(again.best_run_on("frost") == 0.0, "with nothing where nobody has flown")
+	check(again.best_run == 81234.5 and again.best_score == 99000, "the old best is still in the file")
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(path))
