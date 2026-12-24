@@ -8,7 +8,7 @@ const VIEWS := { ## camera place and what it looks at
 	"yard": [Vector3(-560, 330, 760), Vector3(20, -20, -150)],
 	"moon": [Vector3(-260, 420, 900), Vector3(0, 0, -330)],
 	"dome": [Vector3(-620, 420, 900), Vector3(0, 40, 0)],
-	"titan": [Vector3(-700, 420, 900), Vector3(0, 0, 0)],
+	"titan": [Vector3(-520, 215, 560), Vector3(20, 50, 90)],
 	"drift": [Vector3(300, 330, 1500), Vector3(-60, -60, 0)],
 }
 
