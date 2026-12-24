@@ -189,7 +189,8 @@ func _ways_through(planet: String) -> void:
 				if o.kind == kind:
 					widest = maxf(widest, o.reach)
 					most = maxi(most, o.parts.size())
-	check(widest <= 230.0, "%s: every part is within 230 m of the foot: %.0f" % [planet, widest])
+	# Surface.near looks one chunk (480 m) around, so anything closer than that is never missed.
+	check(widest <= 460.0, "%s: every part is close enough to its foot to be found: %.0f m" % [planet, widest])
 	print("      at most %d parts, the slowest kind takes %.2f ms" % [most, slowest])
 
 

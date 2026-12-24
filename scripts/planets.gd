@@ -20,7 +20,7 @@ const IDS: Array[String] = ["mesa", "frost", "highland", "dusk", "ash"]
 const ALL := {
 	"mesa": {"name": "RED MESA", "blurb": "Deep canyons under lone table mountains.",
 		"floor": 110.0, "wall": 105.0, "peaks": 620.0, "ranges": 0.60, "sharp": 1.5, "spires": 0.50, "bridges": 0.36,
-		"gullies": 0.8, "river": true, "lone": "table", "lone_cell": 1500.0, "dunes": 20.0, "steps": 135.0,
+		"gullies": 0.8, "river": true, "lone": "table", "lone_cell": 1500.0, "dunes": 20.0, "steps": 0.8.0,
 		"scenery": {"boulder": 60, "cactus": 44, "bush": 90, "scrub": 40}, "mix": ["bd8f52", "c98f58"], "plant": "8a9452",
 		"busy": 0.75, "canyon": {"arch": 1.6, "keyhole": 1.3, "hoodoos": 1.4, "leaning": 0.7, "shelf": 0.7, "garden": 0.6, "gate": 0.5, "steps": 0.4, "hulk": 0.9, "pipeline": 1, "pylons": 0.6}, "open": {"arch": 1.0, "hoodoos": 1.0, "monoliths": 0.6, "ring": 0.4, "hulk": 0.7, "pylons": 0.4},
 		"top": "cf8450", "bed": "e3ae70", "peak": "e9b98a", "rock": ["a34b30", "c76b40", "86402f"], "zenith": "2f66a8", "horizon": "f0cba4", "light": "ffe2bd", "shade": "8d8fb4", "moon": "e8d3c0",
@@ -49,7 +49,7 @@ const ALL := {
 		"gullies": 0.6, "river": true, "lone": "tower", "lone_cell": 540.0,
 		"water": {"tone": "8a6fc0", "deep": "5b4a9c", "glow": 0.0, "shine": 1.0},
 		"scenery": {"boulder": 36, "crystal": 90, "umbrella": 130, "bush": 60}, "mix": ["5d6296", "b87286"], "plant": "b05a86",
-		"busy": 0.8, "canyon": {"arch": 0.6, "garden": 1.4, "steps": 1.5, "ribs": 1.0, "shelf": 0.8, "keyhole": 0.8, "hoodoos": 0.6, "divide": 0.5, "crystals": 1.4, "floaters": 1, "ring_gate": 0.9}, "open": {"ring": 1.0, "shards": 0.6, "arch": 0.6, "monoliths": 0.5, "ring_gate": 0.6, "floaters": 0.7},
+		"busy": 0.8, "canyon": {"arch": 0.6, "garden": 1.4, "steps": 0.8, "ribs": 1.0, "shelf": 0.8, "keyhole": 0.8, "hoodoos": 0.6, "divide": 0.5, "crystals": 1.4, "floaters": 1, "ring_gate": 0.9}, "open": {"ring": 1.0, "shards": 0.6, "arch": 0.6, "monoliths": 0.5, "ring_gate": 0.6, "floaters": 0.7},
 		"top": "7a578c", "bed": "e0967a", "peak": "f0b8a8", "rock": ["573d6e", "8a5680", "432f5a"], "zenith": "332763", "horizon": "f4a27c", "light": "ffc79a", "shade": "8a78b8", "moon": "f7cfae",
 		"real": {"surfaces": ["ground", "sand", "ground"], "stone": ["362a38", "806474"], "plain": ["4a3846", "93788a"], "river": ["8a6058", "d8ae98"], "summit": ["6c5464", "c09cA4"],
 			"layers": 0.7, "cover": 0.45, "air": ["3b3a72", "eba47c"], "sun": "ffb880", "ambient": "8478a8", "boulders": 34, "trees": 0}},
