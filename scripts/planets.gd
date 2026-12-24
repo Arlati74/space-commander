@@ -63,7 +63,7 @@ const ALL := {
 		"real": {"surfaces": ["ground", "crust", "ground"], "stone": ["181719", "565052"], "plain": ["242224", "5c5656"], "river": ["151112", "4a403e"], "summit": ["4a4648", "a49c98"],
 			"layers": 0.4, "cover": 0.62, "air": ["4a5468", "b79a88"], "sun": "ffd2ac", "ambient": "848090", "boulders": 44, "trees": 0, "molten": "ff5210"}},
 	# Not a planet at all: see Station, which has its own ground, obstacles and turrets.
-	"station": {"name": "DEATH STAR", "blurb": "Trenches full of machines, and turrets that shoot back.",
+	"station": {"name": "DEATH STAR", "blurb": "Endless trenches. The turrets shoot back.",
 		"floor": 144.0, "wall": 20.0, "peaks": 170.0, "ranges": 0.0, "sharp": 1.0, "spires": 0.0, "bridges": 0.0,
 		"gullies": 0.0, "river": false, "lone": "table", "lone_cell": 1500.0,
 		"scenery": {}, "mix": ["8d949d", "565d67"], "plant": "000000",

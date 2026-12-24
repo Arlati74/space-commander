@@ -447,6 +447,15 @@ func _height(mid: Vector2) -> void:
 
 ## How close the turret that watches the ship is to having its aim, and where it stands.
 func _turret_warning(mid: Vector2) -> void:
+	if session.land is Station:
+		for port in session.land.ports_near(session.mine().flight.position):
+			var place: Vector3 = port.turret - session.land.shift()
+			var spot: Variant = _on_screen(place)
+			var away := place.distance_to(session.camera.position)
+			if spot != null and away < 1600.0 and not session.land.broken.has(port.id):
+				var seen := Color(Ui.ICE, smoothstep(1600.0, 1200.0, away))
+				draw_arc(spot, 18.0, 0, TAU, 24, seen, 3.0, true)
+				_text(spot + Vector2(0, -30), "EXHAUST PORT", 24, seen, 0.5)
 	var guard := session.turrets
 	if guard.zone == null and guard.lock <= 0.0:
 		return

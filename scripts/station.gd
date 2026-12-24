@@ -405,7 +405,7 @@ func _zone(key: Vector3i) -> Zone:
 	return zone
 
 
-## Exhaust ports down in the channel of a trench: (whole-world place, slot).
+## Exhaust ports down in the channel of a trench. Only `id` and `turret`, the place, count.
 func ports_near(at: Vector3) -> Array[Zone]:
 	var out: Array[Zone] = []
 	var whole := at + shift()
@@ -417,6 +417,7 @@ func ports_near(at: Vector3) -> Array[Zone]:
 			var port := Zone.new()
 			port.id = key
 			var z := (n + 0.15 + 0.7 * ((roll >> 9) % 1000) / 1000.0) * PORT_EVERY
-			port.turret = Vector3((trench + 0.5) * SIDE + bend(z), -8.0, z)
+			port.turret = Vector3((trench + 0.5) * SIDE + bend(z), 0.0, z)
+			port.turret.y = cell_height(floori((trench + 0.5) * CHUNK), floori(z / CELL)) + 3.0
 			out.append(port)
 	return out

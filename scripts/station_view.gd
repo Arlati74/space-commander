@@ -484,7 +484,7 @@ func _top_face(deck: Deck, chunk: Vector2i, bends: PackedFloat32Array, x0: int, 
 			tone = _paint[5]
 		elif (trench and (x0 == 3 or x0 == 16) or cross and not trench and (z0 == 3 or z0 == 16)) and (dice >> 7) % 100 < 30:
 			tone = StationWorks.RED
-		elif (dice >> 14) % 100 < 5:
+		elif (dice >> 14) % 100 < 3:
 			tone = StationWorks.YELLOW.darkened(0.2)
 	tone.a = sun
 	var a := Vector3(x0 * C + bends[z0], y, z0 * C)
