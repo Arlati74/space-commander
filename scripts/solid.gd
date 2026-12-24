@@ -1,12 +1,13 @@
 class_name Solid
 extends RefCounted
-## One solid piece of an obstacle in low flying: a tapered bar with round ends, or a
-## box. Its place is in metres from the obstacle's foot. What is drawn is made from the same numbers.
+## One solid piece of an obstacle in low flying: a tapered bar with round or flat ends,
+## a ball, or a box. Its place is in metres from the obstacle's foot. What is drawn is made from the same numbers.
 
 var a: Vector3 ## one end of a bar, or the middle of a box
 var b: Vector3 ## the other end
 var ra := 0.0 ## radius of a bar at a and at b
 var rb := 0.0
+var flat := false ## a bar with flat ends: tanks, discs, columns
 var box := Vector3.ZERO ## half the size of a box; zero for a bar
 var basis := Basis.IDENTITY ## which way a box is turned
 
@@ -24,6 +25,17 @@ static func bar(from: Vector3, to: Vector3, from_radius: float, to_radius: float
 	s.b = to
 	s.ra = from_radius
 	s.rb = to_radius
+	return s
+
+
+static func ball(middle: Vector3, radius: float) -> Solid:
+	return bar(middle, middle, radius, radius)
+
+
+## A bar that ends flat, so it can also be a disc.
+static func drum(from: Vector3, to: Vector3, from_radius: float, to_radius: float) -> Solid:
+	var s := bar(from, to, from_radius, to_radius)
+	s.flat = true
 	return s
 
 
@@ -51,6 +63,8 @@ func soft() -> Solid:
 
 ## How far a place is from the surface (negative inside), and the way out: (x, y, z, distance).
 func gap(p: Vector3) -> Vector4:
+	if flat:
+		return _drum_gap(p)
 	if box == Vector3.ZERO:
 		var along := b - a
 		var t := clampf((p - a).dot(along) / maxf(along.length_squared(), 0.0001), 0.0, 1.0)
@@ -72,6 +86,31 @@ func gap(p: Vector3) -> Vector4:
 		d = out.length()
 		out /= d
 	out = basis * out
+	return Vector4(out.x, out.y, out.z, d)
+
+
+func _drum_gap(p: Vector3) -> Vector4:
+	var way := (b - a).normalized()
+	var half := a.distance_to(b) * 0.5
+	var along := (p - (a + b) * 0.5).dot(way)
+	var aside := (p - a).slide(way)
+	var far := aside.length()
+	var outward := aside / far if far > 0.001 else way.cross(Vector3.UP if absf(way.y) < 0.9 else Vector3.RIGHT).normalized()
+	var over_side := far - lerpf(ra, rb, clampf(along / (2.0 * half) + 0.5, 0.0, 1.0))
+	var over_end := absf(along) - half
+	var end := way * signf(along)
+	var out: Vector3
+	var d: float
+	if over_side > 0.0 and over_end > 0.0:
+		out = outward * over_side + end * over_end
+		d = out.length()
+		out /= d
+	elif over_side > over_end:
+		out = outward
+		d = over_side
+	else:
+		out = end
+		d = over_end
 	return Vector4(out.x, out.y, out.z, d)
 
 
