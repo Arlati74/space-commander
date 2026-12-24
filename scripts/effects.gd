@@ -4,6 +4,8 @@ extends Node3D
 
 const MAX_BOLTS := 1200
 const MAX_BITS := 400
+const MAX_DUST := 320
+const DUSTY := 25.0 ## metres under the hull where the air starts to lift the ground
 
 class Bit:
 	var position: Vector3
@@ -18,6 +20,9 @@ var _bolts: MultiMesh
 var _bits_mesh: MultiMesh
 var _bits: Array[Bit] = []
 var _blasts: Array[Dictionary] = []
+var _dust_mesh: MultiMesh
+var _dust: Array[Bit] = []
+var _owed := 0.0 ## parts of a puff not yet made
 
 
 func _init() -> void:
@@ -27,18 +32,23 @@ func _init() -> void:
 	var shard := PrismMesh.new()
 	shard.size = Vector3.ONE
 	_bits_mesh = _batch(shard, MAX_BITS)
+	_dust_mesh = _batch(MeshKit.globe(1.0, 0, func(_d: Vector3) -> Color: return Color.WHITE), MAX_DUST)
 
 
 ## Everything in flight goes along when the world is moved under the ship.
 func shift(by: Vector3) -> void:
 	for bit in _bits:
 		bit.position += by
+	for puff in _dust:
+		puff.position += by
 	for b in _blasts:
 		b.node.position += by
 
 
 func clear() -> void:
 	_bits.clear()
+	_dust.clear()
+	_dust_mesh.visible_instance_count = 0
 	for b in _blasts:
 		b.node.queue_free()
 	_blasts.clear()
@@ -91,7 +101,58 @@ func explode(at: Vector3, drift: Vector3, size: float) -> void:
 		_blasts.append({"node": node, "age": -0.09 * n, "size": size * (3.4 if n == 0 else randf_range(1.5, 2.4)), "drift": drift})
 
 
+## Dust, spray or snow torn up behind a ship that flies close to the ground,
+## in two trails that stand out to the sides. Called once each physics step.
+func kick_up(land: Surface, ship: FlightModel, dt: float) -> void:
+	var speed := ship.velocity.length()
+	if speed < 80.0:
+		return
+	var under := land.above_ground(ship.position) - ship.stats.collision_radius
+	if under > DUSTY:
+		return
+	var strength := (1.0 - maxf(under, 0.0) / DUSTY) * clampf((speed - 80.0) / 220.0, 0.0, 1.0)
+	var forward := ship.velocity / speed
+	var right := forward.cross(Vector3.UP).normalized()
+	_owed += (130.0 + 320.0 * strength) * dt
+	var color := _ground_color(land, ship.position)
+	while _owed >= 1.0:
+		_owed -= 1.0
+		if _dust.size() >= MAX_DUST:
+			return
+		var side := 1.0 if randf() < 0.5 else -1.0
+		var at := ship.position + forward * randf_range(-5.0, 4.0) + right * side * randf_range(2.0, 7.0)
+		at.y = land.ground(at.x, at.z).w + randf_range(0.0, 1.5)
+		var puff := Bit.new()
+		puff.position = at
+		# Carried along for a moment, so that it can be seen falling behind
+		puff.velocity = ship.velocity * randf_range(0.9, 0.98) + right * side * randf_range(6.0, 34.0) + Vector3.UP * randf_range(3.0, 10.0 + 22.0 * strength)
+		puff.axis = forward # stretched along the way it goes
+		puff.size = (0.25 + 0.45 * strength) * randf_range(0.4, 1.4)
+		puff.full_life = randf_range(0.25, 0.55)
+		puff.life = puff.full_life
+		puff.color = color.lightened(randf_range(0.0, 0.35))
+		_dust.append(puff)
+
+
+## The colour of the river bed down in a canyon, and of the plain up on top.
+static func _ground_color(land: Surface, at: Vector3) -> Color:
+	var bed := land.in_canyon(at)
+	var color: Color
+	if land.detailed:
+		var pair: Array = land.shape.real["river" if bed else "plain"]
+		color = Color(pair[0]).lerp(Color(pair[1]), 0.65)
+	else:
+		color = Color(land.shape["bed" if bed else "top"])
+	# Glowing or dark ground throws up grey ash
+	if land.shape.real.has("molten") and bed:
+		color = Color("6d6468")
+	if land.planet == "frost": # snow
+		return color.lerp(Color.WHITE, 0.55)
+	return color
+
+
 func animate(dt: float) -> void:
+	_animate_dust(dt)
 	var kept: Array[Bit] = []
 	for bit in _bits:
 		bit.life -= dt
@@ -119,6 +180,27 @@ func animate(dt: float) -> void:
 			node.scale = Vector3.ONE * b.size * (1.0 - pow(1.0 - t, 3.0))
 			var c := Color(1.0, 0.97, 0.80).lerp(Color(1.0, 0.42, 0.10), minf(t * 1.8, 1.0))
 			node.material_override.albedo_color = Color(c, 1.0 - t * t)
+
+
+func _animate_dust(dt: float) -> void:
+	var kept: Array[Bit] = []
+	var drag := exp(-1.2 * dt)
+	for puff in _dust:
+		puff.life -= dt
+		if puff.life > 0.0:
+			puff.velocity *= drag
+			puff.position += puff.velocity * dt
+			kept.append(puff)
+	_dust = kept
+	_dust_mesh.visible_instance_count = _dust.size()
+	for i in _dust.size():
+		var puff := _dust[i]
+		var age := 1.0 - puff.life / puff.full_life
+		# Billows out, then thins away to nothing
+		var grown := puff.size * (0.6 + 1.2 * age) * minf((1.0 - age) * 2.0, 1.0)
+		var basis := Basis.looking_at(puff.axis).scaled_local(Vector3(grown, grown * 0.7, grown * 2.6))
+		_dust_mesh.set_instance_transform(i, Transform3D(basis, puff.position))
+		_dust_mesh.set_instance_color(i, puff.color)
 
 
 func _batch(mesh: Mesh, count: int) -> MultiMesh:

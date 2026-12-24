@@ -319,6 +319,29 @@ def lose():
     return finish(jingle(1.6, notes), fout=0.15)
 
 
+# ---------- flying low ----------
+
+def whoosh():
+    """Air torn past the canopy: noise that rises and falls, brightest as it passes."""
+    r = rng("whoosh")
+    t = times(0.55)
+    n = len(t)
+    swell = np.exp(-((t - 0.13) / np.where(t < 0.13, 0.06, 0.13)) ** 2)
+    low = noise(r, n, 90, 500, 2)
+    mid = noise(r, n, 500, 1700, 2)
+    high = noise(r, n, 1700, 6000, 2)
+    y = low * swell ** 0.7 + 0.8 * mid * swell ** 1.6 + 0.45 * high * swell ** 4
+    y += 0.5 * tone(sweep(t, 260, 90, 0.18), (1, 0.3)) * swell ** 2
+    return finish(y, fin=0.01, fout=0.1)
+
+
+def combo():
+    y = np.zeros(len(times(0.16)))
+    place(y, note(0.06, 1567.98, (1, 0.2), 0.002, decay=0.02, release=0.015), 0.0)
+    place(y, note(0.11, 2093.0, (1, 0.15), 0.002, decay=0.035, release=0.03), 0.045)
+    return finish(y, -6.0)
+
+
 # ---------- getting into the ship ----------
 
 def step():
@@ -360,7 +383,7 @@ def power():
 
 SOUNDS = [step, canopy, latch, power, engine_loop, boost_loop, pulse, repeater, cannon, scatter, shield_hit, hull_hit,
           hit_confirm, impact, explosion, lock_warning, count, go, ui_move, ui_accept,
-          ui_back, win, lose]
+          ui_back, win, lose, whoosh, combo]
 
 
 def write(name, x):
