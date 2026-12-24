@@ -1,11 +1,11 @@
 {
-  "version": "0.11.1",
-  "url": "https://raw.githubusercontent.com/Arlati74/space-commander/416d4d57350053fa0da768308054d0db1dc3ad89/SpaceCommander.zip",
-  "size": 85644056,
-  "sha256": "f7c8fcb4495c3edba68e7ed42b64089e44095914afbf1a1fe6c5c57237bd5744",
+  "version": "0.11.2",
+  "url": "https://raw.githubusercontent.com/Arlati74/space-commander/374dfc7ffa79490492a636bc47a798b78a152e9a/SpaceCommander.zip",
+  "size": 85644176,
+  "sha256": "a6e57671779527fdb468f1b2667f1421035dc31b9262cf27e85587013fd5b314",
   "notes": [
-    "Low Flying: tricks at boosted speed earn 50% more points",
-    "Boosted means at least 50 m/s above your ship's normal top speed"
+    "Low Flying: the faster you boost, the more each trick pays",
+    "Tricks at top boost speed are SUPER and pay 30% more on top"
   ],
   "launcher": {
     "version": "1.1",
