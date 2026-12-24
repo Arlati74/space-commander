@@ -40,7 +40,7 @@ var found: Array[Dictionary] = [] ## lobbies seen lately
 var ping := 0.0 ## seconds to the host and back
 
 var _peer: ENetMultiplayerPeer
-var _me := {} ## how this player joins: name, ship, guns, skins
+var _me := {} ## how this player joins: name, ship, guns, skin, number
 var _password := ""
 var _nonces := {} ## host: connections that have not shown a password yet -> [nonce, seconds left]
 var _uid := 0
@@ -175,7 +175,7 @@ func _answer_searchers() -> void:
 
 # Joining and leaving ----------------------------------------------------------------
 
-## `player` has name, ship, guns and skin. Returns false if no port is free.
+## `player` has name, ship, guns, skin and number. Returns false if no port is free.
 func host(player: Dictionary) -> bool:
 	leave()
 	_peer = ENetMultiplayerPeer.new()
@@ -305,7 +305,7 @@ func start_match() -> void:
 	for side in 2:
 		var seats := team(side)
 		for m: Dictionary in seats:
-			fighters.append({"id": m.id, "name": m.name, "team": side, "ship": m.ship, "guns": m.guns, "skin": m.skin})
+			fighters.append({"id": m.id, "name": m.name, "team": side, "ship": m.ship, "guns": m.guns, "skin": m.skin, "number": m.get("number", 0)})
 		if lobby.fill != "empty":
 			for n in lobby.size - seats.size():
 				var ship: String = ShipStats.IDS.pick_random()
@@ -313,7 +313,7 @@ func start_match() -> void:
 				for slot in 4:
 					guns.append("pulse" if slot % 3 == 0 else ["pulse", "repeater", "cannon"].pick_random())
 				fighters.append({"id": 0, "name": "%s %d" % [AiPilot.SKILLS[lobby.fill].name, n + 1], "team": side, "ship": ship, "guns": guns,
-					"skin": Skins.BY_SHIP[ship].pick_random().id})
+					"skin": Skins.BY_SHIP[ship].pick_random().id, "number": randi_range(1, Skins.HIGHEST)})
 	var spec := {"seed": randi(), "map": Maps.resolve(lobby.map), "wins": lobby.wins, "fill": lobby.fill, "fighters": fighters, "opening": opening}
 	lobby.playing = true
 	_end_match()
@@ -348,7 +348,7 @@ func _end_match() -> void:
 
 
 static func _member(id: int, player: Dictionary, side: int) -> Dictionary:
-	return {"id": id, "name": player.name, "team": side, "ship": player.ship, "guns": player.guns, "skin": player.skin, "choosing": player.get("choosing", false)}
+	return {"id": id, "name": player.name, "team": side, "ship": player.ship, "guns": player.guns, "skin": player.skin, "number": player.get("number", 0), "choosing": player.get("choosing", false)}
 
 
 func _apply_player(id: int, player: Dictionary) -> void:
@@ -530,7 +530,12 @@ static func check_player(p: Variant) -> Variant:
 	if not p.ship in ShipStats.IDS or p.guns.is_empty() or p.guns.size() > 4 or not p.guns.all(func(g: Variant) -> bool: return g is String and g in Blaster.IDS):
 		return null
 	var called := clean(p.name)
-	return {"name": called if called else "PILOT", "ship": p.ship, "guns": Array(p.guns), "skin": Skins.find(p.ship, p.skin).id, "choosing": p.get("choosing") == true}
+	return {"name": called if called else "PILOT", "ship": p.ship, "guns": Array(p.guns), "skin": Skins.find(p.ship, p.skin).id, "number": check_number(p.get("number")), "choosing": p.get("choosing") == true}
+
+
+## The number on a ship as sent, or 0. Games before 0.16 do not send one.
+static func check_number(n: Variant) -> int:
+	return n if n is int and n in range(1, Skins.HIGHEST + 1) else 0
 
 
 static func check_lobby(l: Dictionary) -> bool:

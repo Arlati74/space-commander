@@ -5,7 +5,7 @@ extends RefCounted
 const PATH := "user://settings.cfg"
 const SAVED: Array[String] = ["sensitivity", "invert_y", "fov", "cockpit_view", "show_fps", "fullscreen",
 	"volume", "render_scale", "antialias", "bloom", "pip", "mouse_deadzone", "stick_deadzone",
-	"stick_sensitivity", "look_sensitivity", "frame_rate", "skins", "invert_stick", "set_throttle", "vibration", "pad_layout", "show_help", "ship", "guns", "skill", "username", "best_run", "best_score", "realistic", "launch_scene"]
+	"stick_sensitivity", "look_sensitivity", "frame_rate", "skins", "invert_stick", "set_throttle", "vibration", "pad_layout", "show_help", "ship", "guns", "skill", "username", "best_run", "best_score", "number", "realistic", "launch_scene"]
 
 const FRAME_RATES: Array[int] = [60, 120, 144, 165, 240, 0]
 
@@ -40,6 +40,7 @@ var show_help := true
 var best_laps := {} ## map -> seconds
 var best_run := 0.0 ## metres flown low without a crash
 var best_score := 0 ## most points in one such run
+var number := 0 ## painted on the ship; 0 is none
 var username := "" ## empty until the player has chosen one
 # The last choices made in the menu
 var ship := "skua"
@@ -83,6 +84,7 @@ func load_file() -> void:
 			if laps.get(id) is float and laps[id] > 0.0:
 				best_laps[id] = laps[id]
 	username = Net.clean(username)
+	number = clampi(number, 0, Skins.HIGHEST)
 	best_run = maxf(best_run, 0.0)
 	best_score = maxi(best_score, 0)
 	if pip not in ["lag", "lead"]:
@@ -143,7 +145,7 @@ func best_lap(map_id: String) -> float:
 
 ## What other players need to know about this one.
 func player() -> Dictionary:
-	return {"name": username, "ship": ship, "guns": Array(loadout()), "skin": skins[ship]}
+	return {"name": username, "ship": ship, "guns": Array(loadout()), "skin": skins[ship], "number": number}
 
 
 func save_file() -> void:
@@ -219,5 +221,6 @@ func loadout() -> Array[String]:
 	return guns.slice(0, ShipStats.by_id(ship).gun_slots.size())
 
 
+## How the ship looks: its skin with the player's number.
 func skin(ship_id: String) -> Dictionary:
-	return Skins.find(ship_id, skins[ship_id])
+	return Skins.numbered(Skins.find(ship_id, skins[ship_id]), number)

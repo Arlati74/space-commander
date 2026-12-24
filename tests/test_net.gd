@@ -84,9 +84,12 @@ func _run() -> void:
 	var changed := player("Cy")
 	changed.ship = "condor"
 	changed.skin = "orca"
+	changed.number = 27
 	third.update_me(changed)
 	await wait(2.0, func() -> bool: return host.lobby.members[2].ship == "condor")
 	check(host.lobby.members[2].ship == "condor" and host.lobby.members[2].skin == "orca", "so does changing ship")
+	check(host.lobby.members[2].number == 27 and host.lobby.members[1].number == 0, "and the number, if there is one")
+	check(Net.check_number(100) == 0 and Net.check_number("7") == 0 and Net.check_number(null) == 0 and Net.check_number(99) == 99, "odd numbers are refused")
 
 	# Rubbish must do no harm
 	for junk: Variant in [{"say": "player", "player": {"name": 5}}, {"say": "player", "player": {"name": "X", "ship": "deathstar", "guns": ["pulse"], "skin": ""}},

@@ -32,8 +32,7 @@ func _ready() -> void:
 
 ## The thumbnails of ships and blasters, again when the style changes.
 func take_pictures() -> void:
-	for id in ShipStats.IDS:
-		_photograph_ship(id)
+	take_ship_pictures()
 	for id in Blaster.IDS:
 		if _gun_views.has(id):
 			_gun_views[id].render_target_update_mode = SubViewport.UPDATE_ONCE
@@ -46,6 +45,11 @@ func take_pictures() -> void:
 		holder.add_child(gun)
 		_pictures[id] = _photograph(holder, 5.4 / 1.5)
 		_gun_views[id] = holder.get_parent()
+
+
+func take_ship_pictures() -> void:
+	for id in ShipStats.IDS:
+		_photograph_ship(id)
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -137,6 +141,17 @@ func show_ships() -> void:
 		_photograph_ship(skin_row.ship)
 		_describe_ship(ShipStats.by_id(skin_row.ship)))
 	_add_row(skin_row, Vector2(330, 722), 1015)
+	var number_row := NumberRow.new(settings)
+	number_row.stepped.connect(func(_way: int) -> void:
+		var shown := settings.number
+		await get_tree().create_timer(0.12).timeout
+		if shown == settings.number and page == "ships": # painted once the number stands still
+			take_ship_pictures()
+			_describe_ship(ShipStats.by_id(skin_row.ship)))
+	_add_row(number_row, Vector2(340, 660), 500)
+	number_row.focus_neighbor_bottom = skin_row.get_path()
+	skin_row.focus_neighbor_top = number_row.get_path()
+	_put(Ui.label("YOUR NUMBER ON THE HULL. YOU CAN TYPE IT TOO", 26, Ui.ICE, Ui.STRONG), Vector2(872, 670))
 	for tile in tiles:
 		tile.focus_neighbor_top = skin_row.get_path()
 	_shoulders = skin_row.step

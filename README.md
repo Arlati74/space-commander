@@ -6,6 +6,7 @@ Space duels with six degrees of freedom. Godot 4.8, no plugins.
 - Low flying over endless canyons and mountains on five planets, with arches, wrecks and other things to fly through, and a score for close calls
 - The Death Star, also for low flying: endless trenches full of machines, with zones where turrets lock on and shoot
 - Your pilot walks up and climbs aboard before a match (skip it with any button, or switch it off in settings)
+- Eight paint jobs for each ship, and your own number on the hull
 - Two looks: low poly (the default) or realistic, switched on the title page or in settings
 
 **Just want to play?** [Download the launcher for Windows](https://github.com/Arlati74/space-commander/raw/download/SpaceCommanderLauncher.exe) and run it. It installs the game, updates it and starts it. The game alone is also there as a [zip](https://github.com/Arlati74/space-commander/raw/download/SpaceCommander.zip).
@@ -26,6 +27,7 @@ Rules (no nodes, so they can run on a server or in tests):
 Picture and sound:
 - `main.gd` joins menus and matches; `session.gd` runs one match and shows it
 - `menu_base.gd`, `online_menu.gd`, `settings_menu.gd` and `front_end.gd` the menu pages, each building on the one before; `stage.gd` the turntable; `hud.gd`; `ui.gd` shared style
+- `skins.gd` the paint jobs and their colours; `liveries.gd` the shapes on each; `livery.gd` cuts them, and the player's number, into the hull
 - `ship_model.gd`, `mesh_kit.gd` meshes built in code; `space_view.gd` scenery (`map_view.gd` is the shared part); `effects.gd`; `sounds.gd`
 - `station.gd` the Death Star's trenches, walls and turret zones; `station_works.gd` what is built there; `turrets.gd` who shoots; `station_view.gd` draws it
 - `surface_view.gd` draws the land for low flying in chunks, built on other threads
@@ -33,7 +35,7 @@ Picture and sound:
 - `wreck.gd` what is left of a destroyed ship: its hull cut into burning pieces; `blaze.gd` fire and smoke
 - `style.gd` switches between the two looks; `real_surface_view.gd` and `shaders/real_*` draw the realistic one
 
-Tests (also `test_low_run.gd`, `test_turrets.gd`, `test_surface.gd`, and `test_low.gd` with a display): `godot --headless --path . -s tests/test_flight.gd` and `tests/test_duel.gd`. `test_surface.gd -- PLANET real` tests the finer ground of the realistic look. With a display:
+Tests (also `test_livery.gd`, `test_low_run.gd`, `test_turrets.gd`, `test_surface.gd`, and `test_low.gd` with a display): `godot --headless --path . -s tests/test_flight.gd` and `tests/test_duel.gd`. `test_surface.gd -- PLANET real` tests the finer ground of the realistic look. With a display:
 `-s tests/test_play.gd -- PICTURE_FOLDER` plays from the title page to the results, and
 `-s tests/test_controls.gd -- PICTURE_FOLDER` covers the controller, settings and rebinding, and
 `-s tests/test_style.gd -- PICTURE_FOLDER` switches looks everywhere, and
@@ -41,6 +43,7 @@ Tests (also `test_low_run.gd`, `test_turrets.gd`, `test_surface.gd`, and `test_l
 Balance: `-s tests/balance.gd -- ships 1` (or `guns`, `skill`) lets the AI fight itself.
 LAN match between several copies: `tools/net_match.sh GODOT FOLDER`.
 Menu pictures come from `tools/make_map_pictures.gd` and `tools/make_planet_pictures.gd` (add `-- real` for the realistic ones, and names of maps to redo only those).
+See all paint jobs side by side: `tools/make_skin_pictures.gd` (its first lines explain how).
 Textures come from `tools/make_textures.py`.
 Sounds come from `tools/make_sounds.py`.
 Build: `godot --headless --path . --export-release Windows build/SpaceCommander.exe`

@@ -73,7 +73,7 @@ func _run() -> void:
 	await frames(6)
 	other = Net.new()
 	root.add_child(other)
-	var friend := {"name": "Rex", "ship": "condor", "guns": ["cannon", "cannon", "pulse", "pulse"], "skin": "magma"}
+	var friend := {"name": "Rex", "ship": "condor", "guns": ["cannon", "cannon", "pulse", "pulse"], "skin": "magma", "number": 27}
 
 	# Hosting
 	await press("MULTIPLAYER")

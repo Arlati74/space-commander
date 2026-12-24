@@ -9,9 +9,9 @@ var shade_variation := 0.05 ## each face gets a slightly different brightness
 var _vertices := PackedVector3Array()
 var _normals := PackedVector3Array()
 var _colors := PackedColorArray()
-var painter: Callable ## (colour, middle of the face, normal) -> final colour
-var fine_color := Color.TRANSPARENT ## faces of this colour are cut into small ones
-var fine_edge := 1.0
+var painter: Callable ## (colour, zone) -> final colour
+var zone := "" ## which part of a ship is being built, for its paint job
+var livery: Livery ## shapes painted onto some faces
 var _rng := RandomNumberGenerator.new()
 
 
@@ -207,35 +207,19 @@ func face(f: PackedVector3Array, middle: Vector3, color: Color, lit := false) ->
 
 
 func _emit(p: PackedVector3Array, n: Vector3, color: Color, lit: bool) -> void:
-	var fine := color == fine_color
 	var bright := _brightness()
+	var paint: Color = painter.call(color, zone) if painter.is_valid() else color
+	var marks: Array[Livery.Mark] = []
+	if livery and not silent:
+		marks = livery.over(color, zone, n)
 	for i in range(1, p.size() - 1):
-		if fine:
-			_cut(p[0], p[i], p[i + 1], n, color, lit)
-		else:
-			_triangle(p[0], p[i], p[i + 1], n, color if not painter.is_valid() else painter.call(color, p[0], n), lit, bright)
-
-
-## Halves the longest edge until the pieces are small.
-func _cut(a: Vector3, b: Vector3, c: Vector3, n: Vector3, color: Color, lit: bool) -> void:
-	var ab := a.distance_squared_to(b)
-	var bc := b.distance_squared_to(c)
-	var ca := c.distance_squared_to(a)
-	var longest := maxf(ab, maxf(bc, ca))
-	if longest <= fine_edge * fine_edge:
-		_triangle(a, b, c, n, painter.call(color, (a + b + c) / 3.0, n), lit, _brightness())
-	elif longest == ab:
-		var m := (a + b) * 0.5
-		_cut(a, m, c, n, color, lit)
-		_cut(m, b, c, n, color, lit)
-	elif longest == bc:
-		var m := (b + c) * 0.5
-		_cut(a, b, m, n, color, lit)
-		_cut(a, m, c, n, color, lit)
-	else:
-		var m := (c + a) * 0.5
-		_cut(a, b, m, n, color, lit)
-		_cut(m, b, c, n, color, lit)
+		if marks.is_empty():
+			_triangle(p[0], p[i], p[i + 1], n, paint, lit, bright)
+			continue
+		for piece: Array in Livery.cut(PackedVector3Array([p[0], p[i], p[i + 1]]), marks, paint):
+			var shape: PackedVector3Array = piece[0]
+			for k in range(1, shape.size() - 1):
+				_triangle(shape[0], shape[k], shape[k + 1], n, piece[1], lit or piece[2], bright)
 
 
 func _brightness() -> float:

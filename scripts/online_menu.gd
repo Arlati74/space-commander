@@ -239,6 +239,8 @@ func show_lobby() -> void:
 			card.add_theme_stylebox_override("panel", Ui.box(Ui.PANEL_LIGHT, Ui.SLANT, Ui.ORANGE, 3 if m.id == net.my_id else 0))
 			_put(Ui.label(m.name.to_upper(), 40, Ui.WHITE, Ui.TITLE), Vector2(34, 6), card)
 			var note := "CHOOSING A SHIP" if m.choosing else "%s, %s" % [ShipStats.by_id(m.ship).display_name, Skins.find(m.ship, m.skin).name]
+			if m.get("number", 0) > 0 and not m.choosing:
+				note += " #%d" % m.number
 			_put(Ui.label(note, 27, Ui.ORANGE if m.choosing else Ui.ICE, Ui.STRONG), Vector2(28, 58), card)
 			if m.id == 1:
 				_put(Ui.label("HOST", 24, Ui.DIM, Ui.STRONG), Vector2(390, 14), card)

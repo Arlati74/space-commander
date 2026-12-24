@@ -21,6 +21,8 @@ const DECKING := {"skua": [0.61, 0.69, 0.78, 0.86], "kestrel": [0.70, 0.88, 1.09
 const FRAME_HINGE := 0.6 ## behind the pilot's eye
 const CANOPY_SWING := 1.05 ## radians when fully open
 
+const MOST_MESHES := 90 ## kept for later; every skin and number makes more
+
 static var _meshes := {}
 
 var hull := MeshInstance3D.new()
@@ -51,6 +53,7 @@ func _init(stats: ShipStats, loadout: Array[String], skin := {}, with_cockpit :=
 	if skin.is_empty():
 		skin = Skins.BY_SHIP[stats.id][0]
 	_skin = skin
+	Skins.polish(_material, skin)
 	_flame = skin.get("fire", FIRE)
 	hull.mesh = _hull_mesh(false)
 	hull.material_override = _material
@@ -76,7 +79,7 @@ func _init(stats: ShipStats, loadout: Array[String], skin := {}, with_cockpit :=
 		add_child(cockpit)
 		_frame.mesh = _cached("frame %s %s" % [stats.id, skin.id], func() -> ArrayMesh:
 			var kit := MeshKit.new()
-			Skins.dress(kit, skin, 10.0)
+			Skins.dress(kit, skin)
 			return _build_frame(kit, stats))
 		_frame.material_override = _material
 		_frame.layers = 2 # out of the cockpit light's reach
@@ -172,7 +175,7 @@ func open_canopy(open: float) -> void:
 		_canopy = MeshInstance3D.new()
 		_canopy.mesh = _cached("canopy %s %s" % [_stats.id, _skin.id], func() -> ArrayMesh:
 			var kit := MeshKit.new()
-			Skins.dress(kit, _skin, 10.0)
+			Skins.dress(kit, _skin)
 			return _build_canopy(kit, _stats.id))
 		_canopy.material_override = _material
 		_canopy.position = canopy_hinge(_stats.id)
@@ -189,7 +192,7 @@ func _open_hull() -> void:
 		_seat.mesh = _cached("seat %s %s" % [_stats.id, _skin.id], func() -> ArrayMesh:
 			var kit := MeshKit.new() # the accent comes from the skin, the rest does not
 			var accent: Color = _skin.get("accent", ORANGE)
-			kit.painter = func(color: Color, _at: Vector3, _normal: Vector3) -> Color: return accent if color == ORANGE else color
+			kit.painter = func(color: Color, _zone: String) -> Color: return accent if color == ORANGE else color
 			_add_seat(kit, _stats)
 			return kit.commit())
 		_seat.material_override = _material
@@ -249,7 +252,7 @@ func _hull_mesh(open: bool) -> ArrayMesh:
 static func _painted_hull(stats: ShipStats, skin: Dictionary, open: bool) -> ArrayMesh:
 	return _cached("%s %s%s" % [stats.id, skin.id, " open" if open else ""], func() -> ArrayMesh:
 		var kit := MeshKit.new()
-		Skins.dress(kit, skin, stats.hit_boxes[0].size.z)
+		Skins.dress(kit, skin, stats.id)
 		if open:
 			kit.hole = _well_planes(stats)
 		match stats.id:
@@ -276,6 +279,8 @@ static func glow_material(color: Color) -> StandardMaterial3D:
 
 static func _cached(key: String, build: Callable) -> ArrayMesh:
 	if not _meshes.has(key):
+		while _meshes.size() >= MOST_MESHES: # the oldest; whoever shows it keeps it
+			_meshes.erase(_meshes.keys()[0])
 		_meshes[key] = build.call()
 	return _meshes[key]
 
@@ -540,26 +545,32 @@ static func _build_skua(k: MeshKit, open := false) -> ArrayMesh:
 	var accent := ORANGE
 	var R := MeshKit.ring
 	# Spine
+	k.zone = "body"
 	k.loft([R.call(-9.0, 0, -0.15, 0.25, 0.2), R.call(-7.2, 0, -0.1, 0.9, 0.6), R.call(-4.6, 0, 0, 1.6, 1.15)], HULL)
 	k.loft([R.call(-4.6, 0, 0, 1.6, 1.15), R.call(-4.2, 0, 0, 1.75, 1.25)], accent)
 	k.loft([R.call(-4.2, 0, 0, 1.75, 1.25), R.call(-0.5, 0, 0.05, 2.1, 1.6), R.call(3.0, 0, 0.1, 2.0, 1.5), R.call(6.0, 0, 0.15, 1.1, 0.8)], HULL)
 	k.silent = open
 	_add_glass(k, "skua")
 	k.silent = false
+	k.zone = "spine"
 	k.loft([R.call(-0.6, 0, 0.9, 0.9, 0.7), R.call(4.6, 0, 0.7, 0.4, 0.4)], SHADE)
 	k.loft([R.call(-5.6, 0, -0.75, 0.35, 0.3), R.call(-1.0, 0, -0.9, 0.7, 0.6)], DARK)
 	k.mirror = true
 	# Shoulders and engine pods
+	k.zone = "trim"
 	k.slab(_quad(Vector3(0.7, 0, -1.6), Vector3(2.2, 0, 0.2), Vector3(2.2, 0, 5.0), Vector3(0.7, 0, 4.4)), Vector3.UP, 0.7, SHADE)
+	k.zone = "pod"
 	k.loft([R.call(-1.0, 2.5, 0, 1.25, 1.2), R.call(-0.7, 2.5, 0, 1.45, 1.4)], DARK)
 	k.loft([R.call(-0.7, 2.5, 0, 1.45, 1.4), R.call(2.4, 2.5, 0, 1.6, 1.6), R.call(5.4, 2.5, 0, 1.3, 1.3)], HULL)
 	k.loft([R.call(5.4, 2.5, 0, 1.2, 1.2), R.call(6.4, 2.5, 0, 1.35, 1.35)], DARK)
 	k.loft([R.call(6.41, 2.5, 0, 1.0, 1.0), R.call(6.45, 2.5, 0, 1.0, 1.0)], FIRE, true, true, true)
 	k.loft([R.call(1.2, 2.5, 0, 1.68, 1.68), R.call(1.8, 2.5, 0, 1.7, 1.7)], accent)
 	# Forward-swept wings
+	k.zone = "wing"
 	k.slab(_quad(Vector3(3.1, 0, 0.8), Vector3(6.4, -0.35, -2.4), Vector3(6.4, -0.35, -0.6), Vector3(3.1, 0, 4.4)), Vector3.UP, 0.24, HULL)
 	k.slab(_quad(Vector3(6.4, -0.35, -2.4), Vector3(7.0, -0.42, -3.0), Vector3(7.0, -0.42, -0.9), Vector3(6.4, -0.35, -0.6)), Vector3.UP, 0.26, accent)
 	# Tail fins
+	k.zone = "tail"
 	k.slab(_quad(Vector3(2.7, 0.7, 2.6), Vector3(3.7, 2.7, 5.4), Vector3(3.7, 2.7, 6.6), Vector3(2.7, 0.7, 5.4)), Vector3(0.89, -0.45, 0), 0.18, HULL)
 	k.slab(_quad(Vector3(3.45, 2.2, 4.75), Vector3(3.75, 2.8, 5.55), Vector3(3.75, 2.8, 6.7), Vector3(3.45, 2.2, 6.35)), Vector3(0.89, -0.45, 0), 0.22, accent)
 	k.slab(_quad(Vector3(2.6, -0.7, 3.2), Vector3(3.2, -1.7, 5.2), Vector3(3.2, -1.7, 6.0), Vector3(2.6, -0.7, 5.2)), Vector3(0.86, 0.5, 0), 0.16, SHADE)
@@ -570,6 +581,7 @@ static func _build_skua(k: MeshKit, open := false) -> ArrayMesh:
 static func _build_kestrel(k: MeshKit, open := false) -> ArrayMesh:
 	var accent := ORANGE
 	var R := MeshKit.ring
+	k.zone = "body"
 	k.loft([R.call(-10.4, 0, -0.35, 0.5, 0.35), R.call(-8.2, 0, -0.25, 1.6, 0.95), R.call(-5.4, 0, -0.1, 2.5, 1.7)], HULL)
 	k.loft([R.call(-8.25, 0, -0.25, 1.66, 1.0), R.call(-7.7, 0, -0.22, 1.86, 1.16)], accent)
 	k.loft([R.call(-5.4, 0, -0.1, 2.5, 1.7), R.call(-1.0, 0, 0.1, 3.2, 2.3), R.call(4.0, 0, 0.3, 3.0, 2.5), R.call(7.0, 0, 0.3, 2.3, 2.1)], HULL)
@@ -578,21 +590,28 @@ static func _build_kestrel(k: MeshKit, open := false) -> ArrayMesh:
 	k.silent = open
 	_add_glass(k, "kestrel")
 	k.silent = false
+	k.zone = "spine"
 	k.loft([R.call(-1.2, 0, 1.3, 1.4, 1.0), R.call(5.8, 0, 1.4, 0.5, 0.5)], SHADE)
+	k.zone = "trim"
 	k.loft([R.call(-8.6, 0, -1.2, 0.9, 0.5), R.call(-4.0, 0, -1.3, 1.5, 0.9)], SHADE) # chin mount
 	# One tall fin
+	k.zone = "tail"
 	k.slab(_quad(Vector3(0, 1.3, 2.6), Vector3(0, 3.7, 6.2), Vector3(0, 3.7, 7.8), Vector3(0, 1.3, 6.8)), Vector3.RIGHT, 0.24, HULL)
 	k.slab(_quad(Vector3(0, 3.1, 5.3), Vector3(0, 3.75, 6.25), Vector3(0, 3.75, 7.9), Vector3(0, 3.1, 7.55)), Vector3.RIGHT, 0.29, accent)
 	k.mirror = true
 	# Cheek intakes, then the wing in two bends
+	k.zone = "trim"
 	k.loft([R.call(-3.6, 2.1, -0.2, 1.1, 1.3), R.call(-3.2, 2.15, -0.2, 1.3, 1.5)], DARK)
 	k.loft([R.call(-3.2, 2.15, -0.2, 1.3, 1.5), R.call(2.0, 2.5, -0.1, 1.6, 1.5), R.call(6.0, 3.6, -0.2, 1.1, 1.1)], SHADE)
 	k.loft([R.call(6.0, 3.6, -0.2, 1.0, 1.0), R.call(6.9, 3.6, -0.2, 1.2, 1.2)], DARK)
 	k.loft([R.call(6.91, 3.6, -0.2, 0.9, 0.9), R.call(6.95, 3.6, -0.2, 0.9, 0.9)], FIRE, true, true, true)
+	k.zone = "wing"
 	k.slab(_quad(Vector3(2.4, 0.1, -3.0), Vector3(6.6, 0.45, 1.4), Vector3(6.6, 0.45, 5.4), Vector3(2.4, 0.1, 6.0)), Vector3.UP, 0.36, HULL)
 	k.slab(_quad(Vector3(6.6, 0.45, 1.4), Vector3(9.2, -1.0, 4.2), Vector3(9.2, -1.0, 6.4), Vector3(6.6, 0.45, 5.4)), Vector3(0.48, 0.87, 0), 0.26, HULL)
 	k.slab(_quad(Vector3(8.5, -0.6, 3.45), Vector3(9.4, -1.1, 4.4), Vector3(9.4, -1.1, 6.5), Vector3(8.5, -0.6, 6.1)), Vector3(0.48, 0.87, 0), 0.32, accent)
+	k.zone = "strip"
 	k.slab(_quad(Vector3(3.4, 0.33, -1.6), Vector3(4.2, 0.4, -0.8), Vector3(4.2, 0.4, 5.6), Vector3(3.4, 0.33, 5.8)), Vector3.UP, 0.36, accent)
+	k.zone = "trim"
 	k.loft([R.call(-2.0, 6.6, -0.6, 0.7, 0.8), R.call(3.2, 6.6, -0.1, 0.6, 0.7)], SHADE) # wing gun pylons
 	return k.commit()
 
@@ -601,30 +620,38 @@ static func _build_kestrel(k: MeshKit, open := false) -> ArrayMesh:
 static func _build_condor(k: MeshKit, open := false) -> ArrayMesh:
 	var accent := ORANGE
 	var R := MeshKit.ring
+	k.zone = "body"
 	k.loft([R.call(-12.4, 0, -0.5, 1.8, 0.9), R.call(-10.4, 0, -0.3, 3.4, 2.1), R.call(-6.0, 0, 0, 4.6, 3.4)], HULL)
 	k.loft([R.call(-10.45, 0, -0.3, 3.46, 2.16), R.call(-9.6, 0, -0.25, 3.72, 2.4)], accent)
 	k.loft([R.call(-6.0, 0, 0, 4.6, 3.4), R.call(1.0, 0, 0.1, 5.4, 4.0), R.call(7.5, 0, 0.1, 4.6, 3.6), R.call(9.4, 0, 0.1, 3.0, 2.4)], HULL)
 	k.silent = open
 	_add_glass(k, "condor")
 	k.silent = false
+	k.zone = "spine"
 	k.loft([R.call(-4.0, 0, 2.0, 2.4, 1.6), R.call(3.0, 0, 2.2, 2.2, 1.4), R.call(8.0, 0, 1.8, 1.0, 0.8)], SHADE)
 	k.loft([R.call(-9.0, 0, -1.6, 1.6, 0.8), R.call(4.0, 0, -2.0, 2.6, 1.0)], DARK)
+	k.zone = "body"
 	k.loft([R.call(-1.4, 0, 0.1, 5.42, 3.98), R.call(-0.4, 0, 0.1, 5.5, 4.08)], accent)
 	k.mirror = true
 	# Engine stacks
 	for y: float in [1.3, -1.3]:
+		k.zone = "pod"
 		k.loft([R.call(1.0, 4.6, y, 1.7, 1.7), R.call(1.6, 4.6, y, 2.0, 2.0)], DARK)
 		k.loft([R.call(1.6, 4.6, y, 2.0, 2.0), R.call(5.4, 4.6, y, 2.3, 2.3), R.call(8.6, 4.6, y, 1.9, 1.9)], HULL)
 		k.loft([R.call(3.6, 4.6, y, 2.36, 2.36), R.call(4.4, 4.6, y, 2.4, 2.4)], accent)
 		k.loft([R.call(8.6, 4.6, y, 1.75, 1.75), R.call(9.6, 4.6, y, 2.0, 2.0)], DARK)
 		k.loft([R.call(9.61, 4.6, y, 1.5, 1.5), R.call(9.65, 4.6, y, 1.5, 1.5)], FIRE, true, true, true)
 	# Straight thick wings with a gun on each half
+	k.zone = "wing"
 	k.slab(_quad(Vector3(2.4, 0, -4.4), Vector3(9.8, -0.1, -1.6), Vector3(9.8, -0.1, 4.6), Vector3(2.4, 0, 6.6)), Vector3.UP, 0.7, HULL)
 	k.slab(_quad(Vector3(9.8, -0.1, -1.6), Vector3(11.4, -0.5, 0.2), Vector3(11.4, -0.5, 4.4), Vector3(9.8, -0.1, 4.6)), Vector3.UP, 0.55, accent)
+	k.zone = "strip"
 	k.slab(_quad(Vector3(6.9, 0.03, -2.4), Vector3(8.5, 0.0, -1.8), Vector3(8.5, 0.0, 4.8), Vector3(6.9, 0.03, 5.2)), Vector3.UP, 0.78, SHADE)
+	k.zone = "trim"
 	k.loft([R.call(-2.4, 6.2, -1.1, 1.0, 1.1), R.call(3.4, 6.2, -0.6, 0.9, 0.9)], SHADE)
 	k.loft([R.call(-1.8, 9.4, -0.6, 0.9, 0.9), R.call(3.4, 9.4, -0.4, 0.8, 0.8)], SHADE)
 	# Twin stub fins
+	k.zone = "tail"
 	k.slab(_quad(Vector3(4.6, 2.3, 4.0), Vector3(5.6, 4.3, 7.4), Vector3(5.6, 4.3, 9.2), Vector3(4.6, 2.3, 8.2)), Vector3(0.89, -0.45, 0), 0.3, HULL)
 	k.slab(_quad(Vector3(5.3, 3.7, 6.4), Vector3(5.65, 4.4, 7.5), Vector3(5.65, 4.4, 9.3), Vector3(5.3, 3.7, 8.9)), Vector3(0.89, -0.45, 0), 0.36, accent)
 	return k.commit()

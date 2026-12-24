@@ -16,6 +16,11 @@ func show_ship(id: String) -> void:
 	queue_redraw()
 
 
+## Further right than usual, clear of the swatches.
+func _middle() -> float:
+	return size.x - 180.0
+
+
 func step(way: int) -> void:
 	_step(way)
 
@@ -30,10 +35,10 @@ func _draw() -> void:
 	var all: Array = Skins.BY_SHIP[ship]
 	for i in all.size():
 		var x := 130.0 + i * 62.0
-		var chosen: bool = all[i].id == _settings.skin(ship).id
+		var chosen: bool = all[i].id == Skins.find(ship, _settings.skins[ship]).id
 		if chosen:
 			_patch(x - 4, 9, 56, 36, Ui.WHITE if not has_focus() else Ui.INK)
-		var colors := Skins.swatch(all[i])
+		var colors: Array = all[i].swatch
 		for c in 3:
 			_patch(x + c * 16, 13, 16, 28, colors[c])
 

@@ -88,6 +88,7 @@ func begin(ship: String, guns: Array[String], foe_ship := "", skill := "", map :
 	world.use(map)
 	var everyone: Array[Fighter] = [Fighter.new(ship, guns, 0, settings.username)]
 	everyone[0].skin = settings.skins[ship]
+	everyone[0].number = settings.number
 	if foe_ship != "":
 		var foe_guns: Array[String] = []
 		for slot in ShipStats.by_id(foe_ship).gun_slots.size():
@@ -95,6 +96,7 @@ func begin(ship: String, guns: Array[String], foe_ship := "", skill := "", map :
 			foe_guns.append("pulse" if slot % 3 == 0 else ["pulse", "repeater", "cannon"].pick_random())
 		everyone.append(Fighter.new(foe_ship, foe_guns, 1, AiPilot.SKILLS[skill].name))
 		everyone[1].skin = "rival"
+		everyone[1].number = randi_range(1, Skins.HIGHEST)
 		_ais[1] = AiPilot.new(skill, randi() % 100000)
 	land = world.arena as Surface
 	if land:
@@ -118,6 +120,7 @@ func begin_online(spec: Dictionary) -> void:
 		guns.assign(who.guns)
 		everyone.append(Fighter.new(who.ship, guns, who.team, who.name))
 		everyone[i].skin = who.skin
+		everyone[i].number = Net.check_number(who.get("number"))
 		_ids.append(who.id)
 		if who.id == net.my_id:
 			seat = i
@@ -163,7 +166,7 @@ func _start(match_up: Duel, seat: int, scene: bool) -> void:
 	apply_view()
 	if scene:
 		var f := mine()
-		boarding = Boarding.new(f.stats, Skins.find(f.stats.id, f.skin), _models[me], sounds, settings)
+		boarding = Boarding.new(f.stats, _skin_of(f), _models[me], sounds, settings)
 		boarding.transform = places[me]
 		add_child(boarding)
 	menu_open = false
@@ -171,7 +174,7 @@ func _start(match_up: Duel, seat: int, scene: bool) -> void:
 
 
 static func _skin_of(f: Fighter) -> Dictionary:
-	return Skins.RIVAL if f.skin == "rival" else Skins.find(f.stats.id, f.skin)
+	return Skins.numbered(Skins.RIVAL if f.skin == "rival" else Skins.find(f.stats.id, f.skin), f.number)
 
 
 func end() -> void:

@@ -3,6 +3,10 @@ shader_type spatial;
 uniform float glow = 1.6;
 uniform float rim = 0.35;
 uniform float tile = 6.0;
+uniform float metal = 0.0;
+uniform float gloss = 0.0;
+uniform float sheen = 0.0; // paint that turns to another colour when seen at an angle
+uniform vec3 sheen_color : source_color = vec3(1.0);
 uniform vec3 tint : source_color = vec3(1.0);
 uniform sampler2D surface : repeat_enable, filter_linear_mipmap_anisotropic;
 varying vec3 place;
@@ -37,9 +41,11 @@ void fragment() {
 	vec3 turned = normalize(n + across * lean.x + along * lean.y);
 	NORMAL = normalize((VIEW_MATRIX * MODEL_MATRIX * vec4(turned, 0.0)).xyz);
 	float tone = mix(1.0, 0.30 + s.b * 1.35, bump);
+	float slant = 1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0);
+	paint = mix(paint, sheen_color, sheen * slant * slant * 0.5 * bump);
 	ALBEDO = paint * tone * 0.62 * (1.0 - lit);
-	METALLIC = mix(0.42, 0.9, glass) * (1.0 - lit);
-	ROUGHNESS = mix(clamp(0.78 - s.b * 0.62, 0.22, 0.8), 0.06, glass);
+	METALLIC = mix(clamp(0.42 + metal * 0.4, 0.0, 1.0), 0.9, glass) * (1.0 - lit);
+	ROUGHNESS = mix(clamp(0.78 - s.b * 0.62 - gloss * 0.2, 0.16, 0.9), 0.06, glass);
 	SPECULAR = 0.5;
 	AO = mix(1.0, smoothstep(0.05, 0.45, s.b), bump);
 	float edge = pow(1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0), 4.0);

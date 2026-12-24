@@ -10,6 +10,7 @@ const ENERGY_REFILL := 3.5 ## seconds from empty to full
 var team := 0
 var title := "" ## the name others see
 var skin := "arctic"
+var number := 0 ## on its hull; 0 is none
 var gone := false ## its player left the match
 var target := -1 ## index of the fighter its guns follow
 var stats: ShipStats
