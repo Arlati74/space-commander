@@ -120,6 +120,14 @@ func mouse_looking() -> bool:
 	return _strength.get(key_binding("look"), 0.0) > PRESS
 
 
+## The way the d-pad or left stick is held, as the menu action it stands for.
+func menu_direction() -> String:
+	for way: Array in [["ui_up", "btn:11", "axis:1-"], ["ui_down", "btn:12", "axis:1+"], ["ui_left", "btn:13", "axis:0-"], ["ui_right", "btn:14", "axis:0+"]]:
+		if _strength.get(way[1], 0.0) > PRESS or _strength.get(way[2], 0.0) > 0.7:
+			return way[0]
+	return ""
+
+
 func release_all() -> void:
 	_strength.clear()
 
@@ -214,10 +222,6 @@ func bind(action: String, for_pad: bool, binding: String) -> void:
 func use_layout(id: String) -> void:
 	settings.pad_layout = id
 	settings.pad_binds = LAYOUTS[id].duplicate()
-
-
-func reset_keyboard() -> void:
-	settings.key_binds = KEYBOARD.duplicate()
 
 
 func _assign(binds: Dictionary, action: String, binding: String) -> void:

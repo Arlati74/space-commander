@@ -12,6 +12,13 @@ var _frame := Control.new()
 var _shade := ColorRect.new()
 var _back: Callable
 var _quiet := true
+var _shoulders: Callable ## takes -1 or 1 from the shoulder buttons, or Q and E
+var _came_from := "" ## the page before this one
+var _used := {} ## page -> number of the button last pressed there
+var _by_mouse := false ## the highlight is being moved by the mouse right now
+var _moved_at := -10 ## the frame in which the mouse last really moved
+var _held := "" ## direction held on the controller
+var _wait := 0.0
 
 
 func _init(game_settings: GameSettings, sound: Sounds, game_controls: Controls) -> void:
@@ -32,14 +39,51 @@ func _center() -> void:
 	_frame.position = ((size - _frame.size) * 0.5).round()
 
 
+func _input(event: InputEvent) -> void:
+	if event is InputEventMouseMotion and event.screen_relative != Vector2.ZERO:
+		_moved_at = Engine.get_process_frames()
+
+
+## A direction held on the controller repeats, as a held key does.
+func _process(dt: float) -> void:
+	var way := controls.menu_direction() if visible and controls.capturing == "" else ""
+	if way != _held:
+		_held = way
+		_wait = 0.4
+		return
+	_wait -= dt
+	var at := get_viewport().gui_get_focus_owner()
+	if way == "" or _wait > 0.0 or at == null:
+		return
+	_wait = 0.07
+	if way in ["ui_left", "ui_right"]:
+		if at is TabStrip or at is OptionRow and not at.rapid:
+			return
+	else: # stop at the ends instead of going round
+		var next := at.find_valid_focus_neighbor(SIDE_BOTTOM if way == "ui_down" else SIDE_TOP)
+		if next == null or (next.global_position.y > at.global_position.y) != (way == "ui_down"):
+			return
+	var again := InputEventAction.new()
+	again.action = way
+	again.pressed = true
+	get_viewport().push_input(again)
+
+
 func close() -> void:
+	if controls.capturing != "":
+		controls.cancel_capture()
 	page = ""
 	visible = false
 
 
 ## Clears the frame for a new page.
 func _open(id: String, shaded: bool, back := Callable()) -> void:
+	if controls.capturing != "":
+		controls.cancel_capture()
+	if page != id:
+		_came_from = page
 	page = id
+	_shoulders = Callable()
 	visible = true
 	_quiet = true
 	_shade.visible = shaded
@@ -54,6 +98,14 @@ func _chain(buttons: Array[Button]) -> void:
 	for i in buttons.size():
 		buttons[i].focus_neighbor_bottom = buttons[(i + 1) % buttons.size()].get_path()
 		buttons[i].focus_neighbor_top = buttons[i - 1].get_path()
+
+
+## The button that was pressed when this page was last left.
+func _last_used(buttons: Array[Button]) -> Button:
+	var id := page
+	for i in buttons.size():
+		buttons[i].pressed.connect(func() -> void: _used[id] = i)
+	return buttons[mini(_used.get(id, 0), buttons.size() - 1)]
 
 
 ## Text on a button turns dark while the button is highlighted.
@@ -75,6 +127,10 @@ func _heading(title: String, note: String) -> void:
 ## Hints along the bottom, naming the buttons of the device in use.
 func _footer(items: Array) -> void:
 	var bar := HintBar.new(controls, items)
+	bar.clicked.connect(func(id: String) -> void:
+		if id == "back" and _back.is_valid() and controls.capturing == "":
+			sounds.play("ui_back")
+			_back.call())
 	_put(bar, Vector2(110, 1024))
 
 
@@ -117,11 +173,18 @@ func _add_row(row: OptionRow, at: Vector2, width: float) -> void:
 	_put(row, at)
 
 
-## The mouse and the keyboard share one highlight.
+## The mouse and the keyboard share one highlight. The mouse only takes it by
+## moving: a page or list that changes under a resting mouse leaves it alone.
 func _wire(b: Button) -> void:
-	b.mouse_entered.connect(func() -> void:
-		if not b.disabled:
-			b.grab_focus())
+	var take := func() -> void:
+		if not b.disabled and not b.has_focus() and Engine.get_process_frames() - _moved_at <= 2:
+			_by_mouse = true
+			b.grab_focus()
+			_by_mouse = false
+	b.mouse_entered.connect(take)
+	b.gui_input.connect(func(event: InputEvent) -> void:
+		if event is InputEventMouseMotion:
+			take.call())
 	b.focus_entered.connect(func() -> void:
 		if not _quiet:
 			sounds.play("ui_move"))

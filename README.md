@@ -24,7 +24,7 @@ Rules (no nodes, so they can run on a server or in tests):
 
 Picture and sound:
 - `main.gd` joins menus and matches; `session.gd` runs one match and shows it
-- `front_end.gd` every menu page; `stage.gd` the turntable; `hud.gd`; `ui.gd` shared style
+- `menu_base.gd`, `online_menu.gd`, `settings_menu.gd` and `front_end.gd` the menu pages, each building on the one before; `stage.gd` the turntable; `hud.gd`; `ui.gd` shared style
 - `ship_model.gd`, `mesh_kit.gd` meshes built in code; `space_view.gd` scenery (`map_view.gd` is the shared part); `effects.gd`; `sounds.gd`
 - `surface_view.gd` draws the land for low flying in chunks, built on other threads
 - `boarding.gd` the opening scene; `pilot_figure.gd` the pilot, posed in code

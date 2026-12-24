@@ -9,6 +9,9 @@ const SAVED: Array[String] = ["sensitivity", "invert_y", "fov", "cockpit_view", 
 
 const FRAME_RATES: Array[int] = [60, 120, 144, 165, 240, 0]
 
+## 3D resolution, smooth edges and glow, chosen together
+const QUALITY := {"low": [0.5, 0, false], "medium": [0.75, 1, true], "high": [1.0, 2, true]}
+
 var sensitivity := 1.0
 var invert_y := false
 var fov := 75.0
@@ -108,6 +111,30 @@ func _bring_old_file() -> void:
 	var old := OS.get_user_data_dir().get_base_dir().path_join("Winter Game/settings.cfg")
 	if FileAccess.file_exists(old):
 		DirAccess.copy_absolute(old, ProjectSettings.globalize_path(path))
+
+
+## The preset the picture settings match, or "custom".
+func quality() -> String:
+	for id: String in QUALITY:
+		if QUALITY[id] == [render_scale, antialias, bloom]:
+			return id
+	return "custom"
+
+
+func step_quality(way: int) -> void:
+	var ids := QUALITY.keys()
+	var now := ids.find(quality())
+	var next: Array = QUALITY[ids[posmod(now + way, ids.size())] if now >= 0 else "high"]
+	render_scale = next[0]
+	antialias = next[1]
+	bloom = next[2]
+
+
+## Puts some settings back to how a new player finds them.
+func restore(keys: Array) -> void:
+	var fresh := GameSettings.new()
+	for key: String in keys:
+		set(key, fresh.get(key))
 
 
 func best_lap(map_id: String) -> float:

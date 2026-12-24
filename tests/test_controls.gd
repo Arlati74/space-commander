@@ -1,6 +1,6 @@
 extends SceneTree
 ## Controller, bindings, hints and settings, driven by real input events.
-## godot --path . -s tests/test_controls.gd -- PICTURE_FOLDER   (needs a display)
+## godot --path . -s tests/test_controls.gd -- PICTURE_FOLDER [flight|menus]   (needs a display)
 
 var main: Node
 var out := ""
@@ -64,10 +64,45 @@ func save(name: String) -> void:
 
 
 func find_button(text: String) -> Button:
-	for b in main.menu._frame.get_children():
-		if b is Button and b.text == text:
+	for b in main.menu.find_children("*", "Button", true, false):
+		if not b.is_queued_for_deletion() and (b.text == text or b.get_meta("title", "") == text):
 			return b
+	check(false, "there is a button " + text)
 	return null
+
+
+func until(done: Callable) -> void:
+	var start := Time.get_ticks_msec()
+	while not done.call() and Time.get_ticks_msec() - start < 15000:
+		await process_frame
+
+
+func focused() -> String:
+	var b := root.gui_get_focus_owner()
+	return "TABS" if b is TabStrip else b.get_meta("title", b.text) if b else ""
+
+
+func point(at: Vector2, click := false) -> void:
+	var m := InputEventMouseMotion.new()
+	m.position = root.get_final_transform() * at
+	m.global_position = m.position
+	m.relative = Vector2(40, 0)
+	m.screen_relative = m.relative
+	Input.parse_input_event(m)
+	await frames(2)
+	for down: bool in [true, false] if click else []:
+		var e := InputEventMouseButton.new()
+		e.button_index = MOUSE_BUTTON_LEFT
+		e.button_mask = MOUSE_BUTTON_MASK_LEFT if down else 0
+		e.position = m.position
+		e.global_position = m.position
+		e.pressed = down
+		Input.parse_input_event(e)
+		await frames(2)
+
+
+func middle(c: Control) -> Vector2:
+	return c.get_global_rect().get_center()
 
 
 func _run() -> void:
@@ -79,6 +114,16 @@ func _run() -> void:
 	main.settings.username = "Tester"
 	root.add_child(main)
 	await frames(6)
+	var args := OS.get_cmdline_user_args()
+	if args.size() < 2 or args[1] == "flight":
+		await _flight()
+	if args.size() < 2 or args[1] == "menus":
+		await _menus()
+	print("%d failed" % failures)
+	quit(1 if failures else 0)
+
+
+func _flight() -> void:
 	var c: Controls = main.controls
 	check(c.using_pad, "hints start on the controller")
 	check(main.settings.pip == "lag" and main.settings.mouse_deadzone <= 0.01, "lag pip and a tiny deadzone are the defaults")
@@ -248,8 +293,12 @@ func _run() -> void:
 			names.append(g)
 	check(names == [0, 1, 10], "the last gate leads back to the first: %s" % [names])
 
-	# Settings and rebinding
 	main._leave()
+
+
+func _menus() -> void:
+	var c: Controls = main.controls
+	button(JOY_BUTTON_LEFT_STICK, true); button(JOY_BUTTON_LEFT_STICK, false)
 	main.menu.show_settings(main.menu.show_title)
 	await save("r_settings")
 	await press(JOY_BUTTON_A)
@@ -257,13 +306,83 @@ func _run() -> void:
 	push(JOY_AXIS_LEFT_X, 0.8); push(JOY_AXIS_LEFT_X, 0.9); push(JOY_AXIS_LEFT_X, 1.0); push(JOY_AXIS_LEFT_X, 0.0)
 	await frames(3)
 	check(main.settings.pip == "lag", "one push of the stick is one step")
+	# Moving around with the controller
 	await press(JOY_BUTTON_DPAD_UP)
-	check(root.gui_get_focus_owner().text == "DONE", "up from the top wraps to Done")
-	main.menu.show_bindings(main.menu.show_title)
-	await save("s_bindings")
-	var focus := root.gui_get_focus_owner()
-	check(focus is OptionRow, "the layout row has focus")
-	find_button("RT").grab_focus()
+	check(focused() == "TABS", "up from the top reaches the tabs: %s" % focused())
+	await press(JOY_BUTTON_DPAD_RIGHT)
+	check(main.menu._tab == 1 and focused() == "TABS", "right goes to the next tab and stays on the tabs")
+	await save("r_display")
+	await press(JOY_BUTTON_LEFT_SHOULDER)
+	await press(JOY_BUTTON_LEFT_SHOULDER)
+	check(main.menu._tab == 3 and focused() == "MOUSE SENSITIVITY", "LB goes round to the last tab: %s" % focused())
+	await save("r_keyboard")
+	await press(JOY_BUTTON_LEFT_SHOULDER)
+	check(main.menu._tab == 2, "and to the controller tab")
+	await save("r_controller")
+	push(JOY_AXIS_LEFT_Y, 1.0)
+	await until(func() -> bool: return main.menu._list.rows.find(root.gui_get_focus_owner()) > 6)
+	check(main.menu._list.rows.find(root.gui_get_focus_owner()) > 6, "a held stick runs down the list: %s" % focused())
+	await until(func() -> bool: return focused() == "RESET CONTROLLER")
+	await create_timer(0.5).timeout
+	check(focused() == "RESET CONTROLLER", "and stops at the end: %s" % focused())
+	push(JOY_AXIS_LEFT_Y, 0.0)
+	await frames(12)
+	await save("r_controller_end")
+	for row: Button in main.menu._list.rows:
+		row.grab_focus()
+		await create_timer(0.2).timeout
+		if not main.menu._list.get_global_rect().grow(1).encloses(Rect2(Vector2(row.global_position.x, row.global_position.y), Vector2(1, 54))):
+			check(false, "%s is in view" % row.get_meta("title"))
+	find_button("DEADZONE").grab_focus()
+	button(JOY_BUTTON_DPAD_RIGHT, true)
+	await until(func() -> bool: return main.settings.stick_deadzone > 0.12)
+	button(JOY_BUTTON_DPAD_RIGHT, false)
+	check(main.settings.stick_deadzone > 0.1, "a held d-pad runs through a number: %.2f" % main.settings.stick_deadzone)
+	find_button("VIBRATION").grab_focus()
+	button(JOY_BUTTON_DPAD_RIGHT, true)
+	await create_timer(0.8).timeout
+	button(JOY_BUTTON_DPAD_RIGHT, false)
+	check(not main.settings.vibration, "but flips a switch only once")
+	var reset := find_button("RESET CONTROLLER")
+	reset.grab_focus()
+	c.bind("fire", true, "btn:3")
+	await press(JOY_BUTTON_A)
+	check(reset.text == "PRESS AGAIN TO RESET" and c.pad_binding("fire") == "btn:3", "resetting asks first")
+	await press(JOY_BUTTON_A)
+	check(c.pad_binding("fire") == "axis:5+" and main.settings.vibration and main.settings.stick_deadzone == 0.08 and main.settings.pad_layout == "standard", "and then resets the tab")
+	# With the mouse
+	await point(Vector2(300, 159), true)
+	check(main.menu._tab == 0, "a click picks a tab")
+	var rows: Array = main.menu._list.rows
+	await point(middle(rows[3]))
+	check(focused() == rows[3].get_meta("title"), "the highlight follows the mouse")
+	await press(JOY_BUTTON_DPAD_DOWN)
+	await frames(10)
+	check(focused() == rows[4].get_meta("title"), "and a resting mouse does not take it back: %s" % focused())
+	await point(middle(find_button("GRAPHICS PRESET")) + Vector2(300, 0), true)
+	check(main.settings.quality() == "low" and main.settings.render_scale == 0.5 and not main.settings.bloom, "the preset sets the picture: %s" % main.settings.quality())
+	check(root.gui_get_focus_owner().has_focus(true), "a click does not hide the highlight")
+	await save("r_gameplay_mouse")
+	main.settings.antialias = 2
+	check(main.settings.quality() == "custom", "a mix is custom")
+	main.settings.step_quality(1)
+	check(main.settings.quality() == "high", "and steps back to high")
+	main._apply_settings()
+	key(KEY_E, true); await frames(2); key(KEY_E, false); await frames(2)
+	check(main.menu._tab == 1, "E goes to the next tab")
+	var back_at: Vector2 = main.menu._frame.position
+	for bar in main.menu._frame.get_children():
+		if bar is HintBar:
+			back_at = bar.global_position + bar._back.get_center()
+	await point(back_at, true)
+	check(main.menu.page == "title", "Back can be clicked: %s" % main.menu.page)
+	find_button("SETTINGS").grab_focus()
+	await press(JOY_BUTTON_A)
+	await press(JOY_BUTTON_B)
+	check(main.menu.page == "title" and focused() == "SETTINGS", "the title page remembers where you were: %s" % focused())
+	# Rebinding
+	main.menu.show_settings(main.menu.show_title, 2)
+	find_button("FIRE").grab_focus()
 	button(JOY_BUTTON_A, true); await frames(2); button(JOY_BUTTON_A, false)
 	await create_timer(0.35).timeout
 	check(c.capturing == "pad fire", "A on RT waits for a new button: '%s'" % c.capturing)
@@ -271,7 +390,18 @@ func _run() -> void:
 	button(JOY_BUTTON_X, true); await frames(2); button(JOY_BUTTON_X, false)
 	await create_timer(0.4).timeout
 	check(c.pad_binding("fire") == "btn:2" and main.settings.pad_layout == "custom", "X now fires")
-	check(root.gui_get_focus_owner() != null and root.gui_get_focus_owner().text == "X", "focus stays on it")
+	check(focused() == "FIRE" and main.menu._tab == 2, "focus stays on it: %s" % focused())
+	check("LOOK AROUND" in main.menu._about.text and find_button("DEADZONE").focus_mode != Control.FOCUS_NONE, "it tells what lost its button: %s" % main.menu._about.text)
+	await save("s_lost")
+	# A shoulder button can be bound without changing the tab
+	find_button("BOOST").grab_focus()
+	button(JOY_BUTTON_A, true); await frames(2); button(JOY_BUTTON_A, false)
+	await press(JOY_BUTTON_LEFT_SHOULDER)
+	check(main.menu._tab == 2 and c.capturing == "pad boost", "too early a press does nothing")
+	await create_timer(0.3).timeout
+	await press(JOY_BUTTON_LEFT_SHOULDER)
+	await create_timer(0.4).timeout
+	check(main.menu._tab == 2 and c.pad_binding("boost") == "btn:9", "LB can be bound")
 	c.capture("yaw_right", true)
 	await create_timer(0.3).timeout
 	push(JOY_AXIS_LEFT_X, 0.9); push(JOY_AXIS_LEFT_X, 0.0)
@@ -356,8 +486,6 @@ func _run() -> void:
 	main.session.fly = Callable()
 	main._leave()
 	c.use_layout("standard")
-	main.menu.show_bindings(main.menu.show_title)
-	await save("s_bindings_new")
 	for id: String in Controls.LAYOUTS:
 		var used := {}
 		for action: Array in Controls.ACTIONS:
@@ -366,8 +494,6 @@ func _run() -> void:
 				continue # shares its stick
 			check_quiet(b == "" or not used.has(b), "%s uses %s twice" % [id, b])
 			used[b] = true
-	print("%d failed" % failures)
-	quit(1 if failures else 0)
 
 
 func check_quiet(ok: bool, what: String) -> void:

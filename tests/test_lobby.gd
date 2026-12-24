@@ -46,8 +46,8 @@ func type(text: String) -> void:
 
 
 func press(text: String) -> void:
-	for b in main.menu._frame.get_children():
-		if b is Button and (b.text == text or b is OptionRow and b.title == text):
+	for b in main.menu.find_children("*", "Button", true, false):
+		if not b.is_queued_for_deletion() and (b.text == text or b is OptionRow and b.title == text):
 			check(not b.disabled, "%s can be pressed" % text)
 			b.grab_focus()
 			await tap(KEY_ENTER)

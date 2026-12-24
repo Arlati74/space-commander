@@ -19,6 +19,10 @@ window/stretch/aspect="expand"
 window/size/mode=0
 window/vsync/vsync_mode=1
 
+[gui]
+
+common/show_focus_state_on_pointer_event=2
+
 [physics]
 common/physics_ticks_per_second=60
 
