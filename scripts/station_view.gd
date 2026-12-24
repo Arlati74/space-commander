@@ -20,12 +20,6 @@ class Plating extends Job:
 	var feet := {} ## Solid.Motion -> the foot its places count from
 
 
-class Mover:
-	var node: MeshInstance3D
-	var motion: Solid.Motion
-	var foot: Vector3
-
-
 class Guard: ## a turret and its zone as drawn
 	var root: Node3D ## at the turret
 	var ball: Node3D
@@ -34,7 +28,6 @@ class Guard: ## a turret and its zone as drawn
 	var way := Vector3.UP
 
 var turrets: Turrets ## whose zones to colour; null in pictures
-var _movers := {} ## chunk -> Array[Mover]
 var _guards := {} ## zone id -> Guard
 var _ports := {}
 var _bits := {} ## kind of small machinery -> mesh
@@ -174,18 +167,6 @@ func _cruiser() -> ArrayMesh:
 func follow(eye: Vector3, velocity: Vector3) -> void:
 	var before := _origin
 	super(eye, velocity)
-	var time := Solid.clock
-	if not Engine.is_in_physics_frame():
-		time -= (1.0 - Engine.get_physics_interpolation_fraction()) / Engine.physics_ticks_per_second
-	for chunk: Vector2i in _movers:
-		if not _pieces.has(chunk):
-			_movers.erase(chunk)
-			break # the others next time
-		if Vector2(chunk - _middle).length() > MIDDLE:
-			continue
-		for m: Mover in _movers[chunk]:
-			var pose := m.motion.pose(time)
-			m.node.transform = Transform3D(pose.basis, m.foot + pose.origin - pose.basis * m.foot)
 	_show_guards(eye, before != _origin)
 
 

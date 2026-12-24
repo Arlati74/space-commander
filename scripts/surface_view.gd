@@ -29,6 +29,15 @@ class Job extends Shape:
 	var water := Shape.new()
 	var levels := PackedFloat32Array() ## of water at the corners of its squares, if there is any
 	var scenery := {} ## kind -> places, as a MultiMesh wants them
+	var turning := {} ## Solid.Motion -> the Shape of the painted parts that go by it
+	var places := {} ## Solid.Motion -> the foot its places count from
+
+
+## Something that moves, as drawn.
+class Mover:
+	var node: MeshInstance3D
+	var motion: Solid.Motion
+	var foot: Vector3
 
 var _land: Surface
 var _looks_toward_sun := PackedFloat32Array([35, 80, 140, 220, 320, 480, 750]) ## metres
@@ -44,6 +53,7 @@ var _fine_scenery := {} ## better meshes for chunks close by, if there are any
 var _mix: Array[Color] = [] ## second colours of plain and canyon bed
 var _offsets: Array[Vector3i] = [] ## x, z and step, nearest first
 var _pieces := {} ## chunk -> its node
+var _movers := {} ## chunk -> its Movers
 var _steps := {} ## chunk -> the step it is drawn with
 var _wanted: Array[Vector3i] = []
 var _jobs: Array[Job] = []
@@ -153,6 +163,23 @@ func follow(eye: Vector3, velocity: Vector3) -> void:
 	var share := clampi(ceili(get_process_delta_time() * ADDED_PER_SECOND), 2, 24)
 	_collect(share)
 	_hand_out(maxi(share, OS.get_processor_count()) + 2)
+	_move_parts()
+
+
+## Puts what turns or slides where it has got to, smoothly between two physics steps.
+func _move_parts() -> void:
+	var time := Solid.clock
+	if not Engine.is_in_physics_frame():
+		time -= (1.0 - Engine.get_physics_interpolation_fraction()) / Engine.physics_ticks_per_second
+	for chunk: Vector2i in _movers:
+		if not _pieces.has(chunk):
+			_movers.erase(chunk)
+			break # the others next time
+		if Vector2(chunk - _middle).length() > MIDDLE:
+			continue
+		for m: Mover in _movers[chunk]:
+			var pose := m.motion.pose(time)
+			m.node.transform = Transform3D(pose.basis, m.foot + pose.origin - pose.basis * m.foot)
 
 
 ## Draws everything around a place at once, before flying starts.
@@ -250,6 +277,17 @@ func _place_extras(job: Job, piece: MeshInstance3D) -> void:
 		old.queue_free()
 	if job.painted.points:
 		_show(_mesh_of(job.painted), _paint_material, piece)
+	var movers: Array[Mover] = []
+	for motion: Solid.Motion in job.turning:
+		var m := Mover.new()
+		m.motion = motion
+		m.foot = job.places[motion]
+		m.node = _show(_mesh_of(job.turning[motion]), _paint_material, piece)
+		movers.append(m)
+	if movers:
+		_movers[job.chunk] = movers
+	else:
+		_movers.erase(job.chunk)
 	if job.water.points:
 		_show(_mesh_of(job.water), _water_material, piece)
 	for kind: String in job.scenery:
@@ -539,9 +577,21 @@ func _bridge(job: Job, o: Surface.Obstacle, from: Vector2) -> void:
 			_facet(job, slices[i][next], slices[i + 1][next], slices[i + 1][side], tone, middle)
 
 
+## The mesh that a part goes into. Parts that move are always painted.
+static func _shape_for(job: Job, part: Solid, foot: Vector3) -> Shape:
+	if part.motion:
+		if not job.turning.has(part.motion):
+			var shape := Shape.new()
+			shape.indexed = job.painted.indexed
+			job.turning[part.motion] = shape
+			job.places[part.motion] = foot
+		return job.turning[part.motion]
+	return job.painted if part.tint.a > 0.0 else job
+
+
 ## Draws one solid part of an obstacle. Corners lie on or just inside what is solid.
 func _part(job: Job, part: Solid, foot: Vector3, from: Vector2) -> void:
-	var into: Shape = job.painted if part.tint.a > 0.0 else job
+	var into := _shape_for(job, part, foot)
 	var before := into.points.size()
 	var rng := RandomNumberGenerator.new()
 	rng.seed = hash([foot, part.a, part.b])

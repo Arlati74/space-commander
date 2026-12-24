@@ -277,7 +277,7 @@ func _real_part(job: Job, part: Solid, foot: Vector3, from: Vector2) -> void:
 	if part.rough < 0.3 and (part.box != Vector3.ZERO or (part.sides < 7 and not ball)): # beams and crystals too
 		_part(job, part, foot, from)
 		return
-	var into: Shape = job.painted if part.tint.a > 0.0 else job
+	var into := _shape_for(job, part, foot)
 	var rings: Array[PackedVector3Array] = []
 	var lights := PackedFloat32Array()
 	var place := foot + part.a
