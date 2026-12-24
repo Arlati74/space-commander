@@ -3,7 +3,8 @@ extends MultiMeshInstance3D
 ## Fire and smoke, as one batch of puffs that cool from white through orange to soot.
 ## Low poly: faceted balls that shrink away. Realistic: soft clouds that thin out.
 
-const MOST := 800
+const MOST := 1000
+const BUSY := 620 ## from here on, trails and dust leave the rest to explosions
 
 class Puff:
 	var position: Vector3
@@ -77,6 +78,10 @@ func add(at: Vector3, velocity: Vector3, size: float, life: float, heat: float, 
 	if _puffs.size() < MOST:
 		_puffs.append(puff)
 	return puff
+
+
+func is_busy() -> bool:
+	return _puffs.size() > BUSY
 
 
 func clear() -> void:

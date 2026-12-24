@@ -80,6 +80,9 @@ static func _look_ahead(land: Surface, f: FlightModel, speed: float, before: Pla
 			var next := land.canyon_ahead(middle, heading, step / LOOKS)
 			heading = next - middle
 			middle = next
+			# Moving things are judged by where they will be on arrival.
+			var now_is := Solid.clock
+			Solid.clock += middle.distance_to(f.position) / maxf(speed, 100.0)
 			for o in land.near(middle):
 				if o not in things:
 					things.append(o)
@@ -107,6 +110,7 @@ static func _look_ahead(land: Surface, f: FlightModel, speed: float, before: Pla
 						for n in count:
 							if tight[n] > 0.0:
 								tight[n] = minf(tight[n], part.gap(places[n] - foot).w)
+			Solid.clock = now_is
 		var now := PackedFloat32Array()
 		var from := PackedInt32Array()
 		var meant := _along(before, f.position + land.shift(), places[count / 2].distance_to(f.position)) - land.shift() if before else Vector3.INF

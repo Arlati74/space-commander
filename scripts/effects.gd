@@ -160,6 +160,8 @@ static func _soot() -> Color:
 
 ## Fire and then smoke behind something that burns while it moves.
 func trail(at: Vector3, velocity: Vector3, strength: float, air: bool) -> void:
+	if blaze.is_busy():
+		return
 	var aside := Vector3(randfn(0, 1), randfn(0, 1), randfn(0, 1)) * strength
 	var puff := blaze.add(at + aside * 0.25, velocity * randf_range(0.1, 0.3) + aside * 1.2, clampf(strength * (1.5 if Style.realistic else 1.15), 0.7, 4.0) * randf_range(0.6, 1.2), randf_range(0.7, 1.8), randf_range(0.6, 0.9), _soot())
 	# Off something that lies still it climbs in a column
@@ -169,6 +171,8 @@ func trail(at: Vector3, velocity: Vector3, strength: float, air: bool) -> void:
 
 ## Earth thrown up where something comes down.
 func throw_dust(land: Surface, at: Vector3, velocity: Vector3, count: int, size: float) -> void:
+	if blaze.is_busy():
+		return
 	for n in count:
 		var way := Vector3(randfn(0, 1), absf(randfn(0, 1)) + 0.4, randfn(0, 1)) * size * 2.4
 		blaze.add(at, velocity + way, size * randf_range(0.6, 1.4), randf_range(0.6, 1.4), 0.0, _ground_color(land, at).lightened(randf_range(0.0, 0.2)))
@@ -255,6 +259,12 @@ func kick_up(land: Surface, ship: FlightModel, dt: float) -> void:
 		return
 	var under := land.above_ground(ship.position) - ship.stats.collision_radius
 	if under > DUSTY:
+		return
+	if land is Station: # no dust on bare metal, but static jumps over
+		if randf() < dt * 22.0:
+			var foot := ship.position + ship.velocity * 0.02
+			foot.y = land.ground(foot.x, foot.z).w + 0.6
+			sparks(foot, ship.velocity * 0.75, Color(0.55, 0.9, 1.0), 2, 26.0, 0.3, 0.35)
 		return
 	var strength := (1.0 - maxf(under, 0.0) / DUSTY) * clampf((speed - 80.0) / 220.0, 0.0, 1.0)
 	var forward := ship.velocity / speed

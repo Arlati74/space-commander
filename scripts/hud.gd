@@ -67,8 +67,8 @@ func hit_marker(kill: bool) -> void:
 
 ## Points earned by flying low.
 func trick(kind: String, points: int, times: int, rush := 0) -> void:
-	var name: String = {"close": "CLOSE CALL", "thread": "THREADED", "wall": "WALL KISS", "ground": "GROUND KISS"}[kind]
-	_tricks.push_front({"text": "%s%s  +%d" % [RUSH[rush], name, points], "big": kind == "thread" or rush == 2, "times": times, "age": 0.0})
+	var name: String = {"close": "CLOSE CALL", "thread": "THREADED", "wall": "WALL KISS", "ground": "GROUND KISS", "turret": "TURRET DESTROYED", "port": "EXHAUST PORT HIT"}[kind]
+	_tricks.push_front({"text": "%s%s  +%d" % [RUSH[rush], name, points], "big": kind in ["thread", "turret", "port"] or rush == 2, "times": times, "age": 0.0})
 	if _tricks.size() > 3:
 		_tricks.pop_back()
 	_score_bump = 1.0
@@ -124,6 +124,7 @@ func _draw() -> void:
 	if me.is_alive():
 		if session.land:
 			_height(mid)
+			_turret_warning(mid)
 			_callouts(mid)
 		elif session.duel.practice:
 			_gate_marker(mid)
@@ -461,6 +462,46 @@ func _height(mid: Vector2) -> void:
 		_text(Vector2(mid.x, mid.y - 190), "TURN AWAY", 44, Ui.RED, 0.5, Ui.STRONG)
 
 
+## How close the turret that watches the ship is to having its aim, and where it stands.
+func _turret_warning(mid: Vector2) -> void:
+	if session.land is Station:
+		for port in session.land.ports_near(session.mine().flight.position):
+			var place: Vector3 = port.turret - session.land.shift()
+			var spot: Variant = _on_screen(place)
+			var away := place.distance_to(session.camera.position)
+			if spot != null and away < 1600.0 and not session.land.broken.has(port.id):
+				var seen := Color(Ui.ICE, smoothstep(1600.0, 1200.0, away))
+				draw_arc(spot, 18.0, 0, TAU, 24, seen, 3.0, true)
+				_text(spot + Vector2(0, -30), "EXHAUST PORT", 24, seen, 0.5)
+	var guard := session.turrets
+	if guard.zone == null and guard.lock <= 0.0:
+		return
+	var locked := guard.lock >= 1.0 and guard.zone != null
+	var blink := fmod(Time.get_ticks_msec() / 1000.0, 0.16) < 0.09
+	var color := Ui.RED if locked else Ui.ORANGE
+	# Brackets close in on the aim while it locks
+	var wide := lerpf(330.0, 215.0, guard.lock)
+	for side: float in [-1.0, 1.0]:
+		for up: float in [-1.0, 1.0]:
+			var corner := mid + Vector2(side * wide * 1.25, up * wide * 0.72)
+			if not locked or blink:
+				_line(corner, corner - Vector2(side * 70, 0), color, 6.0)
+				_line(corner, corner - Vector2(0, up * 46), color, 6.0)
+	var at := Vector2(mid.x, mid.y - 136) # below TURN AWAY
+	if locked:
+		if blink:
+			_text(at, "LOCKED ON - GET OUT", 48, Ui.RED, 0.5, Ui.STRONG)
+	elif guard.zone:
+		_text(at, "TURRET LOCKING", 40, Ui.ORANGE, 0.5, Ui.STRONG)
+	_bar(mid.x - 150, at.y + 14, 300, 12, guard.lock, color)
+	if guard.zone:
+		var spot: Variant = _on_screen(guard.zone.turret - session.land.shift())
+		if spot != null:
+			draw_arc(spot, 26.0, 0, TAU, 28, color, 4.0, true)
+			for d: Vector2 in [Vector2.LEFT, Vector2.RIGHT, Vector2.UP, Vector2.DOWN]:
+				_line(spot + d * 20, spot + d * 38, color)
+
+
 ## Names each trick high above the aim, clear of the warnings.
 func _callouts(mid: Vector2) -> void:
 	for i in _tricks.size():
@@ -518,14 +559,14 @@ func _map_obstacles(at: Vector2, w: float, tilt: float, ship: Vector2, right: Ve
 	var side := Surface.CHUNK * Surface.CELL
 	var moved := Vector2(land.shift().x, land.shift().z)
 	var here := ship + moved
-	var middle := Vector2i((here / side).floor())
+	var middle := land.chunk_at(Vector3(ship.x, 0, ship.y))
 	var span := ceili(MAP_RANGE / side)
 	var wanted: Variant = null
 	var closest := INF
 	for x in range(-span, span + 1):
 		for z in range(-span, span + 1):
 			var chunk := middle + Vector2i(x, z)
-			var off := ((Vector2(chunk) + Vector2(0.5, 0.5)) * side).distance_to(here)
+			var off := land.middle_of(chunk).distance_to(here)
 			if off > MAP_RANGE + side * 0.7:
 				continue
 			if not _feet.has(chunk):

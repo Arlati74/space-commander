@@ -28,14 +28,14 @@ func _initialize() -> void:
 
 
 func _same_everywhere() -> void:
-	var a := Surface.new(5)
-	var b := Surface.new(5)
+	var a := Surface.make(5)
+	var b := Surface.make(5)
 	var at := Vector3(7300, 0, -4100)
 	var before := a.ground(at.x, at.z)
 	var moved := a.recentre(at)
 	check(before.is_equal_approx(a.ground(at.x - moved.x, at.z - moved.z)), "the land stays put when the world is moved")
 	check(b.height(at.x, at.z) == a.height(at.x, at.z), "a seed always gives the same land")
-	check(Surface.new(6).height(at.x, at.z) != a.height(at.x, at.z), "another seed gives another")
+	check(Surface.make(6).height(at.x, at.z) != a.height(at.x, at.z), "another seed gives another")
 	var floors := 0
 	for n in 4000:
 		floors += int(a.height(n * 173.0, n * 311.0) < 90.0)
@@ -48,7 +48,7 @@ func _solid() -> void:
 
 
 func _solid_on(planet: String) -> void:
-	var land := Surface.new(3, planet)
+	var land := Surface.make(3, planet)
 	land.set_detailed(detailed)
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 2
@@ -83,7 +83,7 @@ func _solid_on(planet: String) -> void:
 
 
 func _speed() -> void:
-	var land := Surface.new(1)
+	var land := Surface.make(1)
 	var start := Time.get_ticks_usec()
 	for n in 2000:
 		land.height(n * 31.0, n * 17.0)
@@ -104,13 +104,14 @@ func _follow(planet: String, ship: String, boost: bool) -> void:
 	var stuck := 0
 	var causes := {}
 	for seed_value in 4:
-		var land := Surface.new(seed_value + 10, planet)
+		var land := Surface.make(seed_value + 10, planet)
 		land.set_detailed(detailed)
 		var f := FlightModel.new(Surface.tuned(ship))
 		f.position = land.spawn.origin
 		f.rotation = land.spawn.basis.get_rotation_quaternion()
 		f.velocity = f.forward() * 200.0
 		for t in 60 * 40:
+			Solid.clock += DT
 			var input := CanyonPilot.think(land, f, boost)
 			f.step(input, DT)
 			var hit := land.collide(f)
@@ -141,19 +142,19 @@ func _follow(planet: String, ship: String, boost: bool) -> void:
 ## Every kind of obstacle, many times over: is there a way through that is 90 m wide
 ## or high (and 40 m the other way), without sharp turns, and does it keep to its place?
 func _ways_through(planet: String) -> void:
-	var land := Surface.new(12, planet)
+	var land := Surface.make(12, planet)
 	land.set_detailed(detailed)
 	land.shape = land.shape.duplicate(true)
 	land.shape.busy = 1.0
 	var kinds: Dictionary = land.shape.canyon.duplicate()
 	for all: Dictionary in Planets.ALL.values():
-		for kind: String in all.canyon:
+		for kind: String in all.canyon if planet != "station" else {}:
 			if kind in RockFeatures.KINDS:
 				kinds[kind] = 1.0
 	var plain: Dictionary = land.shape.open
 	var chunks: Array[Vector2i] = []
 	land.shape.open = {}
-	land.shape.canyon = {"arch": 1.0}
+	land.shape.canyon = {kinds.keys()[0]: 1.0}
 	for n in 900:
 		var chunk := Vector2i(n % 30 - 15, n / 30 - 15)
 		if land.obstacles(chunk).any(func(o: Surface.Obstacle) -> bool: return o.kind != ""):
@@ -177,8 +178,10 @@ func _ways_through(planet: String) -> void:
 			tried += 1
 			widest = maxf(widest, made.reach)
 			most = maxi(most, made.parts.size())
-			if not _open_way(land, made):
-				closed.append(land.dice)
+			for n_time in 3: # whatever the moving parts are doing
+				Solid.clock += 1.7
+				if not _open_way(land, made):
+					closed.append(land.dice)
 		slowest = maxf(slowest, spent / 14000.0)
 		check(tried > 3 and closed.is_empty(), "%s: a clear way through every %s, %d tried, closed: %s" % [planet, kind, tried, closed])
 	for kind: String in plain:

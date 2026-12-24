@@ -31,6 +31,7 @@ var lap := -1.0
 var land: Surface ## when flying low over a planet, else null
 var run := 0.0 ## metres flown low since the last crash
 var low := LowRun.new() ## points for daring, while flying low
+var turrets := Turrets.new() ## what shoots at whoever flies low over the battle station
 var places: Array[Transform3D] = [] ## every ship, smoothed for drawing
 var watching := -1 ## a team mate to follow after being shot down
 var boarding: Boarding ## the opening scene, while it lasts
@@ -154,6 +155,7 @@ func _start(match_up: Duel, seat: int, scene: bool) -> void:
 	lap = -1.0
 	run = 0.0
 	low.reset()
+	_rearm()
 	pilot.coupled = true
 	pilot.limiter = 1.0
 	_round = 0
@@ -235,6 +237,13 @@ func skip_crash() -> void:
 		restart_flight()
 
 
+## Every turret is whole again.
+func _rearm() -> void:
+	turrets.reset()
+	if land is Station:
+		land.broken.clear()
+
+
 func gate_position() -> Vector3:
 	return world.arena.gates[next_gate].origin
 
@@ -268,6 +277,7 @@ func restart_flight() -> void:
 		if land:
 			_keep_run()
 			land.spawn = land.start_near(mine().flight.position)
+			_rearm()
 		duel.restart_round()
 		next_gate = 0
 		lap = -1.0
@@ -309,6 +319,7 @@ func _step_match(dt: float) -> void:
 			duel.fighters[i].input = net.next_input(_ids[i])
 	if online and boarding == null and duel.phase == Duel.Phase.COUNTDOWN and duel.phase_left > Duel.COUNTDOWN and net.all_ready():
 		duel.phase_left = Duel.COUNTDOWN + dt
+	Solid.clock += dt
 	duel.step(dt)
 	for who in _leavers:
 		_hud.feed("%s LEFT" % duel.fighters[who].title.to_upper(), Ui.DIM)
@@ -320,6 +331,9 @@ func _step_match(dt: float) -> void:
 		_show_event(event)
 		if not running:
 			return
+	if land is Station:
+		for event in turrets.step(duel, me, land, dt):
+			_show_event(event)
 	if land:
 		_step_low(from, dt)
 	elif duel.practice:
@@ -401,7 +415,7 @@ func _process(dt: float) -> void:
 			_models[i].show_thrust(f.flight, live)
 		_models[i].aim_guns(f.gimbals)
 		_models[i].animate(live)
-	_effects.draw_bolts(duel.shots, (1.0 - t) / Engine.physics_ticks_per_second)
+	_effects.draw_bolts(duel.shots + turrets.bolts, (1.0 - t) / Engine.physics_ticks_per_second)
 	if crash_age >= 0.0:
 		crash_age += live
 	_effects.animate(live * _pace())
@@ -416,6 +430,8 @@ func _process(dt: float) -> void:
 	elif running:
 		_place_camera(dt)
 	var flight := mine().flight
+	if world.view is StationView:
+		world.view.turrets = turrets
 	world.view.follow(camera.position, flight.velocity if mine().is_alive() and boarding == null else Vector3.ZERO)
 	var engines := boarding == null or boarding.power > 0.0
 	sounds.set_engine(running and mine().is_alive() and engines, clampf(flight.acceleration.length() / flight.stats.accel_forward, 0, 1), flight.boosting, dt)
@@ -533,10 +549,29 @@ func _show_event(e: Dictionary) -> void:
 				low.crash()
 				var record := run > settings.best_run and run > 500.0
 				var high := roundi(low.score) > settings.best_score and low.score > 500.0
-				var text := ("NEW BEST RUN  %.1f KM" if record else "CRASHED AFTER %.1f KM") % (run / 1000.0)
+				var text := ("NEW BEST RUN  %.1f KM" if record else "SHOT DOWN AFTER %.1f KM" if e.get("shot") else "CRASHED AFTER %.1f KM") % (run / 1000.0)
 				if high:
 					text += "   -   NEW BEST SCORE  %d" % roundi(low.score)
 				_hud.toast(text, Ui.ORANGE if record or high else Ui.RED, WRECK_SECONDS - 0.4)
+		"watched":
+			sounds.play("alarm")
+		"locked":
+			sounds.play("locked")
+			controls.rumble(0.3, 0.2, 0.2)
+		"turret_shot":
+			sounds.play("turret", ear.distance_to(e.at) * 0.4, randf_range(0.94, 1.06))
+			_effects.sparks(e.at, Vector3.ZERO, Color(0.5, 1.0, 0.45), 4, 40.0, 1.0, 0.25)
+		"chipped":
+			_hud.hit_marker(false)
+			sounds.play("hit_confirm")
+			_effects.sparks(e.at, Vector3.ZERO, Color(1.0, 0.65, 0.2), 6, 40.0, 0.8, 0.5)
+		"broken":
+			_hud.hit_marker(true)
+			_effects.blast(e.at, Vector3.ZERO, 11.0 if e.port else 6.5, land)
+			sounds.play("explosion", ear.distance_to(e.at) * 0.4, 0.8 if e.port else 1.1)
+			var prize := low.prize("port" if e.port else "turret", e.points, mine().flight.velocity.length())
+			_hud.trick(prize.kind, prize.points, prize.combo, prize.rush)
+			sounds.play("combo", 0.0, 1.5 if e.port else 1.2)
 		"round_over":
 			var won: bool = e.winner == mine().team
 			_hud.shout("DOUBLE KILL" if e.winner < 0 else "ROUND WON" if won else "ROUND LOST", Ui.WHITE if e.winner < 0 else Ui.ORANGE if won else Ui.RED, 2.6)
@@ -594,6 +629,7 @@ func _step_low(from: Vector3, dt: float) -> void:
 		for shot in duel.shots:
 			shot.position += by
 		_effects.shift(by)
+		turrets.shift(by)
 
 
 ## A trick pays off: say so, and let the pilot feel the air go by.
@@ -730,7 +766,11 @@ func _film_wreck(dt: float) -> void:
 	var far := _wreck_side.length()
 	var way := _wreck_side / far
 	var clear := _sight(_wreck_focus, way, far + 2.0)
-	if clear < far and _wreck_cut > 0.7: # something got in the way: cut to a better place
+	if _wreck_cut > 0.15: # the camera itself lags behind the place meant for it
+		var back := camera.position - _wreck_focus
+		if _sight(_wreck_focus, back.normalized(), back.length()) < back.length() - 1.0:
+			clear = 0.0
+	if clear < far and _wreck_cut > 0.3: # something got in the way: cut to a better place
 		_place_wreck_camera()
 		far = _wreck_side.length()
 		way = _wreck_side / far
