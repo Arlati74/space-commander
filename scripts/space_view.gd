@@ -2,11 +2,13 @@ class_name SpaceView
 extends MapView
 ## Everything seen outside the ship: light, sky, rocks, station and gates.
 
-const GATE_TINTS: Array[Color] = [Color(1.0, 0.55, 0.12), Color(0.16, 0.62, 0.78), Color(0.10, 0.36, 0.50)] ## next, second, third
+const GATE_TINTS: Array[Color] = [Color(1.0, 0.52, 0.08), Color(0.10, 0.80, 1.0), Color(0.16, 0.50, 0.92)] ## next, second, third
+const GATE_SIZES: Array[float] = [1.0, 0.75, 0.6] ## how thick each of those is
 
 var _gate_materials: Array[ShaderMaterial] = []
 var _gate_nodes: Array[MeshInstance3D] = []
 var _gate_tints: Array[Color] = []
+var _gate_sizes: Array[float] = []
 var _next_gate := 0
 var _gates := Node3D.new()
 var _solids := Node3D.new()
@@ -36,7 +38,7 @@ func show_arena(value: bool) -> void:
 	_dust_node.visible = value
 
 
-## Shows the next three gates, brightest first. They fade in rather than pop.
+## Shows the next three gates, boldest first. They grow in rather than pop.
 func highlight_gate(index: int) -> void:
 	_next_gate = index
 
@@ -46,11 +48,16 @@ func _process(dt: float) -> void:
 		return
 	for g in _gate_materials.size():
 		var place := posmod(g - _next_gate, _gate_materials.size())
-		var wanted := GATE_TINTS[place] if place < GATE_TINTS.size() else Color.BLACK
-		_gate_tints[g] = _gate_tints[g].lerp(wanted, 1.0 - exp(-5.0 * dt))
-		_gate_nodes[g].visible = _gate_tints[g].get_luminance() > 0.01
-		_gate_materials[g].set_shader_parameter("tint", _gate_tints[g])
-		_gate_materials[g].set_shader_parameter("pulse", 1.0 if place == 0 else 0.0)
+		var ahead := place < GATE_TINTS.size()
+		var ease_in := 1.0 - exp(-5.0 * dt)
+		if ahead: # one that has been passed keeps its colour while it shrinks
+			_gate_tints[g] = GATE_TINTS[place] if _gate_sizes[g] < 0.02 else _gate_tints[g].lerp(GATE_TINTS[place], ease_in)
+		_gate_sizes[g] = lerpf(_gate_sizes[g], GATE_SIZES[place] if ahead else 0.0, ease_in)
+		_gate_nodes[g].visible = _gate_sizes[g] > 0.02
+		for material: ShaderMaterial in [_gate_materials[g], _gate_materials[g].next_pass]:
+			material.set_shader_parameter("tint", _gate_tints[g])
+			material.set_shader_parameter("size", _gate_sizes[g])
+			material.set_shader_parameter("pulse", 1.0 if place == 0 else 0.0)
 
 
 func _add_sky() -> void:
@@ -92,8 +99,8 @@ func _add_real_sky() -> void:
 	dome.radius = 10500.0
 	dome.height = 21000.0
 	dome.radial_segments = 48
-	_show(dome, _material(load("res://shaders/real_space_sky.gdshader"), {"base": _sky.base, "cloud_a": _sky.cloud[0], "cloud_b": _sky.cloud[1], "sun_light": _sky.light,
-		"sun": _sky.sun.normalized(), "thick": _sky.thick, "offset": _sky.seed * 0.137, "noise": noise}), _far)
+	_show_sky(dome, _material(load("res://shaders/real_space_sky.gdshader"), {"base": _sky.base, "cloud_a": _sky.cloud[0], "cloud_b": _sky.cloud[1], "sun_light": _sky.light,
+		"sun": _sky.sun.normalized(), "thick": _sky.thick, "offset": _sky.seed * 0.137, "noise": noise}))
 	var disc := SphereMesh.new()
 	disc.radius = 95.0
 	disc.height = 190.0
@@ -266,19 +273,43 @@ func _add_beacons(arena: Arena) -> void:
 
 
 func _add_gates(arena: Arena) -> void:
-	var kit := MeshKit.new()
-	var sides := 24
-	for i in sides:
-		if i % 6 == 0:
-			continue # leave gaps, so that it reads as a hologram
-		var a := Vector3(cos(TAU * i / sides), sin(TAU * i / sides), 0) * Arena.GATE_RADIUS
-		var b := Vector3(cos(TAU * (i + 1) / sides), sin(TAU * (i + 1) / sides), 0) * Arena.GATE_RADIUS
-		kit.beam(a, b, 1.3, Color.WHITE)
-	var mesh := kit.commit()
+	var mesh := _hoop()
+	var shader := preload("res://shaders/gate.gdshader")
 	for g in arena.gates:
-		var material := _material(preload("res://shaders/gate.gdshader"), {"tint": Color.BLACK})
+		var material := _material(shader, {"size": 0.0})
+		material.next_pass = _material(shader, {"size": 0.0, "casing": true})
 		_gate_materials.append(material)
 		var node := _show(mesh, material, _gates)
 		node.transform = g
 		_gate_nodes.append(node)
-		_gate_tints.append(Color.BLACK)
+		_gate_tints.append(GATE_TINTS[0])
+		_gate_sizes.append(0.0)
+
+
+## A tube without thickness: the shader moves each corner out along its normal.
+func _hoop() -> ArrayMesh:
+	const SIDES := 72
+	const AROUND := 8
+	var points := PackedVector3Array()
+	var normals := PackedVector3Array()
+	var corners := PackedInt32Array()
+	for i in SIDES:
+		var out := Vector3(cos(TAU * i / SIDES), sin(TAU * i / SIDES), 0)
+		for j in AROUND:
+			points.append(out * Arena.GATE_RADIUS)
+			normals.append(out * cos(TAU * j / AROUND) + Vector3.BACK * sin(TAU * j / AROUND))
+			var a := i * AROUND + j
+			var b := i * AROUND + (j + 1) % AROUND
+			var c := (i + 1) % SIDES * AROUND + j
+			var d := (i + 1) % SIDES * AROUND + (j + 1) % AROUND
+			corners.append_array([a, b, c, b, d, c])
+	var arrays := []
+	arrays.resize(Mesh.ARRAY_MAX)
+	arrays[Mesh.ARRAY_VERTEX] = points
+	arrays[Mesh.ARRAY_NORMAL] = normals
+	arrays[Mesh.ARRAY_INDEX] = corners
+	var mesh := ArrayMesh.new()
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+	var reach := Arena.GATE_RADIUS + 12.0
+	mesh.custom_aabb = AABB(Vector3(-reach, -reach, -12), Vector3(reach * 2, reach * 2, 24))
+	return mesh

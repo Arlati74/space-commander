@@ -64,6 +64,13 @@ func _show(mesh: Mesh, material: Material, parent: Node3D) -> MeshInstance3D:
 	return node
 
 
+## A sky dome writes no depth, so it is sorted with the see-through things, and as the
+## nearest of them: its middle is at the camera. Drawn first, it can't cover their glow.
+func _show_sky(dome: Mesh, material: Material) -> void:
+	material.render_priority = Material.RENDER_PRIORITY_MIN
+	_show(dome, material, _far)
+
+
 ## What shiny things mirror, in the realistic style.
 func _reflect(air: Material) -> void:
 	var sky := Sky.new()

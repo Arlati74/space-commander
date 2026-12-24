@@ -285,6 +285,8 @@ func _flight() -> void:
 	await ticks(60)
 	var shown: int = main.world.view._gate_nodes.filter(func(n: Node3D) -> bool: return n.visible).size()
 	check(shown == 3, "three gates are shown: %d" % shown)
+	var hoop: ShaderMaterial = main.world.view._gate_materials[0]
+	check(hoop.next_pass != null and not "blend_add" in hoop.shader.code, "gates are solid with a casing, so nothing behind washes them out")
 	main.world.view.highlight_gate(10)
 	await ticks(150)
 	var names := []

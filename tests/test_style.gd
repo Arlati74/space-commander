@@ -82,6 +82,10 @@ func _run() -> void:
 	for n in 10:
 		await physics_frame
 	check(main.world.view._solids.visible and not main.world.view._gates.visible, "a duel shows the arena")
+	for part: MeshInstance3D in main.world.view._far.get_children():
+		var paint := part.material_override as ShaderMaterial
+		if paint and paint.shader.resource_path.contains("_sky"):
+			check(paint.render_priority == Material.RENDER_PRIORITY_MIN, "the sky is drawn before anything that glows")
 	await save("style_duel")
 	main._leave()
 	main.menu.start_practice.emit("yard")

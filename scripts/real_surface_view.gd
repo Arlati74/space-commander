@@ -87,7 +87,7 @@ func _add_sky() -> void:
 	dome.radius = 10500.0
 	dome.height = 21000.0
 	_sky_material = _material(load("res://shaders/real_day_sky.gdshader"), {"horizon": horizon, "zenith": zenith, "sun_light": Color(_real.sun), "sun": _sun, "cover": _real.cover, "noise": Style.texture("noise")})
-	_show(dome, _sky_material, _far)
+	_show_sky(dome, _sky_material)
 	var ball := SphereMesh.new()
 	ball.radius = 1100.0
 	ball.height = 2200.0
