@@ -89,8 +89,8 @@ func _add_sky() -> void:
 		var dome := SphereMesh.new()
 		dome.radius = 10500.0
 		dome.height = 21000.0
-		_show(dome, _material(load("res://shaders/real_space_sky.gdshader"), {"base": Color("04060c"), "cloud_a": Color("23365e"), "cloud_b": Color("5a3a55"), "sun_light": Color(_look.light),
-			"sun": _sun, "thick": 0.7, "offset": _land.dice % 50 * 0.137, "noise": Style.texture("noise")}), _far)
+		_show_sky(dome, _material(load("res://shaders/real_space_sky.gdshader"), {"base": Color("04060c"), "cloud_a": Color("23365e"), "cloud_b": Color("5a3a55"), "sun_light": Color(_look.light),
+			"sun": _sun, "thick": 0.7, "offset": _land.dice % 50 * 0.137, "noise": Style.texture("noise")}))
 		var globe := SphereMesh.new()
 		globe.radius = 1900.0
 		globe.height = 3800.0

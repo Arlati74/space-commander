@@ -2,7 +2,7 @@ class_name Boarding
 extends Node3D
 ## The opening scene of a match: the ship waits on a launch deck at its real
 ## starting place, the pilot walks up and climbs in, and the camera follows into
-## the seat. Everything is in the ship's own space, so this node sits where the
+## the seat, all in one shot. Everything is in the ship's own space, so this node sits where the
 ## ship does. Afterwards the deck falls away and this removes itself.
 
 const WALK := 2.6 ## seconds each part takes
@@ -16,8 +16,10 @@ const START_UP := 1.7
 const SECONDS := WALK + CLIMB + ENTER + DIVE + START_UP
 const INSIDE := WALK + CLIMB + ENTER + DIVE ## when the camera reaches the seat
 const STEP := 0.72 ## metres
+const MOUNT := Vector2(-0.25, 0.55) ## seconds around the end of the walk in which the pilot takes hold of the ladder
 const RUNG := 0.3
-const CLIMBED := 1.75 ## metres of ladder shown
+const CLIMBED := 1.75 ## metres climbed
+const FIRST_RUNG := CLIMBED + 0.5 ## metres of ladder, from the gantry to the ship
 const LENS := 52.0 ## field of view outside
 
 ## Outer edge of the hull beside the seat (x, y), height of the deck, and where
@@ -68,9 +70,9 @@ func _init(stats: ShipStats, skin: Dictionary, model: ShipModel, sounds: Sounds,
 	# Leaning far enough to clear the hull
 	var lean: float = maxf(0.3, (fit.flank.x + 0.16 + _top.x) / (_top.y - fit.flank.y))
 	_up = Vector3(lean, 1, 0).normalized()
-	var base: Vector3 = _top - _up * ((_top.y - fit.deck) / _up.y)
-	_foot = base - Vector3(0.42, 0, 0)
-	_start = _foot + Vector3(-4.6, 0, -2.2)
+	var base: Vector3 = _top - _up * FIRST_RUNG
+	_foot = base - Vector3(0.34, 0, 0)
+	_start = _foot + Vector3(-2.6, 0, -4.4)
 	_figure = PilotFigure.new(skin.get("accent", ShipModel.ORANGE))
 	add_child(_figure)
 	add_child(_deck)
@@ -90,10 +92,14 @@ func skip() -> void:
 func advance(dt: float) -> bool:
 	time += dt
 	var t := time
-	if t < WALK:
-		_walk(t)
-	elif t < WALK + CLIMB:
-		_climb(t - WALK)
+	if t < WALK + CLIMB:
+		var hold := smoothstep(WALK + MOUNT.x, WALK + MOUNT.y, t)
+		if hold <= 0.0:
+			_show(_walk(t))
+		elif hold >= 1.0:
+			_show(_climb(t - WALK))
+		else:
+			_show(_mount(_walk(minf(t, WALK)), _climb(maxf(t - WALK, 0.0)), hold))
 	else:
 		_enter(minf((t - WALK - CLIMB) / ENTER, 1.0))
 	_place_camera(t)
@@ -147,12 +153,41 @@ func _tread(gone: float, step: float, pitch: float) -> void:
 
 # The pilot -------------------------------------------------------------------------
 
-func _walk(t: float) -> void:
+## A pose is the hips, the feet, the hands and the gaze.
+func _show(pose: Array) -> void:
+	_figure.pose(pose[0], pose[1], pose[2], pose[3])
+
+
+## From standing to holding on: the hands reach out first, then one foot after
+## the other steps up.
+func _mount(from: Array, to: Array, part: float) -> Array:
+	var feet: Array[Transform3D] = []
+	var hands: Array[Vector3] = []
+	for side in 2:
+		var a: Transform3D = from[1][side]
+		var b: Transform3D = to[1][side]
+		var step := smoothstep(0.05 + 0.4 * side, 0.55 + 0.4 * side, part)
+		var out := Vector3(-0.10, 0.07, 0) * sin(step * PI)
+		feet.append(Transform3D(a.basis.orthonormalized().slerp(b.basis.orthonormalized(), step), a.origin.lerp(b.origin, step) + out))
+		var reach := smoothstep(0.0, 0.85 + 0.15 * (1 - side), part)
+		hands.append(from[2][side].lerp(to[2][side], reach) + Vector3(-0.10, -0.06, 0) * sin(reach * PI)) # close to the body
+	var hips: Transform3D = from[0]
+	var up: Transform3D = to[0]
+	return [Transform3D(hips.basis.orthonormalized().slerp(up.basis.orthonormalized(), part), hips.origin.lerp(up.origin, part)), feet, hands,
+		from[3].orthonormalized().slerp(to[3].orthonormalized(), part)]
+
+
+## How much of the way is behind the pilot: steady, then slowing down to stop at
+## the ladder.
+func _walked(part: float) -> float:
+	return part * 1.25 if part < 0.6 else 1.0 - pow((1.0 - part) / 0.4, 2.0) * 0.25
+
+
+func _walk(t: float) -> Array:
 	var way := (_foot - _start).normalized()
 	var whole := _start.distance_to(_foot)
-	# Steady, then slowing down to stop at the ladder
 	var part := t / WALK
-	var gone := whole * (part * 1.25 if part < 0.6 else 1.0 - pow((1.0 - part) / 0.4, 2.0) * 0.25)
+	var gone := whole * _walked(part)
 	_tread(gone, STEP, 1.0)
 	var pace := clampf((1.0 - part) / 0.25, 0.0, 1.0)
 	var beat := gone / STEP * PI
@@ -170,7 +205,7 @@ func _walk(t: float) -> void:
 		hands.append(hips * Vector3(-0.29 if side == 0 else 0.29, 0.0, -0.08) + way * swing + Vector3(0, absf(swing) * 0.25, 0))
 	# Looks up at the seat on arriving
 	var gaze := Basis.looking_at((_head - hips.origin - Vector3(0, PilotFigure.HEAD, 0)).normalized())
-	_figure.pose(hips, feet, hands, turn.slerp(gaze, 0.35 + 0.4 * part))
+	return [hips, feet, hands, turn.slerp(gaze, 0.35 + 0.4 * part)]
 
 
 ## Along the ladder: `below` metres down from the top, `off` metres away from it.
@@ -179,11 +214,11 @@ func _rung(below: float, off: float, z: float) -> Vector3:
 
 
 func _ladder_hips(climbed: float) -> Transform3D:
-	var below := CLIMBED + 0.5 - climbed
+	var below := FIRST_RUNG - climbed
 	return Transform3D(Basis.looking_at(Vector3(1, 0.0, 0)) * Basis(Vector3.RIGHT, -atan2(_up.x, _up.y) * 0.8), _rung(below - 0.80, 0.40, 0.0))
 
 
-func _climb(t: float) -> void:
+func _climb(t: float) -> Array:
 	var part := t / CLIMB
 	var climbed := CLIMBED * (part - sin(part * TAU * 3.0) * 0.012)
 	_tread(climbed + 20.0, RUNG, 1.5)
@@ -195,17 +230,17 @@ func _climb(t: float) -> void:
 		feet.append(_ladder_foot(climbed, side))
 		hands.append(_ladder_hand(climbed, side))
 	var gaze := Basis.looking_at((_head + Vector3(0, 0.4, 0) - hips * Vector3(0, PilotFigure.HEAD, 0)).normalized())
-	_figure.pose(hips, feet, hands, hips.basis.slerp(gaze, 0.7))
+	return [hips, feet, hands, hips.basis.slerp(gaze, 0.7)]
 
 
 func _ladder_foot(climbed: float, side: int) -> Transform3D:
 	var s := PilotFigure.stride(climbed, side, RUNG)
-	return Transform3D(Basis.looking_at(Vector3.RIGHT), _rung(CLIMBED + 0.5 - s.x, 0.12 + s.y * 0.1, -0.11 if side == 0 else 0.11))
+	return Transform3D(Basis.looking_at(Vector3.RIGHT), _rung(FIRST_RUNG - s.x, 0.12 + s.y * 0.1, -0.11 if side == 0 else 0.11))
 
 
 func _ladder_hand(climbed: float, side: int) -> Vector3:
 	var s := PilotFigure.stride(climbed, 1 - side, RUNG)
-	return _rung(maxf(CLIMBED + 0.5 - s.x - 1.25, -0.12), 0.03 + s.y * 0.07, -0.21 if side == 0 else 0.21)
+	return _rung(maxf(FIRST_RUNG - s.x - 1.25, -0.12), 0.03 + s.y * 0.07, -0.21 if side == 0 else 0.21)
 
 
 ## A hop into the seat: crouch on the ladder, push off with both legs, tuck them
@@ -266,23 +301,25 @@ func _enter(part: float) -> void:
 # The camera --------------------------------------------------------------------------
 
 func _place_camera(t: float) -> void:
-	if t < WALK: # behind the pilot, with the ship ahead
-		var part := t / WALK
-		var way := (_foot - _start).normalized()
-		var pilot := _start.lerp(_foot, lerpf(part, smoothstep(0.0, 1.0, part), 0.5))
-		var side := way.cross(Vector3.UP)
-		_look(pilot - way * lerpf(2.9, 2.5, part) - side * lerpf(1.5, 0.9, part) + Vector3(0, lerpf(0.55, 1.15, part), 0),
-			(pilot + Vector3(0, 0.75, 0)).lerp(_head, lerpf(0.50, 0.30, part)))
-		lens = LENS
-		return
 	var first := _top + Vector3(-1.9, 0.15, -2.7)
 	var second := _head + Vector3(-1.25, 1.0, -2.5)
 	var seen := t - WALK
 	if seen < CLIMB + ENTER: # beside the ladder, rising to look into the seat
-		var part := smoothstep(0.0, 1.0, seen / (CLIMB + ENTER))
+		var part := smoothstep(0.0, 1.0, maxf(seen, 0.0) / (CLIMB + ENTER))
 		var aim := (_top + Vector3(-0.25, 0.1, 0)).lerp(_head - Vector3(0, 0.12, 0), part) + Vector3(0, 0.42 * sin(part * PI), 0) # up with the pilot
 		var hop := pow(cos(clampf((seen - CLIMB - ENTER * 0.55) / (ENTER * 0.45), -1.0, 1.0) * PI * 0.5), 2.0) # up and wider for the hop
-		_look(first.lerp(second, part), aim + Vector3(0, 0.34 * hop, 0))
+		var from := first.lerp(second, part)
+		aim += Vector3(0, 0.34 * hop, 0)
+		var follow := 1.0 - smoothstep(WALK - 1.5, WALK + 0.8, t)
+		if follow > 0.0: # it comes in behind the walking pilot, with the ship ahead
+			var walked := clampf(t / WALK, 0.0, 1.0)
+			var way := (_foot - _start).normalized()
+			var pilot := _start.lerp(_foot, _walked(walked))
+			walked = smoothstep(0.0, 1.0, walked)
+			var behind := pilot - way * lerpf(4.4, 2.8, walked) - way.cross(Vector3.UP) * lerpf(-0.9, 0.4, walked) + Vector3(0, lerpf(2.3, 1.7, walked), 0)
+			from = from.lerp(behind, follow)
+			aim = aim.lerp((pilot + Vector3(0, 0.9, 0)).lerp(_head, lerpf(0.45, 0.35, walked)), follow)
+		_look(from, aim)
 		lens = LENS + 6.0 * hop
 		return
 	var dive := smoothstep(0.0, 1.0, minf((seen - CLIMB - ENTER) / DIVE, 1.0))
@@ -347,11 +384,7 @@ func _build_deck(fit: Dictionary, base: Vector3) -> void:
 	for n in 7:
 		box.call(Vector3(w * 0.44, y + 0.03, lerpf(a + 1.0, b - 1.5, n / 6.0)), Vector3(0.14, 0.06, 0.7), ShipModel.FIRE, true)
 	k.mirror = false
-	# Lines painted to the ladder
-	var way := (_foot - _start).normalized()
-	for n in 6:
-		var spot := _start + way * (n * 0.9 - 0.2)
-		k.box(Transform3D(Basis.looking_at(way), Vector3(spot.x, y + 0.045, spot.z)), Vector3(0.9, 0.02, 0.16), amber)
+	_build_gantry(k, base, y)
 	# The cradle under the ship
 	k.mirror = true
 	for hold: Vector3 in fit.holds:
@@ -368,13 +401,13 @@ func _build_deck(fit: Dictionary, base: Vector3) -> void:
 	for n in range(1, int(length / RUNG) + 1):
 		var spot := _top - _up * ((n - 0.5) * RUNG)
 		box.call(spot, Vector3(0.10, 0.045, 0.5), steel)
-	box.call(Vector3(base.x - 0.1, y + 0.08, _top.z), Vector3(0.7, 0.16, 0.9), side_color)
 	# Gear at the edges: a light mast on each corner, crates and a fuel tank
 	k.mirror = true
 	for z: float in [a + 3.6, b - 3.4]:
-		k.beam(Vector3(w - 0.7, y, z), Vector3(w - 0.7, y + 4.2, z), 0.22, steel)
-		k.beam(Vector3(w - 0.7, y + 4.1, z), Vector3(w - 1.7, y + 4.4, z), 0.18, steel)
-		box.call(Vector3(w - 1.7, y + 4.3, z), Vector3(0.8, 0.12, 0.5), ShipModel.FIRE, true)
+		var tall := 6.2 if z < 0.0 else 4.2 # the camera starts under the front one
+		k.beam(Vector3(w - 0.7, y, z), Vector3(w - 0.7, y + tall, z), 0.22, steel)
+		k.beam(Vector3(w - 0.7, y + tall - 0.1, z), Vector3(w - 1.7, y + tall + 0.2, z), 0.18, steel)
+		box.call(Vector3(w - 1.7, y + tall + 0.1, z), Vector3(0.8, 0.12, 0.5), ShipModel.FIRE, true)
 	k.mirror = false
 	box.call(Vector3(w - 1.8, y + 0.55, a + 6.2), Vector3(1.3, 1.1, 1.3), amber)
 	box.call(Vector3(w - 1.9, y + 0.45, a + 7.7), Vector3(1.0, 0.9, 1.1), side_color)
@@ -396,3 +429,40 @@ func _build_deck(fit: Dictionary, base: Vector3) -> void:
 	lamp.light_energy = 1.6
 	lamp.omni_range = 9.0
 	_deck.add_child(lamp)
+
+
+## The raised walkway to the ladder, with a rail on the side away from the ship.
+func _build_gantry(k: MeshKit, base: Vector3, deck: float) -> void:
+	const WIDE := 1.5
+	var steel := Color(0.55, 0.63, 0.75)
+	var plate := Color(0.37, 0.45, 0.60)
+	var edge := Color(0.18, 0.23, 0.33)
+	var way := (_foot - _start).normalized()
+	var along := Basis.looking_at(way)
+	var out := way.cross(Vector3.UP) * WIDE * 0.5 # away from the ship
+	var from := _start - way * 1.6
+	var to := _foot + way * 0.35
+	var length := from.distance_to(to)
+	var down := Vector3(0, -0.09, 0)
+	k.box(Transform3D(along, (from + to) * 0.5 + down), Vector3(WIDE, 0.18, length), edge)
+	for n in 6:
+		var spot := from.lerp(to, (n + 0.5) / 6.0)
+		k.box(Transform3D(along, spot + Vector3(0, -0.02, 0)), Vector3(WIDE - 0.24, 0.04, length / 6.0 - 0.08), plate if n % 2 else plate.lerp(steel, 0.35))
+	# A landing at the ladder's foot
+	k.box(Transform3D(Basis.IDENTITY, Vector3(base.x - 0.42, base.y - 0.08, base.z + 0.05)), Vector3(1.3, 0.16, 1.2), edge)
+	k.box(Transform3D(Basis.IDENTITY, Vector3(base.x - 0.42, base.y - 0.02, base.z + 0.05)), Vector3(1.14, 0.045, 1.04), plate)
+	# Lights along both edges, and the rail
+	for side: float in [-1.0, 1.0]:
+		for n in 5:
+			k.box(Transform3D(along, from.lerp(to, (n + 0.5) / 5.0) + out * side * 0.93 + Vector3(0, 0.01, 0)), Vector3(0.05, 0.04, 0.5), ShipModel.FIRE, true)
+	for high: float in [0.55, 1.0]:
+		k.beam(from + out + Vector3(0, high, 0), to + out + Vector3(0, high, 0), 0.05, ShipModel.ORANGE if high == 1.0 else steel)
+	for n in 6:
+		var post := from.lerp(to, n / 5.0) + out
+		k.beam(post, post + Vector3(0, 1.0, 0), 0.06, steel)
+	# Legs down to the deck
+	for part: float in [0.12, 0.5, 0.88]:
+		for side: float in [-0.8, 0.8]:
+			var leg := from.lerp(to, part) + out * side + down
+			k.beam(leg, Vector3(leg.x, deck, leg.z), 0.13, steel)
+			k.beam(leg + way * 0.9, leg - Vector3(0, minf(1.0, leg.y - deck), 0), 0.07, steel)

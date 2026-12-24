@@ -119,7 +119,7 @@ func _add_sky() -> void:
 	var dome := SphereMesh.new()
 	dome.radius = 10500.0
 	dome.height = 21000.0
-	_show(dome, _material(preload("res://shaders/day_sky.gdshader"), {"horizon": horizon, "zenith": Color(_look.zenith), "sun_light": Color(_look.light), "sun": _sun}), _far)
+	_show_sky(dome, _material(preload("res://shaders/day_sky.gdshader"), {"horizon": horizon, "zenith": Color(_look.zenith), "sun_light": Color(_look.light), "sun": _sun}))
 	# A pale daytime moon, washed out by the air in front of it
 	var noise := FastNoiseLite.new()
 	noise.seed = _land.dice

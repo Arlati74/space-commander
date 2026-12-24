@@ -113,7 +113,7 @@ func _run() -> void:
 	await wait(0.3)
 	check(s.boarding == null and main.menu.page == "title" and s.get_children().all(func(n: Node) -> bool: return not n is Boarding), "leaving clears it away")
 
-	# From the seat it is one shot: no jump, and the pilot is out of the picture
+	# It is one shot from beginning to end: no jump, and the pilot is out of the picture
 	# before they are taken away
 	main.settings.cockpit_view = true
 	for id in ShipStats.IDS:
@@ -130,9 +130,8 @@ func _run() -> void:
 		var back := false
 		var before := b.view
 		while b.advance(1.0 / 60.0):
-			if b.time > Boarding.WALK + 0.05:
-				turn = maxf(turn, before.basis.get_rotation_quaternion().angle_to(b.view.basis.get_rotation_quaternion()))
-				move = maxf(move, before.origin.distance_to(b.view.origin))
+			turn = maxf(turn, before.basis.get_rotation_quaternion().angle_to(b.view.basis.get_rotation_quaternion()))
+			move = maxf(move, before.origin.distance_to(b.view.origin))
 			before = b.view
 			if b.time > Boarding.INSIDE - Boarding.DIVE and b._figure.visible:
 				seen = false
@@ -166,8 +165,7 @@ func _run() -> void:
 		var clear := 1.0 # how far the soles pass above the edge of the cockpit
 		while b.advance(1.0 / 60.0):
 			var now: Vector3 = b._figure._body.position
-			if absf(b.time - Boarding.WALK) > 0.02: # the one cut
-				jump = maxf(jump, now.distance_to(from))
+			jump = maxf(jump, now.distance_to(from))
 			from = now
 			for side in 2:
 				var shin: Node3D = b._figure._limbs[["shin", side]]
