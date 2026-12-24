@@ -1,12 +1,12 @@
 {
-  "version": "0.12",
-  "url": "https://raw.githubusercontent.com/Arlati74/space-commander/f35a62fd8a3c93dc3f8d7479b548005ae65ca73c/SpaceCommander.zip",
-  "size": 86434348,
-  "sha256": "0e0f86849261a45b3e8ea647503c41924bc70797f21d2b834062dae27264fd19",
+  "version": "0.13",
+  "url": "https://raw.githubusercontent.com/Arlati74/space-commander/cbd74bee3345f462b408d4c42bee5deb5bed62c8/SpaceCommander.zip",
+  "size": 86873265,
+  "sha256": "5f3e098a6218333cdfc5ecf72d3f00d4ba728127d4a34ec904f154ac67d90786",
   "notes": [
-    "New map: Shattered Dome, a farming city under broken glass, split in two",
-    "New map: Fallen Titan, a giant warship in six pieces you can fly through",
-    "The AI finds its way around cover instead of waiting behind it"
+    "New Low Flying map: the Death Star, endless trenches with 28 kinds of obstacle",
+    "Red zones: stay half a second and a turret locks on and shoots",
+    "Shoot turrets for points, and look for the exhaust ports"
   ],
   "launcher": {
     "version": "1.1",
