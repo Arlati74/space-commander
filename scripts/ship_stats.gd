@@ -64,7 +64,7 @@ static func by_id(ship_id: String) -> ShipStats:
 				AABB(Vector3(-1.7, -1.6, -10.0), Vector3(3.4, 3.6, 18.0)),
 				AABB(Vector3(-9.0, -1.4, -3.5), Vector3(18.0, 2.4, 11.0)),
 			]
-			s.eye = Vector3(0, 1.7, -3.6)
+			s.eye = Vector3(0, 1.48, -3.6)
 			s.chase = Vector3(0, 6.6, 27.0)
 		"condor":
 			s.id = "condor"
@@ -88,6 +88,6 @@ static func by_id(ship_id: String) -> ShipStats:
 				AABB(Vector3(-2.8, -2.2, -12.0), Vector3(5.6, 5.0, 22.0)),
 				AABB(Vector3(-11.5, -2.2, -4.0), Vector3(23.0, 4.4, 13.0)),
 			]
-			s.eye = Vector3(0, 2.7, -6.6)
+			s.eye = Vector3(0, 2.02, -6.6)
 			s.chase = Vector3(0, 8.6, 35.0)
 	return s

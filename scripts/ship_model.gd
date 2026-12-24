@@ -24,7 +24,8 @@ const CANOPY_SWING := 1.05 ## radians when fully open
 static var _meshes := {}
 
 var hull := MeshInstance3D.new()
-var cockpit := MeshInstance3D.new()
+var cockpit := Node3D.new() ## what only the pilot sees; the rest of the cockpit is in the hull
+var inside := false ## seen from the seat
 var _stats: ShipStats
 var _flame := FIRE
 var _guns := Node3D.new()
@@ -37,7 +38,7 @@ var _bubble_left := 0.0
 var _outside := Node3D.new()
 var _material := Style.hull(0.35)
 var _canopy: MeshInstance3D ## only while boarding
-var _seat: MeshInstance3D
+var _seat: MeshInstance3D ## the cockpit in the hull, while it can be seen
 var _frame := MeshInstance3D.new() ## the canopy seen from the seat
 var _skin := {}
 var _plumes := {} ## local thrust direction -> material
@@ -70,19 +71,15 @@ func _init(stats: ShipStats, loadout: Array[String], skin := {}, with_cockpit :=
 		_flash_left.append(0.0)
 	set_guns(loadout)
 	if with_cockpit:
-		cockpit.mesh = _cached("cockpit %s %s" % [stats.id, skin.id], func() -> ArrayMesh:
-			var kit := MeshKit.new()
-			Skins.dress(kit, skin, 10.0)
-			return _build_cockpit(kit))
-		cockpit.material_override = _material
 		cockpit.position = stats.eye
 		cockpit.visible = false
 		add_child(cockpit)
 		_frame.mesh = _cached("frame %s %s" % [stats.id, skin.id], func() -> ArrayMesh:
 			var kit := MeshKit.new()
 			Skins.dress(kit, skin, 10.0)
-			return _build_frame(kit))
+			return _build_frame(kit, stats))
 		_frame.material_override = _material
+		_frame.layers = 2 # out of the cockpit light's reach
 		_frame.position.z = FRAME_HINGE
 		cockpit.add_child(_frame)
 	var bubble := SphereMesh.new()
@@ -153,15 +150,25 @@ func idle_flames() -> void:
 	_plumes[Vector3.FORWARD].set_shader_parameter("power", 0.2)
 
 
-func set_cockpit_view(inside: bool) -> void:
-	_outside.visible = not inside
-	cockpit.visible = inside
+## From the seat the ship is the same one as from outside, with its cockpit open
+## to view, less the glass and what would only get in the way.
+func set_cockpit_view(seated: bool) -> void:
+	inside = seated
+	cockpit.visible = seated
+	if seated:
+		_open_hull()
+	elif _canopy == null:
+		_close_hull()
+	for part: Node3D in _outside.get_children():
+		if part != hull and part != _guns and part != _seat and part != _bubble:
+			part.visible = not seated
+	_bubble.layers = 0 if seated else 1
 
 
 ## Swings the canopy, 0 shut to 1 open, with a seat to see underneath.
 func open_canopy(open: float) -> void:
 	if _canopy == null:
-		hull.mesh = _hull_mesh(true)
+		_open_hull()
 		_canopy = MeshInstance3D.new()
 		_canopy.mesh = _cached("canopy %s %s" % [_stats.id, _skin.id], func() -> ArrayMesh:
 			var kit := MeshKit.new()
@@ -169,7 +176,15 @@ func open_canopy(open: float) -> void:
 			return _build_canopy(kit, _stats.id))
 		_canopy.material_override = _material
 		_canopy.position = canopy_hinge(_stats.id)
+		_canopy.visible = not inside
 		_outside.add_child(_canopy)
+	_canopy.rotation.x = open * CANOPY_SWING
+	_frame.rotation.x = open * CANOPY_SWING
+
+
+func _open_hull() -> void:
+	hull.mesh = _hull_mesh(true)
+	if _seat == null:
 		_seat = MeshInstance3D.new()
 		_seat.mesh = _cached("seat %s %s" % [_stats.id, _skin.id], func() -> ArrayMesh:
 			var kit := MeshKit.new() # the accent comes from the skin, the rest does not
@@ -179,18 +194,30 @@ func open_canopy(open: float) -> void:
 			return kit.commit())
 		_seat.material_override = _material
 		_outside.add_child(_seat)
-	_canopy.rotation.x = open * CANOPY_SWING
-	_frame.rotation.x = open * CANOPY_SWING
+		var glow := OmniLight3D.new()
+		glow.position = seat_head(_stats) + Vector3(0, 0.25, -0.45)
+		glow.light_color = Color(0.85, 0.95, 1.0)
+		glow.light_energy = 1.3
+		glow.omni_range = 2.2
+		glow.light_cull_mask = 1
+		_seat.add_child(glow)
 
 
-## Back to one solid hull, as it flies.
+func _close_hull() -> void:
+	hull.mesh = _hull_mesh(false)
+	if _seat:
+		_seat.queue_free()
+		_seat = null
+
+
+## The canopy is shut for good: one solid hull, unless the pilot is looking.
 func seal_canopy() -> void:
 	_frame.rotation.x = 0.0
 	if _canopy:
 		_canopy.queue_free()
-		_seat.queue_free()
 		_canopy = null
-		hull.mesh = _hull_mesh(false)
+	if not inside:
+		_close_hull()
 
 
 static func canopy_hinge(id: String) -> Vector3:
@@ -410,6 +437,7 @@ static func _add_seat(k: MeshKit, stats: ShipStats) -> void:
 	var soft := Color(0.36, 0.40, 0.48)
 	var glow := Color(0.55, 0.90, 1.0)
 	var amber := Color(1.0, 0.62, 0.20)
+	var screen := Color(0.04, 0.17, 0.24) # dark, so that the HUD reads well over it
 	var X := Transform3D.IDENTITY
 	var z := stats.eye.z
 	var ground: float = w.floor
@@ -469,10 +497,10 @@ static func _add_seat(k: MeshKit, stats: ShipStats) -> void:
 		k.slab(_quad(Vector3(edge_a, shelf, a), Vector3(half.call(a), shelf, a), Vector3(half.call(b), shelf, b), Vector3(edge_b, shelf, b)), Vector3.UP, 0.10, soft if n % 2 else trim.lerp(deep, 0.5))
 		var spare: float = half.call(a) - edge_a
 		if spare > 0.3: # room for a screen
-			k.box(X.translated(Vector3(edge_a + spare * 0.62, shelf + 0.055, a + 0.135)), Vector3(spare * 0.5, 0.015, 0.17), Color(0.35, 0.95, 0.75) if n % 2 else glow, true)
+			k.box(X.translated(Vector3(edge_a + spare * 0.62, shelf + 0.055, a + 0.135)), Vector3(spare * 0.5, 0.015, 0.17), Color(0.08, 0.36, 0.30) if n % 2 else Color(0.09, 0.33, 0.42), true)
 		for i in 3:
 			k.box(X.translated(Vector3(edge_a + 0.045 + 0.04 * (i % 2), shelf + 0.055, a + 0.06 + i * 0.07)), Vector3(0.022, 0.02, 0.03), [glow, amber, Color(0.5, 1.0, 0.6)][(i + n) % 3], true)
-	k.box(Transform3D(Basis(Vector3.RIGHT, 0.7), Vector3(0.12, ground + 0.13, w.front + 0.16)), Vector3(0.12, 0.03, 0.20), trim)
+	k.box(Transform3D(Basis(Vector3.RIGHT, 0.7), Vector3(0.12, ground + 0.13, w.front + 0.16)), Vector3(0.12, 0.03, 0.20), deep.lerp(trim, 0.3))
 	# Seat: side bolsters
 	k.box(X.translated(Vector3(0.20, hips - 0.12, z - 0.10)), Vector3(0.07, 0.15, 0.46), soft)
 	k.box(Transform3D(Basis(Vector3.RIGHT, 0.14), Vector3(0.21, hips + 0.22, z + 0.31)), Vector3(0.08, 0.56, 0.13), soft)
@@ -482,7 +510,10 @@ static func _add_seat(k: MeshKit, stats: ShipStats) -> void:
 	var top: float = sill.call(w.front) + 0.10
 	var panel_z: float = w.front + 0.10
 	var wide: float = w.wide_front * 2.0
-	k.box(Transform3D(face, Vector3(wide * 0.34, top - 0.14, panel_z + 0.085)), Vector3(wide * 0.22, 0.13, 0.015), Color(0.35, 0.95, 0.75), true)
+	k.box(Transform3D(face, Vector3(wide * 0.34, top - 0.14, panel_z + 0.085)), Vector3(wide * 0.22, 0.14, 0.015), screen, true)
+	for i in 4: # a small readout
+		var tall := 0.026 * (i % 3 + 1)
+		k.box(Transform3D(face, Vector3(wide * (0.275 + 0.043 * i), top - 0.14, panel_z + 0.085) + face * Vector3(0, tall * 0.5 - 0.045, 0.012)), Vector3(wide * 0.026, tall, 0.004), Color(0.22, 0.60, 0.48) if i % 2 else Color(0.32, 0.60, 0.70), true)
 	for i in 3:
 		k.box(Transform3D(face, Vector3(0.04 + i * wide * 0.13, top - 0.25, panel_z + 0.115)), Vector3(0.03, 0.02, 0.015), amber if i % 2 else glow, true)
 	k.mirror = false
@@ -495,7 +526,8 @@ static func _add_seat(k: MeshKit, stats: ShipStats) -> void:
 	k.box(Transform3D(face, Vector3(0, top - 0.18, panel_z + 0.03)), Vector3(wide * 0.96, 0.30, 0.10), deep)
 	k.box(Transform3D(Basis(Vector3.RIGHT, 0.12), Vector3(0, top + 0.0, panel_z + 0.03)), Vector3(wide * 0.98, 0.035, 0.26), soft)
 	k.box(Transform3D(Basis(Vector3.RIGHT, 0.12), Vector3(0, top + 0.004, panel_z + 0.163)), Vector3(wide * 0.98, 0.02, 0.012), ORANGE)
-	k.box(Transform3D(face, Vector3(0, top - 0.14, panel_z + 0.085)), Vector3(wide * 0.36, 0.15, 0.015), glow, true)
+	k.box(Transform3D(face, Vector3(0, top - 0.14, panel_z + 0.085)), Vector3(wide * 0.38, 0.17, 0.012), glow, true) # a bright edge
+	k.box(Transform3D(face, Vector3(0, top - 0.14, panel_z + 0.087)), Vector3(wide * 0.36, 0.155, 0.015), screen, true)
 	# Stick on the right, throttle on the left, where the hands rest
 	k.beam(Vector3(0.26, shelf, z - 0.36), Vector3(0.24, hips + 0.25, z - 0.37), 0.035, trim)
 	k.box(X.translated(Vector3(0.24, hips + 0.26, z - 0.37)), Vector3(0.05, 0.10, 0.05), soft)
@@ -598,48 +630,18 @@ static func _build_condor(k: MeshKit, open := false) -> ArrayMesh:
 	return k.commit()
 
 
-## Seen from inside, with the pilot's eye at the origin.
-static func _build_cockpit(k: MeshKit) -> ArrayMesh:
-	var accent := ORANGE
-	var X := Transform3D.IDENTITY
-	var panel := Color(0.42, 0.47, 0.56)
-	var screen := Color(0.04, 0.17, 0.24)
-	var glow := Color(0.40, 0.72, 0.82)
-	var amber := Color(0.85, 0.50, 0.16)
-	k.box(X.translated(Vector3(0, -0.52, -1.06)), Vector3(0.86, 0.035, 0.22), panel)
-	k.box(X.translated(Vector3(0, -0.498, -1.15)), Vector3(0.86, 0.01, 0.016), accent)
-	# The front wall goes down to a floor, which shows at a wide field of view
-	k.box(X.translated(Vector3(0, -0.98, -1.02)), Vector3(2.0, 0.90, 0.08), Color(0.31, 0.36, 0.44))
-	k.box(X.translated(Vector3(0, -1.45, -0.1)), Vector3(2.2, 0.06, 2.0), Color(0.30, 0.34, 0.42))
-	for n in 4: # treads
-		k.box(X.translated(Vector3(0, -1.41, -0.78 + n * 0.16)), Vector3(0.7, 0.02, 0.05), panel)
-	k.box(X.translated(Vector3(0, -0.655, -0.977)), Vector3(0.42, 0.20, 0.01), screen, true) # behind the radar
-	k.mirror = true
-	k.box(X.translated(Vector3(0.325, -0.625, -0.977)), Vector3(0.17, 0.12, 0.01), screen, true)
-	for n in 4: # a small readout
-		k.box(X.translated(Vector3(0.27 + 0.035 * n, -0.668 + 0.012 * (n % 3 + 1), -0.970)), Vector3(0.018, 0.024 * (n % 3 + 1), 0.004), glow, true)
-	for n in 4:
-		k.box(X.translated(Vector3(0.265 + 0.04 * n, -0.712, -0.970)), Vector3(0.020, 0.014, 0.012), amber if n == 1 else glow, true)
-	k.beam(Vector3(0.83, -0.60, -0.95), Vector3(0.83, -0.60, 0.4), 0.014, glow, true)
-	k.box(X.translated(Vector3(1.02, -1.05, -0.1)), Vector3(0.06, 0.80, 2.0), Color(0.34, 0.39, 0.48)) # side wall
-	k.beam(Vector3(0.98, -1.36, -0.96), Vector3(0.98, -1.36, 0.6), 0.02, amber, true)
-	k.box(Transform3D(Basis(Vector3.RIGHT, 0.7), Vector3(0.24, -1.26, -0.86)), Vector3(0.18, 0.03, 0.24), panel) # pedal
-	k.box(Transform3D(Basis(Vector3.RIGHT, 0.7), Vector3(0.24, -1.245, -0.85)), Vector3(0.12, 0.03, 0.16), DARK)
-	k.box(Transform3D(Basis(Vector3.UP, -0.3), Vector3(0.62, -0.55, -0.96)), Vector3(0.46, 0.035, 0.24), panel)
-	k.box(Transform3D(Basis(Vector3.UP, -0.3) * Basis(Vector3.RIGHT, -0.25), Vector3(0.62, -0.68, -0.90)), Vector3(0.3, 0.13, 0.01), screen, true)
-	k.box(X.translated(Vector3(0.92, -0.64, -0.2)), Vector3(0.22, 0.16, 1.7), SHADE)
-	k.box(X.translated(Vector3(0.86, -0.55, -0.3)), Vector3(0.04, 0.02, 1.2), accent)
-	k.mirror = false
-	k.loft([MeshKit.ring(-6.4, 0, -1.8, 0.25, 0.2), MeshKit.ring(-4.6, 0, -1.65, 0.85, 0.5), MeshKit.ring(-1.6, 0, -1.35, 1.3, 0.7)], HULL)
-	return k.commit()
-
-
-## The canopy's frame as the pilot sees it, with the hinge at zero.
-static func _build_frame(k: MeshKit) -> ArrayMesh:
+## The canopy's frame as the pilot sees it, measured from the eye with the hinge
+## at zero. It stands on the hull's edges and leaves the middle of the view free.
+static func _build_frame(k: MeshKit, stats: ShipStats) -> ArrayMesh:
+	const SLANT := 0.84 # keeps the front posts upright on screen, outside the gauges
 	var hinge := Vector3(0, 0, FRAME_HINGE)
 	var corner := Vector3(0.52, 0.78, -0.62) - hinge
+	var foot := 0.6 # how far ahead of the eye the posts stand
+	for n in 8:
+		foot = canopy_size(stats.id, stats.eye.z - foot).x * 0.5 / SLANT
+	var ahead := stats.eye.z - foot
 	k.mirror = true
-	k.beam(Vector3(0.88, -0.58, -1.05) - hinge, corner, 0.04, SHADE)
+	k.beam(Vector3(foot * SLANT, decking(stats.id, ahead) - 0.05 - stats.eye.y, -foot) - hinge, corner, 0.03, SHADE)
 	k.beam(corner, Vector3(0.46, 0.82, 0.5) - hinge, 0.04, SHADE)
 	k.mirror = false
 	k.beam(corner + Vector3(0.02, 0, 0), Vector3(-0.54, 0.78, -0.62) - hinge, 0.04, SHADE)

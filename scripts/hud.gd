@@ -162,10 +162,8 @@ func _draw() -> void:
 		_help()
 
 
-## Black bars, the blink into the helmet, and how to skip.
+## Black bars, and how to skip.
 func _film(scene: Boarding) -> void:
-	if scene.dark > 0.0:
-		draw_rect(Rect2(Vector2.ZERO, size), Color(0.0, 0.01, 0.02, scene.dark))
 	var bar := 84.0 * smoothstep(0.0, 0.4, scene.time) * (1.0 - smoothstep(Boarding.INSIDE, Boarding.INSIDE + 0.7, scene.time))
 	_bars(bar, true)
 

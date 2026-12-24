@@ -8,7 +8,7 @@ extends Node3D
 const WALK := 2.6 ## seconds each part takes
 const CLIMB := 2.2
 const ENTER := 1.5
-const DIVE := 1.4
+const DIVE := 1.9
 const CROUCHED := 0.24 ## parts of ENTER: lowest before the hop, feet off, in the seat
 const PUSHED := 0.38
 const LANDED := 0.82
@@ -31,7 +31,6 @@ const FIT := {
 var time := 0.0
 var inside := false ## the picture is the pilot's own from here on
 var power := 0.0 ## how far the HUD has started up
-var dark := 0.0 ## the moment the camera passes into the helmet
 var view := Transform3D.IDENTITY ## the camera, in the ship's space
 var lens := LENS
 var leaving := false
@@ -98,10 +97,9 @@ func advance(dt: float) -> bool:
 	else:
 		_enter(minf((t - WALK - CLIMB) / ENTER, 1.0))
 	_place_camera(t)
-	dark = (1.0 - smoothstep(0.12, 0.34, INSIDE - t) if t < INSIDE else 1.0 - smoothstep(0.0, 0.25, t - INSIDE)) if _settings.cockpit_view else 0.0
+	_figure.visible = not _settings.cockpit_view or t < INSIDE - 0.6 # out of the picture by then
 	if t >= INSIDE and not inside:
 		inside = true
-		_figure.visible = not _settings.cockpit_view
 		_model.set_cockpit_view(_settings.cockpit_view)
 	var shut := clampf((t - INSIDE - 0.1) / 0.75, 0.0, 1.0)
 	_model.open_canopy(1.0 - shut * shut * (3.0 - 2.0 * shut))
@@ -288,18 +286,21 @@ func _place_camera(t: float) -> void:
 		lens = LENS + 6.0 * hop
 		return
 	var dive := smoothstep(0.0, 1.0, minf((seen - CLIMB - ENTER) / DIVE, 1.0))
-	if _settings.cockpit_view: # round to the pilot's side and in through the helmet
-		if t >= INSIDE:
-			view = Transform3D(Basis.IDENTITY, _stats.eye)
-			var settle := clampf((t - INSIDE) / 0.8, 0.0, 1.0)
-			view.basis = Basis(Vector3.RIGHT, 0.22 * sin(settle * PI) * (1.0 - settle * 0.5)) # eyes follow the canopy down
-			var knock := t - INSIDE - 0.82
-			if knock > 0.0:
-				view.origin.y += -0.02 * exp(-knock * 9.0) * cos(knock * 40.0)
-		else:
-			var spot := second.bezier_interpolate(_head + Vector3(-1.9, 0.75, -1.1), _head + Vector3(-1.0, 0.2, 0.35), _head, dive)
-			var look := Vector3(0, 0, -1.0) * smoothstep(0.35, 0.95, dive) * 3.0
-			_look(spot, _head + look)
+	if _settings.cockpit_view: # round the pilot's shoulder and into their place, all in one shot
+		# The way ends going sideways, level with the pilot and facing ahead, so
+		# that the pilot slips out of the picture before the camera reaches them.
+		var eye := _stats.eye
+		var spot := second.bezier_interpolate(_head + Vector3(-2.3, 1.0, -1.1), eye + Vector3(-1.5, 0.15, 0.10), eye, dive)
+		var turned := smoothstep(0.02, 0.86, dive)
+		var at := _head - spot
+		var yaw := lerpf(atan2(-at.x, -at.z), 0.0, turned) # the pilot is to the right all the way
+		var pitch := lerpf(atan2(at.y, Vector2(at.x, at.z).length()), 0.0, turned)
+		var settle := clampf((t - INSIDE + 0.15) / 1.0, 0.0, 1.0)
+		pitch += 0.16 * pow(sin(settle * PI), 2.0) # eyes follow the canopy down
+		view = Transform3D(Basis.from_euler(Vector3(pitch, yaw, 0)), spot)
+		var knock := t - INSIDE - 0.82
+		if knock > 0.0:
+			view.origin.y -= 0.02 * exp(-knock * 9.0) * sin(knock * 40.0)
 	else: # back out and round behind the ship
 		var chase := _stats.chase
 		var out := smoothstep(0.0, 1.0, clampf((seen - CLIMB - ENTER) / (DIVE + START_UP * 0.75), 0.0, 1.0))
@@ -395,9 +396,3 @@ func _build_deck(fit: Dictionary, base: Vector3) -> void:
 	lamp.light_energy = 1.6
 	lamp.omni_range = 9.0
 	_deck.add_child(lamp)
-	var glow := OmniLight3D.new() # inside the cockpit
-	glow.position = _head + Vector3(0, 0.25, -0.45)
-	glow.light_color = Color(0.85, 0.95, 1.0)
-	glow.light_energy = 1.3
-	glow.omni_range = 2.2
-	_deck.add_child(glow)

@@ -71,7 +71,7 @@ func _run() -> void:
 	check(scene.time == held and main.menu.page == "pause", "pausing holds the scene")
 	main._resume()
 	await until(func() -> bool: return scene.inside, 30)
-	check(s._models[0].cockpit.visible and not s._models[0]._outside.visible, "then the view is from the seat")
+	check(s._models[0].inside and s._models[0].hull.visible, "then the view is from the seat, in the same ship")
 	await until(func() -> bool: return s.boarding == null, 20)
 	check(s.boarding == null and s._models[0]._canopy == null, "the canopy is sealed")
 	await process_frame
@@ -102,7 +102,7 @@ func _run() -> void:
 	await until(func() -> bool: return s.boarding == null, 20)
 	await process_frame
 	await process_frame
-	check(s._models[0]._outside.visible and not s._models[0].cockpit.visible, "the chase view shows the ship")
+	check(not s._models[0].inside and s._models[0]._seat == null, "the chase view shows the ship closed")
 	check(s.mine().flight.velocity.length() > 50.0, "the ship is thrown off the deck")
 	await save("board_after")
 
@@ -112,6 +112,45 @@ func _run() -> void:
 	main._leave()
 	await wait(0.3)
 	check(s.boarding == null and main.menu.page == "title" and s.get_children().all(func(n: Node) -> bool: return not n is Boarding), "leaving clears it away")
+
+	# From the seat it is one shot: no jump, and the pilot is out of the picture
+	# before they are taken away
+	main.settings.cockpit_view = true
+	for id in ShipStats.IDS:
+		var guns: Array[String] = ["pulse"]
+		var stats := ShipStats.by_id(id)
+		var model := ShipModel.new(stats, guns, {}, true)
+		root.add_child(model)
+		var b := Boarding.new(stats, Skins.BY_SHIP[id][0], model, main.sounds, main.settings)
+		root.add_child(b)
+		var turn := 0.0
+		var move := 0.0
+		var seen := false # the pilot, at the widest view and on a wide screen
+		var gone_at := 0.0
+		var back := false
+		var before := b.view
+		while b.advance(1.0 / 60.0):
+			if b.time > Boarding.WALK + 0.05:
+				turn = maxf(turn, before.basis.get_rotation_quaternion().angle_to(b.view.basis.get_rotation_quaternion()))
+				move = maxf(move, before.origin.distance_to(b.view.origin))
+			before = b.view
+			if b.time > Boarding.INSIDE - Boarding.DIVE and b._figure.visible:
+				seen = false
+				for part: MeshInstance3D in b._figure.get_children():
+					for corner in 8:
+						var at: Vector3 = b.view.affine_inverse() * part.transform * part.mesh.get_aabb().get_endpoint(corner)
+						if at.z < -0.1 and absf(at.y / at.z) < tan(deg_to_rad(b.lens * 0.5)) and absf(at.x / at.z) < tan(deg_to_rad(b.lens * 0.5)) * 1.78:
+							seen = true
+				if seen:
+					back = back or gone_at > 0.0
+				elif gone_at == 0.0:
+					gone_at = b.time
+		check(turn < deg_to_rad(4.0) and move < 0.12, "%s: one smooth shot (%.1f degrees and %.2f m a frame at most)" % [id, rad_to_deg(turn), move])
+		check(not seen and gone_at > 0.0 and not back, "%s: the pilot leaves the picture once (%.2f s before the seat)" % [id, Boarding.INSIDE - gone_at])
+		var frame := b.view
+		check(frame.is_equal_approx(Transform3D(Basis.IDENTITY, stats.eye)) or frame.origin.distance_to(stats.eye) < 0.002, "%s: it ends where play begins" % id)
+		b.queue_free()
+		model.queue_free()
 
 	# Every ship: feet and hands stay within reach, and the pilot ends up in the seat
 	for id in ShipStats.IDS:
