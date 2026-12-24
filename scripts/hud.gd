@@ -6,6 +6,7 @@ const RING := 330.0 ## radius of the curved gauges
 const STICK_RADIUS := 170.0
 const RADAR_RANGE := 1600.0
 const LINE := 3.0
+const RUSH: Array[String] = ["", "BOOSTED ", "SUPER "] ## before the name of a trick, by how fast it was
 const FRIEND := Color("7be08f")
 
 var session: Session
@@ -65,9 +66,9 @@ func hit_marker(kill: bool) -> void:
 
 
 ## Points earned by flying low.
-func trick(kind: String, points: int, times: int, boosted := false) -> void:
+func trick(kind: String, points: int, times: int, rush := 0) -> void:
 	var name: String = {"close": "CLOSE CALL", "thread": "THREADED", "wall": "WALL KISS", "ground": "GROUND KISS"}[kind]
-	_tricks.push_front({"text": "%s%s  +%d" % ["BOOSTED " if boosted else "", name, points], "big": kind == "thread", "times": times, "age": 0.0})
+	_tricks.push_front({"text": "%s%s  +%d" % [RUSH[rush], name, points], "big": kind == "thread" or rush == 2, "times": times, "age": 0.0})
 	if _tricks.size() > 3:
 		_tricks.pop_back()
 	_score_bump = 1.0
@@ -465,7 +466,7 @@ func _score() -> void:
 		_text(Vector2(x, 164), "COMBO x%d" % low.combo_times(), 36, Ui.ORANGE, 0.0, Ui.TITLE)
 		_bar(x, 174, 150, 8, low.combo_left / LowRun.COMBO_SECONDS, Ui.ORANGE)
 	elif low.skimming:
-		_text(Vector2(x, 158), "BOOSTED SKIMMING" if low.boosted else "SKIMMING", 28, Ui.ICE)
+		_text(Vector2(x, 158), RUSH[low.rush] + "SKIMMING", 28, Ui.ICE)
 
 
 ## The canyons around the ship, seen from above with the nose pointing up.

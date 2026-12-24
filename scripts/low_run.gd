@@ -7,8 +7,9 @@ extends RefCounted
 
 const NEAR := 14.0 ## metres between hull and rock that count as a near miss
 const FAST := 150.0 ## m/s; slower passes earn nothing
-const BOOSTED := 50.0 ## m/s above the ship's top speed without boost that earn the bonus
-const BOOST_BONUS := 1.5
+const BOOSTED := 50.0 ## m/s above the ship's top speed without boost, where the bonus starts
+const SUPER := 1.3 ## how much more top boost speed pays than the best boosted trick
+const AT_TOP := 0.98 ## share of the boost speed that counts as top; steering always costs a little
 const TOUCH := 0.35 ## a hull this close has hit
 const COMBO_SECONDS := 4.0
 const MOST_COMBO := 5
@@ -22,9 +23,10 @@ var score := 0.0
 var combo := 0 ## tricks in a row
 var combo_left := 0.0 ## seconds until it runs out
 var skimming := false
-var boosted := false ## fast enough for the bonus right now
+var rush := 0 ## how the ship is flying right now: 1 boosted, 2 at top boost speed
 
-var _bonus_from := INF ## m/s
+var _cruise := INF ## the ship's top speed without boost, m/s
+var _top := INF ## and with it
 var _passes := {} ## whole-world foot of an obstacle -> what has happened there
 var _ground_min := INF ## closest so far in this pass of ground or wall
 var _ground_speed := 0.0
@@ -59,7 +61,7 @@ func crash() -> void:
 	combo = 0
 	combo_left = 0.0
 	skimming = false
-	boosted = false
+	rush = 0
 	_skim_time = 0.0
 	_stunned = 0.0
 	_passes.clear()
@@ -79,9 +81,9 @@ func bumped() -> void:
 
 
 ## One physics step, from one place of the ship to the next in moved metres.
-## `cruise` is the ship's top speed without boost.
-## Returns the tricks finished in it: {"kind", "points", "closeness", "combo", "boosted"}.
-func step(from: Vector3, to: Vector3, land: Surface, radius: float, dt: float, cruise := INF) -> Array[Dictionary]:
+## `cruise` and `top` are the ship's top speeds without and with boost.
+## Returns the tricks finished in it: {"kind", "points", "closeness", "combo", "rush"}.
+func step(from: Vector3, to: Vector3, land: Surface, radius: float, dt: float, cruise := INF, top := INF) -> Array[Dictionary]:
 	var out: Array[Dictionary] = []
 	combo_left = maxf(combo_left - dt, 0.0)
 	if combo_left <= 0.0:
@@ -92,13 +94,14 @@ func step(from: Vector3, to: Vector3, land: Surface, radius: float, dt: float, c
 	var length := travel.length()
 	if length < 0.01 or length > 60.0: # standing, or set down somewhere new
 		skimming = false
-		boosted = false
+		rush = 0
 		_passes.clear()
 		_ground_min = INF
 		return out
 	var speed := length / dt
-	_bonus_from = cruise + BOOSTED
-	boosted = _is_boosted(speed)
+	_cruise = cruise
+	_top = top
+	rush = rush_at(speed)
 	var forward := travel / length
 	_obstacles(from, to, forward, length, speed, land, radius, out)
 	_ground(to, forward, speed, land, radius, dt, out)
@@ -207,7 +210,7 @@ func _ground(at: Vector3, forward: Vector3, speed: float, land: Surface, radius:
 		_skim_time += dt
 		if _skim_time > SKIM_AFTER:
 			skimming = true
-			score += SKIM_POINTS * speed / 300.0 * dt * (BOOST_BONUS if boosted else 1.0)
+			score += SKIM_POINTS * minf(speed, _cruise) / 300.0 * dt * bonus(speed)
 	else:
 		_skim_time = 0.0
 	var nearest := under * g.y
@@ -248,19 +251,29 @@ func _ground(at: Vector3, forward: Vector3, speed: float, land: Surface, radius:
 		_ground_wait = 1.5
 
 
-static func _quick(speed: float) -> float:
-	return clampf((speed - FAST) / 550.0, 0.0, 1.0)
+## Beyond normal top speed only the bonus grows, so that it is all the difference.
+func _quick(speed: float) -> float:
+	return clampf((minf(speed, _cruise) - FAST) / 550.0, 0.0, 1.0)
 
 
-func _is_boosted(speed: float) -> bool:
-	return speed >= _bonus_from - 0.01 # speeds are worked out from places, so never exact
+func rush_at(speed: float) -> int:
+	if speed >= _top * AT_TOP:
+		return 2
+	return int(speed >= _cruise + BOOSTED - 0.01) # speeds are worked out from places, so never exact
+
+
+## What a trick is multiplied by: 10% over normal top speed pays 10% more, and so on.
+func bonus(speed: float) -> float:
+	match rush_at(speed):
+		1: return speed / _cruise
+		2: return _top / _cruise * SUPER
+	return 1.0
 
 
 ## `speed` is that at the closest point, so that is where the boost has to be on.
 func _pay(kind: String, base: float, closeness: float, speed: float) -> Dictionary:
 	combo += 1
 	combo_left = COMBO_SECONDS
-	var fast := _is_boosted(speed)
-	var points := roundi(base * (BOOST_BONUS if fast else 1.0) / 10.0) * 10 * combo_times()
+	var points := roundi(base * bonus(speed) / 10.0) * 10 * combo_times()
 	score += points
-	return {"kind": kind, "points": points, "closeness": closeness, "combo": combo_times(), "boosted": fast}
+	return {"kind": kind, "points": points, "closeness": closeness, "combo": combo_times(), "rush": rush_at(speed)}
