@@ -61,6 +61,7 @@ class Pass:
 	var through := false ## hard parts are on opposite sides right now
 	var tight := INF ## metres to the nearer side while through
 	var threaded := false ## already paid for
+	var under := false ## with a part of it overhead
 	var called := false ## already paid for
 	var spoiled := false ## hit it
 
@@ -138,7 +139,7 @@ func step(from: Vector3, to: Vector3, land: Surface, shape: ShipShape, dt: float
 	if land.in_tunnel(to):
 		_deep += length
 	elif _deep > 0.0:
-		if _deep > DIVE:
+		if _deep > land.dive_pays_after():
 			out.append(_pay("dive", 500.0, 1.0, speed))
 		_deep = 0.0
 	if land.in_alley(to):
@@ -223,6 +224,7 @@ func _obstacles(from: Vector3, to: Vector3, forward: Vector3, length: float, spe
 		if sides or under:
 			p.through = true
 			p.tight = minf(p.tight, maxf(minf(left, rightward) if sides else INF, 0.0))
+			p.under = under
 			if under:
 				p.tight = minf(p.tight, maxf(above, 0.0))
 		if closest < p.closest:
@@ -240,7 +242,7 @@ func _obstacles(from: Vector3, to: Vector3, forward: Vector3, length: float, spe
 				p.threaded = true
 				p.called = true
 				var tight := 1.0 - clampf(minf(p.tight, p.closest) / 60.0, 0.0, 1.0)
-				out.append(_pay("thread", 200.0 + 100.0 * tight + 100.0 * _quick(p.speed), tight, p.speed))
+				out.append(_pay("drill" if o.kind == "drill" and p.under else "digger" if o.kind == "digger" else "thread", 200.0 + 100.0 * tight + 100.0 * _quick(p.speed), tight, p.speed))
 			elif not p.called and p.closest < NEAR and closest > p.closest + 3.0 and p.speed > FAST:
 				p.called = true
 				var tight := 1.0 - clampf(p.closest / NEAR, 0.0, 1.0)

@@ -69,8 +69,9 @@ func hit_marker(kill: bool) -> void:
 func trick(kind: String, points: int, times: int, rush := 0) -> void:
 	var name: String = {"close": "CLOSE CALL", "thread": "THREADED", "wall": "WALL KISS", "ground": "GROUND KISS", "turret": "TURRET DESTROYED", "port": "EXHAUST PORT HIT", "crystal": "SUN CRYSTAL SHATTERED", "dive": "DEEP DIVE",
 		"rex": "JAWS DODGED", "rex_down": "T. REX DOWN", "flock": "FLOCK SCATTERED", "geyser": "GEYSER RIDE", "outrun": "BLAST OUTRUN",
-		"roll": "BARREL ROLL", "trick_roll": "TRICK ROLL", "traffic": "RUSH HOUR", "alley": "BACK ALLEY", "getaway": "GETAWAY CAR STOPPED"}[kind]
-	_tricks.push_front({"text": "%s%s  +%d" % [RUSH[rush], name, points], "big": kind in ["thread", "trick_roll", "turret", "port", "crystal", "dive", "alley", "getaway", "rex", "rex_down", "outrun"] or rush == 2, "times": times, "age": 0.0})
+		"roll": "BARREL ROLL", "trick_roll": "TRICK ROLL", "traffic": "RUSH HOUR", "alley": "BACK ALLEY", "getaway": "GETAWAY CAR STOPPED",
+		"drill": "UNDER THE DRILL", "digger": "THROUGH THE DIGGER", "breach": "BLASTED THROUGH", "maw": "TENTACLES DODGED"}[kind]
+	_tricks.push_front({"text": "%s%s  +%d" % [RUSH[rush], name, points], "big": kind in ["thread", "trick_roll", "turret", "port", "crystal", "dive", "alley", "getaway", "rex", "rex_down", "outrun", "drill", "digger", "breach", "maw"] or rush == 2, "times": times, "age": 0.0})
 	if _tricks.size() > 3:
 		_tricks.pop_back()
 	_score_bump = 1.0
@@ -133,7 +134,9 @@ func _draw() -> void:
 			_turret_warning(mid)
 			if session.land is Cretaceous:
 				_asteroid(mid, session.land.impact)
-				_predator()
+				_predator(session.wilds.warned, session.wilds.hunter, "T. REX")
+			elif session.land is Mine and not session.perils.gripped:
+				_predator(session.perils.warned, session.perils.lair, "THE MAW")
 			_callouts(mid)
 		elif session.duel.practice:
 			_gate_marker(mid)
@@ -589,20 +592,19 @@ func _asteroid(mid: Vector2, impact: Impact) -> void:
 		_text(Vector2(mid.x, y + 54), "%s  BOOST     SAFE IN %d" % [session.controls.hint("boost"), ceili(Impact.SECONDS[Impact.Phase.CHASE] - impact.time)], 26, Ui.WHITE, 0.5)
 
 
-## Where something with teeth is about to come out of the trees.
-func _predator() -> void:
-	var wilds := session.wilds
-	if wilds.warned <= 0.0:
+## Where something with teeth is waiting: `whole` in whole-world metres, `left` seconds before one is there.
+func _predator(left: float, whole: Vector3, title: String) -> void:
+	if left <= 0.0:
 		return
-	var at := wilds.hunter - session.land.shift()
+	var at := whole - session.land.shift()
 	var spot: Variant = _on_screen(at)
 	if spot == null:
 		return
 	var blink := fmod(Time.get_ticks_msec() / 1000.0, 0.2) < 0.12
-	var wide := 54.0 + 60.0 * wilds.warned
+	var wide := 54.0 + 60.0 * left
 	for turn: float in [0.25, 1.75, 3.35, 4.9]:
 		draw_arc(spot, wide, turn, turn + 1.0, 16, Color(Ui.RED, 0.95 if blink else 0.55), 6.0, true)
-	_text(spot + Vector2(0, -wide - 16), "T. REX", 34, Ui.RED, 0.5, Ui.TITLE)
+	_text(spot + Vector2(0, -wide - 16), title, 34, Ui.RED, 0.5, Ui.TITLE)
 
 
 ## Names each trick high above the aim, clear of the warnings.

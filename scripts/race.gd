@@ -31,6 +31,7 @@ var crashes: Array[int] = []
 var dropped: Array[int] = [] ## times out by falling behind
 var runs: Array[LowRun] = []
 var guards: Array[Turrets] = []
+var perils := Perils.new() ## for the player here too
 var wilds := Wilds.new() ## for the player here: AIs know no way to outrun a blast
 var _reports: Array[Array] = [] ## host: what guests said of their own end
 
@@ -121,6 +122,8 @@ func place_fighters() -> void:
 		land.broken.clear()
 	if land is Cretaceous:
 		wilds.reset(land)
+	if land is Mine:
+		perils.reset(land)
 	if land is Megacity:
 		land.keep_free(land.spawn.origin, 0.0)
 
@@ -196,6 +199,15 @@ func _step_world(dt: float) -> void:
 			_earn(i, from, dt)
 	if seat >= 0 and land is Cretaceous and phase == Phase.FIGHT:
 		for e in wilds.step(fighters[seat], land as Cretaceous, runs[seat], dt, shots, seat):
+			e.who = seat
+			events.append(e)
+		if fighters[seat].is_alive():
+			points[seat] = runs[seat].score
+	if seat >= 0 and land is Mine and phase == Phase.FIGHT:
+		for e in perils.step(fighters[seat], land as Mine, runs[seat], dt):
+			if e.type == "destroyed":
+				_lose(seat, "eaten")
+				continue
 			e.who = seat
 			events.append(e)
 		if fighters[seat].is_alive():
@@ -375,7 +387,7 @@ func hear(e: Dictionary) -> bool:
 			if not e.get("who") is int or fate[e.who] != "":
 				return false
 			var before := events.size()
-			_lose(e.who, e.why if e.get("why") in ["crash", "shot", "gap", "left"] else "crash")
+			_lose(e.who, e.why if e.get("why") in ["crash", "shot", "eaten", "gap", "left"] else "crash")
 			events.resize(before)
 		"break":
 			phase = Phase.BREAK

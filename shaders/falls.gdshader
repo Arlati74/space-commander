@@ -1,6 +1,6 @@
 shader_type spatial;
 render_mode unshaded, blend_mix, cull_disabled, depth_draw_never, shadows_disabled;
-// Falling water. UV is metres across and up.
+// Falling water, or molten metal where the vertices have a colour. UV is metres across and up.
 uniform vec3 light : source_color = vec3(1.0);
 
 float roll(float n) {
@@ -15,4 +15,8 @@ void fragment() {
 	float side = 0.55 + 0.45 * roll(floor(UV.x / 5.0) + 9.0);
 	ALBEDO = mix(vec3(0.42, 0.82, 0.88), vec3(0.95, 1.0, 1.0), streak) * light;
 	ALPHA = clamp(0.38 * side + streak * 0.45, 0.0, 0.9);
+	if (COLOR.b < 0.9) {
+		ALBEDO = mix(pow(COLOR.rgb, vec3(2.2)) * 0.9, vec3(1.5, 1.05, 0.45), streak * side);
+		ALPHA = 0.96;
+	}
 }

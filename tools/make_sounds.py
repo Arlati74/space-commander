@@ -467,9 +467,18 @@ def rumble():
     return finish(soft(y, 1.8), -1.0, fout=0.9)
 
 
+def siren():
+    """Blasting: a horn that climbs and falls, twice."""
+    t = times(1.15)
+    f = 420 + 300 * np.sin(np.pi * ((t / 0.55) % 1.0)) ** 2
+    y = tone(f, (1, 0.6, 0.5, 0.3, 0.2)) + 0.6 * tone(f * 1.007, (1, 0.5, 0.3))
+    y *= np.minimum(1, t / 0.03) * np.minimum(1, (1.15 - t) / 0.12)
+    return finish(echo(soft(y, 1.8), 0.17, 0.3), -4.0, fout=0.05)
+
+
 SOUNDS = [step, canopy, latch, power, engine_loop, boost_loop, pulse, repeater, cannon, scatter, shield_hit, hull_hit,
           hit_confirm, impact, explosion, crash, lock_warning, count, go, ui_move, ui_accept,
-          ui_back, win, lose, whoosh, combo, alarm, locked, turret, roar, screech, rumble]
+          ui_back, win, lose, whoosh, combo, alarm, locked, turret, roar, screech, rumble, siren]
 
 
 def write(name, x):

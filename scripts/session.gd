@@ -39,6 +39,7 @@ var race: Race ## the same as `duel` while racing low, else null
 var low := LowRun.new() ## points for daring, while flying low
 var turrets := Turrets.new() ## what shoots at whoever flies low over the battle station
 var wilds := Wilds.new() ## what the Cretaceous does to whoever flies there
+var perils := Perils.new() ## and what the mined moon does
 var places: Array[Transform3D] = [] ## every ship, smoothed for drawing
 var watching := -1 ## a team mate to follow after being shot down; for a spectator, any ship
 var boarding: Boarding ## the opening scene, while it lasts
@@ -174,6 +175,7 @@ func begin_online(spec: Dictionary) -> void:
 			low = race.runs[seat]
 			turrets = race.guards[seat]
 			wilds = race.wilds
+			perils = race.perils
 	else:
 		match_up = Duel.new(world.arena, everyone, spec.seed)
 	match_up.wins = spec.wins
@@ -236,6 +238,7 @@ func end() -> void:
 		low = LowRun.new()
 		turrets = Turrets.new()
 		wilds = Wilds.new()
+		perils = Perils.new()
 	else:
 		_keep_run()
 	land = null
@@ -312,6 +315,8 @@ func _rearm() -> void:
 		land.broken.clear()
 	if land is Cretaceous:
 		wilds.reset(land)
+	if land is Mine:
+		perils.reset(land)
 
 
 func gate_position() -> Vector3:
@@ -420,6 +425,10 @@ func _step_match(dt: float) -> void:
 		for event in wilds.step(mine(), land, low, dt, duel.shots, me):
 			if event.type == "trick":
 				event.who = me
+			_show_event(event)
+	if land is Mine:
+		for event in perils.step(mine(), land, low, dt):
+			event.who = me
 			_show_event(event)
 	if land:
 		_step_low(from, dt)
@@ -640,6 +649,8 @@ func _process(dt: float) -> void:
 	var flight := mine().flight
 	if world.view is StationView:
 		world.view.turrets = turrets
+	if land is Mine:
+		world.view.show_grip(perils, places[me] if me >= 0 else Transform3D.IDENTITY, flight.stats.collision_radius)
 	world.view.follow(camera.position, flight.velocity if flying() and boarding == null else Vector3.ZERO)
 	var engines := boarding == null or boarding.power > 0.0
 	sounds.set_engine(running and flying() and engines, clampf(flight.acceleration.length() / flight.stats.accel_forward, 0, 1), flight.boosting, dt)
@@ -782,7 +793,7 @@ func _show_event(e: Dictionary) -> void:
 				low.crash()
 				var record := run > settings.best_run_on(land.planet) and run > 500.0
 				var high := roundi(low.score) > settings.best_score_on(land.planet) and low.score > 500.0
-				var text := ("NEW BEST RUN  %.1f KM" if record else "SHOT DOWN AFTER %.1f KM" if e.get("shot") else "CRASHED AFTER %.1f KM") % (run / 1000.0)
+				var text := ("NEW BEST RUN  %.1f KM" if record else "SHOT DOWN AFTER %.1f KM" if e.get("shot") else "EATEN AFTER %.1f KM" if e.get("eaten") else "CRASHED AFTER %.1f KM") % (run / 1000.0)
 				if high:
 					text += "   -   NEW BEST SCORE  %d" % roundi(low.score)
 				_hud.toast(text, Ui.ORANGE if record or high else Ui.RED, WRECK_SECONDS)
@@ -800,6 +811,24 @@ func _show_event(e: Dictionary) -> void:
 			_effects.sparks(e.at, Vector3.ZERO, Color(1.0, 0.55, 0.25), 24, 90.0, 1.4, 0.8)
 			sounds.play("roar", ear.distance_to(e.at) * 0.15, 0.7)
 			controls.rumble(0.5, 0.3, 0.5)
+		"siren":
+			sounds.play("siren", ear.distance_to(e.at) * 0.08)
+			_hud.toast("BLASTING: THE WALL WILL OPEN", Ui.ORANGE, 1.6)
+		"blown":
+			_effects.blast(e.at, Vector3.ZERO, 13.0, land)
+			sounds.play("explosion", ear.distance_to(e.at) * 0.12, 0.75)
+			sounds.play("rumble", 200.0, 1.4)
+			controls.rumble(0.7, 0.5, 0.6)
+			_shake = maxf(_shake, 0.8)
+		"stirred":
+			sounds.play("roar", ear.distance_to(e.at) * 0.12, 0.55)
+			controls.rumble(0.35, 0.1, 0.5)
+		"seized":
+			_hud.shout("IT HAS YOU", Ui.RED, 1.3)
+			sounds.play("roar", 0.0, 0.7)
+			sounds.play("impact", 0.0, 0.6)
+			controls.rumble(1.0, 0.7, Perils.SECONDS)
+			_shake = 1.2
 		"watched":
 			sounds.play("alarm")
 		"locked":
@@ -859,9 +888,9 @@ func _show_asteroid(what: String) -> void:
 func _tell_fate(who: int) -> void:
 	var why := race.fate[who]
 	if who == me:
-		_hud.toast({"crash": "YOU CRASHED", "shot": "SHOT DOWN", "gap": "LEFT BEHIND BY MORE THAN %d POINTS" % (race.limit[who] if race.solo else float(race.gap))}.get(why, "OUT"), Ui.RED, WRECK_WATCH)
+		_hud.toast({"crash": "YOU CRASHED", "shot": "SHOT DOWN", "eaten": "THE MAW ATE YOU", "gap": "LEFT BEHIND BY MORE THAN %d POINTS" % (race.limit[who] if race.solo else float(race.gap))}.get(why, "OUT"), Ui.RED, WRECK_WATCH)
 	else:
-		var text: String = {"crash": "%s CRASHED", "shot": "%s WAS SHOT DOWN", "gap": "%s WAS LEFT BEHIND"}.get(why, "%s IS OUT") % duel.fighters[who].title.to_upper()
+		var text: String = {"crash": "%s CRASHED", "shot": "%s WAS SHOT DOWN", "eaten": "%s WAS EATEN", "gap": "%s WAS LEFT BEHIND"}.get(why, "%s IS OUT") % duel.fighters[who].title.to_upper()
 		if duel.fighters.size() > 2:
 			_hud.feed(text, Ui.RED if duel.fighters[who].team == mine().team else Ui.ICE)
 		else:
@@ -1145,6 +1174,8 @@ func _place_camera(dt: float) -> void:
 			_shake = maxf(_shake, 0.75 * minf(blast.shelter, 1.0))
 		elif blast.chasing():
 			_shake = maxf(_shake, 0.42 * (1.0 - smoothstep(60.0, 700.0, blast.gap)))
+	if land is Mine and flying() and perils.gripped:
+		_shake = maxf(_shake, 0.55)
 	if not land and crash_age >= 0.0:
 		camera.fov = settings.fov
 	if land and flying(): # the view widens with speed

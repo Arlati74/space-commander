@@ -94,8 +94,8 @@ func _add_sky() -> void:
 	_sky_material = _material(load("res://shaders/real_day_sky.gdshader"), {"horizon": horizon, "zenith": zenith, "sun_light": Color(_real.sun), "sun": _sun, "cover": _real.cover, "noise": Style.texture("noise")})
 	_show_sky(dome, _sky_material)
 	var ball := SphereMesh.new()
-	ball.radius = 1100.0
-	ball.height = 2200.0
+	ball.radius = _look.get("moon_size", 1250.0) * 0.88
+	ball.height = ball.radius * 2.0
 	var pale := Color(_look.moon)
 	var tones := PackedColorArray([pale.darkened(0.55), pale.darkened(0.4), pale.darkened(0.2), pale, pale.lightened(0.3)])
 	var moon := _show(ball, _material(load("res://shaders/real_planet.gdshader"), {"colors": tones, "clouds": 0.0, "craters": 1.0, "haze": 0.45, "sky": zenith.lerp(horizon, 0.45), "noise": Style.texture("noise")}), _far)

@@ -114,13 +114,14 @@ func _tune() -> void:
 	pass
 
 
-## The land of a planet, the battle station, the drowned city, the megacity or the age of dinosaurs.
+## The land of a planet, the battle station, the drowned city, the megacity, the age of dinosaurs or the mined moon.
 static func make(seed_value: int, on := "mesa") -> Surface:
 	match on:
 		"station": return Station.new(seed_value, on)
 		"atlantis": return Atlantis.new(seed_value, on)
 		"megacity": return Megacity.new(seed_value, on)
 		"cretaceous": return Cretaceous.new(seed_value, on)
+		"jademoon": return Mine.new(seed_value, on)
 	return Surface.new(seed_value, on)
 
 
@@ -575,6 +576,11 @@ func in_alley(_at: Vector3) -> bool:
 ## In a tunnel below the ground.
 func in_tunnel(_at: Vector3) -> bool:
 	return false
+
+
+## Metres of tunnel in one go that pay when leaving it.
+func dive_pays_after() -> float:
+	return LowRun.DIVE
 
 
 ## Is there canyon here? For the little map.

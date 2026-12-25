@@ -54,6 +54,7 @@ var _water_material: ShaderMaterial
 var _scenery_material: ShaderMaterial
 var _falls_material: ShaderMaterial
 var _impact: ImpactView ## the asteroid, where there is one
+var _grip: GripView ## the arms of the maw, where there is one
 var _scenery := {} ## kind -> mesh
 var _fine_scenery := {} ## better meshes for chunks close by, if there are any
 var _mix: Array[Color] = [] ## second colours of plain and canyon bed
@@ -103,6 +104,9 @@ static func make(land: Surface) -> SurfaceView:
 	if land is Cretaceous:
 		view._impact = ImpactView.new(view, land)
 		view.add_child(view._impact)
+	if land is Mine:
+		view._grip = GripView.new(view._paint_material)
+		view.add_child(view._grip)
 	return view
 
 
@@ -157,7 +161,7 @@ func _add_sky() -> void:
 	moon.vertex_color_is_srgb = true
 	moon.disable_fog = true
 	var toward := Vector3(-_sun.x, 0.36, -_sun.z).normalized().rotated(Vector3.UP, 0.7)
-	var ball := MeshKit.globe(1250.0, 3, func(d: Vector3) -> Color:
+	var ball := MeshKit.globe(_look.get("moon_size", 1250.0), 3, func(d: Vector3) -> Color:
 		var lit := clampf(d.dot(_sun) * 1.4 + 0.75, 0.0, 1.0)
 		return sky.lerp(pale.darkened(0.12 + 0.14 * signf(noise.get_noise_3dv(d))), 0.75 * lit))
 	_show(ball, moon, _far).position = toward * 9000.0
@@ -166,6 +170,12 @@ func _add_sky() -> void:
 ## Metres up from where what flows is lava, on a planet whose rivers are water.
 func lava_above() -> float:
 	return 100.0 if _land is Cretaceous else 1e9
+
+
+## The arms that drag a ship down, while there are any.
+func show_grip(perils: Perils, ship: Transform3D, size: float) -> void:
+	if _grip:
+		_grip.show_grip(perils, ship, size, _land.shift())
 
 
 func show_arena(value: bool) -> void:
@@ -770,7 +780,7 @@ static func _curtain(into: Shape, part: Solid, foot: Vector3) -> void:
 	for c: Vector2 in [Vector2(-1, -1), Vector2(1, -1), Vector2(-1, 1), Vector2(1, 1), Vector2(-1, 1), Vector2(1, -1)]:
 		into.points.append(foot + part.a + part.basis * Vector3(c.x * part.box.x, c.y * part.box.y, 0))
 		into.normals.append(part.basis.z)
-		into.colors.append(Color.WHITE)
+		into.colors.append(Color.WHITE if part.glow < 0.5 else part.tint)
 		into.extra.append(Vector2(c.x * part.box.x + 200.0, c.y * part.box.y + 200.0))
 
 

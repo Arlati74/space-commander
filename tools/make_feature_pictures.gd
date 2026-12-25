@@ -22,6 +22,7 @@ func _run() -> void:
 		land.set_detailed(Style.realistic)
 		land.shape = shape.duplicate(true)
 		land.shape.busy = 1.0
+		land.shape.shaft = {}
 		var zone: String = "gorge" if "gorge" in args else "wood" if "wood" in args else "canyon"
 		for other: String in ["canyon", "gorge", "wood"]:
 			if other == "canyon" or land.shape.has(other):

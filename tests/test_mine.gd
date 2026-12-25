@@ -1,0 +1,197 @@
+extends SceneTree
+## The mined moon: the maw, the walls that are blown open, shafts and tunnels.
+## godot --headless --path . -s tests/test_mine.gd
+## Its canyons are flown in test_surface.gd -- jademoon.
+
+const DT := 1.0 / 60.0
+var failures := 0
+
+
+func check(ok: bool, what: String) -> void:
+	print("ok    " if ok else "FAIL  ", what)
+	failures += 0 if ok else 1
+
+
+func _initialize() -> void:
+	_seized(); _dodged(); _room_beside(); _breach(); _race(); _tunnels(); _starts()
+	print("%d failed" % failures)
+	quit(1 if failures else 0)
+
+
+func _find(kind: String, seed_value := 12) -> Array:
+	var land := Surface.make(seed_value, "jademoon") as Mine
+	land.shape = land.shape.duplicate(true)
+	land.shape.busy = 1.0
+	land.shape.canyon = {kind: 1.0}
+	land.shape.gorge = {}
+	land.shape.shaft = {}
+	land.shape.open = {}
+	var out := [land]
+	for n in 900:
+		for o in land.obstacles(Vector2i(n % 30 - 15, n / 30 - 15)):
+			if o.kind == kind:
+				out.append(o)
+	return out
+
+
+func _pilot(land: Surface) -> Fighter:
+	var pilot := Fighter.new("kestrel", ["pulse"] as Array[String], 0, "A")
+	pilot.retune(Surface.tuned("kestrel"))
+	pilot.reset(land.spawn)
+	return pilot
+
+
+## Flies straight past or into something, at `off` from its middle. Returns what was said.
+func _pass(land: Mine, o: Surface.Obstacle, off: Vector3, pilot: Fighter, run := LowRun.new(), seconds := 5.0) -> Array[Dictionary]:
+	land.shape.busy = 0.0 # with nothing else about
+	land.shape.spires = 0.0
+	land.shape.bridges = 0.0
+	land._near.clear()
+	land._near[Vector2i(floori(o.at.x / 480.0), floori(o.at.z / 480.0))] = [o] as Array[Surface.Obstacle]
+	var perils := Perils.new()
+	perils.reset(land)
+	o.alarm.at = INF
+	var way := land.canyon_ahead(o.at - land.shift(), Vector3.FORWARD, 60.0) - (o.at - land.shift())
+	way = Vector3(way.x, 0, way.z).normalized()
+	var middle := o.at + o.alarm.middle - land.shift() + way.cross(Vector3.UP) * off.x + Vector3(0, off.y, 0)
+	pilot.flight.position = middle - way * 900.0
+	pilot.flight.velocity = way * 380.0
+	pilot.flight.rotation = Basis.looking_at(way).get_rotation_quaternion()
+	var said: Array[Dictionary] = []
+	for t in int(seconds / DT):
+		Solid.clock += DT
+		if not perils.gripped:
+			pilot.flight.position += pilot.flight.velocity * DT
+		for e in perils.step(pilot, land, run, DT):
+			e.after = t * DT
+			said.append(e)
+	return said
+
+
+func _said(list: Array[Dictionary], type: String) -> Array[Dictionary]:
+	return list.filter(func(e: Dictionary) -> bool: return e.type == type)
+
+
+func _seized() -> void:
+	var found := _find("maw")
+	var land: Mine = found[0]
+	var pilot := _pilot(land)
+	var said := _pass(land, found[1], Vector3(20, 45, 0), pilot)
+	var seized := _said(said, "seized")
+	var eaten := _said(said, "destroyed")
+	check(_said(said, "stirred").size() == 1 and seized.size() == 1 and _said(said, "stirred")[0].after < seized[0].after - 1.5, "the maw stirs well before a ship is there, and seizes it")
+	check(eaten.size() == 1 and eaten[0].eaten and not pilot.is_alive() and absf(eaten[0].after - seized[0].after - Perils.SECONDS) < 0.1, "%.1f s later it is eaten" % Perils.SECONDS)
+	var mouth: Vector3 = found[1].at + found[1].alarm.middle - land.shift()
+	check(pilot.flight.position.distance_to(mouth) < 8.0, "down in its mouth: %.0f m off" % pilot.flight.position.distance_to(mouth))
+	check(not land.held, "and nothing is held any more")
+	pilot.reset(land.spawn)
+	check(pilot.is_alive() and _said(_pass(land, found[1], Vector3(20, 45, 0), pilot), "destroyed").size() == 1, "the next run it is as hungry")
+
+
+func _dodged() -> void:
+	var found := _find("maw")
+	var land: Mine = found[0]
+	for off: Vector3 in [Vector3(0, 125, 0), Vector3(95, 40, 0)]:
+		var pilot := _pilot(land)
+		var said := _pass(land, found[1], off, pilot)
+		check(pilot.is_alive() and _said(said, "trick").size() == 1 and said[-1].kind == "maw", "close by, %s, pays" % ["over it", "beside it"][int(off.x > 0)])
+	var pilot := _pilot(land)
+	check(_said(_pass(land, found[1], Vector3(0, 290, 0), pilot), "trick").is_empty(), "far above does not")
+
+
+## What can be seen of its arms is what is dangerous, and there is always a way past.
+func _room_beside() -> void:
+	var found := _find("maw")
+	var land: Mine = found[0]
+	var sides := PackedFloat32Array()
+	var out_of_reach := 0.0
+	for o: Surface.Obstacle in found.slice(1):
+		var across := land._slope(Vector2(o.at.x, o.at.z)).normalized()
+		sides.append(o.alarm.middle.dot(Vector3(across.x, 0, across.y)) / land.floor_at(o.at.x, o.at.z))
+		for part in o.parts:
+			if part.hard and part.motion:
+				for t in 12:
+					out_of_reach = maxf(out_of_reach, Perils.beyond(part.motion.pose(t * 0.7) * part.b - o.alarm.middle))
+	print("      %d maws, from %.2f to %.2f of the way to the walls" % [sides.size(), Array(sides).min(), Array(sides).max()])
+	check(sides.size() > 20 and Array(sides).min() < -0.5 and Array(sides).max() > 0.5, "a maw may lie anywhere from left to right")
+	check(out_of_reach < 14.0, "its arms show how far it reaches: %.0f m beyond" % out_of_reach)
+
+
+func _breach() -> void:
+	var found := _find("blast")
+	var land: Mine = found[0]
+	var pilot := _pilot(land)
+	var o: Surface.Obstacle = found[1]
+	var blocked := func() -> bool:
+		return o.parts.any(func(p: Solid) -> bool: return p.hard and p.gap(o.alarm.middle).w < 12.0)
+	o.alarm.at = INF
+	check(blocked.call(), "a wall stands across part of the way")
+	var said := _pass(land, o, Vector3.ZERO, pilot, LowRun.new(), 2.9)
+	var siren := _said(said, "siren")
+	var blown := _said(said, "blown")
+	check(siren.size() == 1 and blown.size() == 1 and blown[0].after < 900.0 / 380.0 - 0.6, "a siren, then the blast, %.1f s before the ship is there" % (900.0 / 380.0 - blown[0].after))
+	check(not blocked.call(), "and the wall is open")
+	check(_said(said, "trick").size() == 1 and said[-1].kind == "breach", "flying through pays")
+
+
+func _race() -> void:
+	var found := _find("maw")
+	var land: Mine = found[0]
+	var o: Surface.Obstacle = found[1]
+	o.alarm.at = INF
+	var pilots: Array[Fighter] = [_pilot(land), _pilot(land)]
+	pilots[1].team = 1
+	var race := Race.new(land, pilots, 0, [0, 1] as Array[int])
+	for t in 60 * 6:
+		race.step(DT)
+		if race.phase == Duel.Phase.FIGHT:
+			break
+	for f in race.fighters:
+		f.flight.velocity = Vector3.ZERO
+	race.fighters[0].flight.position = o.at + o.alarm.middle - land.shift() + Vector3(10, 60, 0)
+	var why := ""
+	for t in 60 * 3:
+		Solid.clock += DT
+		race.step(DT)
+		for e in race.events:
+			if e.type == "destroyed" and e.who == 0:
+				why = e.why
+	check(why == "eaten" and race.fate[0] == "eaten", "in a race the maw puts its catch out: %s" % why)
+
+
+func _tunnels() -> void:
+	var roofed := 0
+	var closed := 0
+	var total := 0
+	var deepest := 0.0
+	var gaps := 0
+	for seed_value in 3:
+		var land := Surface.make(seed_value + 1, "jademoon") as Mine
+		var p := Vector3.ZERO
+		var way := Vector3.FORWARD
+		for n in 1500:
+			var q := land.canyon_ahead(p, way, 30.0)
+			way = q - p
+			p = q
+			total += 1
+			if land.roofed(p.x + land.shift().x, p.z + land.shift().z) < 0.99:
+				continue
+			roofed += 1
+			deepest = minf(deepest, p.y)
+			var here := p + Vector3(0, 60, 0)
+			gaps += int(land.ray(here, Vector3.UP, 400.0) > 390.0)
+			closed += int(land.room_around(p + Vector3(0, 65, 0), 60.0) < 28.0)
+	check(roofed > total / 33 and roofed < total / 5, "%d%% of the way is tunnel" % (100 * roofed / total))
+	check(deepest < -110.0, "as deep as %.0f m" % deepest)
+	check(gaps <= roofed / 100, "with rock overhead all along: %d gaps" % gaps)
+	check(closed <= roofed / 50, "and room to fly: too narrow in %d of %d places" % [closed, roofed])
+
+
+func _starts() -> void:
+	var bad := 0
+	for seed_value in 20:
+		var land := Surface.make(seed_value, "jademoon") as Mine
+		for o in land.near(land.spawn.origin):
+			bad += int(o.kind == "maw" and Perils.beyond(land.spawn.origin + land.shift() - o.at - o.alarm.middle) < 60.0)
+		bad += int(land.in_tunnel(land.spawn.origin))
+	check(bad == 0, "flights begin in the open and away from the maw: %d of 20 do not" % bad)

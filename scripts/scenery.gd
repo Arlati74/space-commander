@@ -22,6 +22,8 @@ const KINDS := {
 	"cycad": {"size": [0.8, 1.6], "steep": 0.7, "on": "any", "clumps": 0.3, "seen": 1300.0},
 	"fern": {"size": [1.0, 2.4], "steep": 0.8, "on": "any", "clumps": 0.0, "seen": 900.0},
 	"stump": {"size": [0.6, 1.3], "steep": 0.6, "on": "top", "clumps": 0.5, "seen": 1500.0},
+	"ore": {"size": [0.7, 2.4], "steep": 0.8, "on": "any", "clumps": 0.4, "seen": 1400.0},
+	"pitlamp": {"size": [1.0, 1.5], "steep": 0.5, "on": "bed", "clumps": 0.0, "seen": 1800.0},
 	"ember": {"size": [0.7, 3.0], "steep": 0.9, "on": "bed", "clumps": 0.0, "seen": 1500.0},
 }
 
@@ -261,3 +263,22 @@ func _ember(look: Dictionary) -> void:
 	_ball(Vector3(0.65, 0.2, 0.2), Vector3(0.6, 0.65, 0.7), tone.darkened(0.1), 0.3)
 	_shine = 1.0
 	_ball(Vector3(0.15, 0.12, 0.1), Vector3(0.95, 0.42, 0.85), Color("ff7a24"), 0.2)
+
+
+## A lump of rock with veins that shine.
+func _ore(look: Dictionary) -> void:
+	_ball(Vector3(0, 0.2, 0), Vector3(1.7, 0.9, 1.5), Color(look.rock[2]).darkened(0.25), 0.35)
+	_shine = 0.8
+	_spike(Vector3(0.1, 0.2, 0), Vector3(-0.2, 1, 0.1), 0.6, 3.6, Color("4df59a"), Color("d4ffe2"))
+	_spike(Vector3(0.7, 0.1, 0.3), Vector3(0.7, 1, 0.3), 0.42, 2.5, Color("36dc92"), Color("c4ffd8"))
+	_spike(Vector3(-0.7, 0.1, -0.2), Vector3(-0.8, 1, -0.3), 0.4, 2.2, Color("4df59a"), Color("d4ffe2"))
+	_shine = 0.0
+
+
+## A work light on a post.
+func _pitlamp(_look: Dictionary) -> void:
+	_bar(Vector3(0, -0.8, 0), Vector3(0, 7.5, 0), 0.24, 0.18, Color("4a525c"), 4, false)
+	_bar(Vector3(0, 7.3, 0), Vector3(1.6, 7.9, 0), 0.2, 0.2, Color("4a525c"), 4, false)
+	_shine = 1.0
+	_ball(Vector3(1.7, 7.6, 0), Vector3(0.75, 0.5, 0.75), Color("ffd070"), 0.0)
+	_shine = 0.0

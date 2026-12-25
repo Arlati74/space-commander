@@ -41,6 +41,14 @@ func _run() -> void:
 						from = Transform3D(Basis.looking_at(o.at + Vector3(0, 58, 0) - stand), stand)
 						o.alarm.at = Solid.clock - 1.6
 						shown = o # keeps its alarm alive
+		if land is Mine: # some way down the canyon, where a drill hangs before the digger
+			var stand := land.spawn.origin
+			for n in 32:
+				stand = land.canyon_ahead(stand, Vector3.FORWARD, 200.0)
+			var to := land.canyon_ahead(stand, Vector3.FORWARD, 300.0)
+			stand.y = land.height(stand.x, stand.z) + 65.0
+			to.y = land.height(to.x, to.z) + 88.0
+			from = Transform3D(Basis.looking_at(to - stand), stand)
 		view.fill(from.origin)
 		view.show_arena(false)
 		camera.transform = from * Transform3D(Basis(Vector3.RIGHT, -0.06), Vector3.ZERO)

@@ -4,7 +4,7 @@ extends RefCounted
 ## the realistic style: textures for plain, river bed and summits, and [dark, light] colours.
 
 const RANDOM := "random planet"
-const IDS: Array[String] = ["mesa", "frost", "highland", "dusk", "ash", "station", "atlantis", "megacity", "cretaceous"]
+const IDS: Array[String] = ["mesa", "frost", "highland", "dusk", "ash", "station", "atlantis", "megacity", "cretaceous", "jademoon"]
 ## Shape: `floor` is half a canyon's width and `wall` the width of its slope, in
 ## metres; `peaks` how high mountains rise above the plain; `ranges` how much of the
 ## land they cover, 0 to 1; `sharp` 1 for rounded and more for pointed mountains;
@@ -112,6 +112,19 @@ const ALL := {
 		"top": "7fa84a", "bed": "7bab4c", "peak": "a9a67e", "rock": ["a58a66", "c0a67c", "8c8a5c"], "zenith": "3a86b4", "horizon": "f2deb2", "light": "ffe6b4", "shade": "9db0b8", "moon": "f0dfc4",
 		"real": {"surfaces": ["grass", "ground", "ground"], "stone": ["40362a", "98876c"], "plain": ["2c3b14", "7f9440"], "river": ["2f3a16", "8a9450"], "summit": ["4a5230", "a3a474"],
 			"layers": 0.7, "moss": 0.6, "cover": 0.46, "air": ["3f7fae", "e3d8b8"], "sun": "ffeac8", "ambient": "94a2a8", "boulders": 22, "trees": 0}},
+	# A moon full of machines: see Mine. `canyon` is where they dig, `gorge` where it is still wild and `shaft` before a tunnel.
+	"jademoon": {"name": "JADE MOON", "blurb": "Fly between the drills. They dug too deep, and it is hungry.",
+		"floor": 92.0, "wall": 84.0, "peaks": 560.0, "ranges": 0.50, "sharp": 1.2, "spires": 0.35, "bridges": 0.12,
+		"gullies": 0.7, "river": true, "lone": "table", "lone_cell": 1500.0,
+		"water": {"tone": "7dffb0", "deep": "14d47a", "glow": 0.55, "shine": 0.6},
+		"scenery": {"boulder": 50, "ore": 70, "pitlamp": 26}, "mix": ["a2d3b4", "8bbca2"], "plant": "4f9c78",
+		"busy": 0.86, "canyon": {"drill": 1.7, "drills": 1.2, "digger": 1.5, "excavator": 1.2, "blast": 1.4, "ore_train": 1.3, "conveyors": 1.3, "smelter": 1.2, "rams": 1.1, "haulers": 0.9, "gantry": 1.0, "maw": 0.75},
+		"gorge": {"geode": 1.5, "arch": 1.0, "ribs": 0.6, "keyhole": 0.7, "hoodoos": 0.5, "gate": 0.5, "ore_train": 0.8, "maw": 0.8},
+		"shaft": {"drill": 1.0},
+		"open": {"excavator": 1.3, "silos": 1.2, "geode": 0.7, "refinery": 0.6, "drill": 1.2, "ring": 0.4},
+		"top": "bfe3cb", "bed": "a3cdb4", "peak": "eefaf0", "rock": ["86b5a0", "a2cbb4", "739f8d"], "zenith": "1b4c66", "horizon": "c0ead6", "light": "fff4dc", "shade": "86aab4", "moon": "f0b483", "moon_size": 2900.0,
+		"real": {"surfaces": ["ground", "sand", "ground"], "stone": ["48695d", "a6cfba"], "plain": ["6b987f", "bde4cd"], "river": ["52786a", "a8d6be"], "summit": ["94c4aa", "e6fff0"],
+			"layers": 0.6, "cover": 0.30, "air": ["2a6480", "bfe4d2"], "sun": "fff0d8", "ambient": "a2c4c6", "boulders": 34, "trees": 0}},
 }
 
 
