@@ -1,11 +1,11 @@
 {
-  "version": "0.30.2",
-  "url": "https://raw.githubusercontent.com/Arlati74/space-commander/091a32373c4ccb12eac7a08316f7d58d97aedb96/SpaceCommander.zip",
-  "size": 90325313,
-  "sha256": "5afa8942e1dec872fb873f92f65942e6fa17caf1060e6d9832fae00be975a4e8",
+  "version": "0.31",
+  "url": "https://raw.githubusercontent.com/Arlati74/space-commander/c22dcaef43d7f826861694d93ff7243151f097d7/SpaceCommander.zip",
+  "size": 90333234,
+  "sha256": "825eb5328f77d49e716262f655986b5cb78b15eb8bf56d86f63b16f52adae0fa",
   "notes": [
-    "Standard controller preset: RT now flies forward and RB shoots",
-    "Custom controls and the other presets are unchanged"
+    "Multiplayer: 20 seconds to pick ship, guns and paint after the host starts",
+    "Everyone ready? Then the match begins right away"
   ],
   "launcher": {
     "version": "2.0.1",
@@ -14,6 +14,13 @@
     "sha256": "941161a891ee4dd6f0c2132bec65927f12e4d48e3850dfaf69e69101203ae899"
   },
   "history": [
+    {
+      "version": "0.30.2",
+      "notes": [
+        "Standard controller preset: RT now flies forward and RB shoots",
+        "Custom controls and the other presets are unchanged"
+      ]
+    },
     {
       "version": "0.30.1",
       "notes": [
@@ -234,13 +241,6 @@
         "Every setting explains what it does, and buttons and keys are one simple list",
         "Hold a direction to scroll, click Back, and menus remember where you were",
         "Graphics presets: low, medium and high"
-      ]
-    },
-    {
-      "version": "0.14.1",
-      "notes": [
-        "Crashes in Low Flying are over in 2 seconds, and fire skips them almost at once",
-        "New in 0.14: your ship tears into burning pieces when it is destroyed"
       ]
     }
   ]
