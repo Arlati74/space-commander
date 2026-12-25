@@ -1,13 +1,12 @@
 {
-  "version": "0.28",
-  "url": "https://raw.githubusercontent.com/Arlati74/space-commander/0d213b2214a14061cfffd0c6c16a2c8f7c4c8a6d/SpaceCommander.zip",
-  "size": 90317468,
-  "sha256": "54ab4a1f2ee84d133950beacb6baf4d741ee30d0f4446fe78b86a0a33e92aa02",
+  "version": "0.29",
+  "url": "https://raw.githubusercontent.com/Arlati74/space-commander/f6d18680e424ef54fa0c774102a7ff13711bfd30/SpaceCommander.zip",
+  "size": 90320438,
+  "sha256": "50b2da960a3b55f22a15bc58c729a912aed7cd48fec5dc829cc1be848dabc301",
   "notes": [
-    "New low flying map: Cretaceous, with dinosaurs, redwoods, jungle canyons, volcanoes and a sea",
-    "An asteroid comes down every few minutes: boost to outrun the blast for 5000 points",
-    "It never ends your run: if the blast catches you, you lose your combo and fly on through the dust",
-    "Watch the shaking trees: a T. rex lunges at ships that fly low"
+    "Neon Megacity: big, bright space buses going your way to weave past",
+    "The small cars now fly high above, out of your way",
+    "Everyone in an online match needs this version"
   ],
   "launcher": {
     "version": "2.0.1",
@@ -16,6 +15,15 @@
     "sha256": "941161a891ee4dd6f0c2132bec65927f12e4d48e3850dfaf69e69101203ae899"
   },
   "history": [
+    {
+      "version": "0.28",
+      "notes": [
+        "New low flying map: Cretaceous, with dinosaurs, redwoods, jungle canyons, volcanoes and a sea",
+        "An asteroid comes down every few minutes: boost to outrun the blast for 5000 points",
+        "It never ends your run: if the blast catches you, you lose your combo and fly on through the dust",
+        "Watch the shaking trees: a T. rex lunges at ships that fly low"
+      ]
+    },
     {
       "version": "0.27",
       "notes": [
@@ -237,13 +245,6 @@
         "New map: Shattered Dome, a farming city under broken glass, split in two",
         "New map: Fallen Titan, a giant warship in six pieces you can fly through",
         "The AI finds its way around cover instead of waiting behind it"
-      ]
-    },
-    {
-      "version": "0.11.2",
-      "notes": [
-        "Low Flying: the faster you boost, the more each trick pays",
-        "Tricks at top boost speed are SUPER and pay 30% more on top"
       ]
     }
   ]
