@@ -1,10 +1,13 @@
 {
-  "version": "0.19.3",
-  "url": "https://raw.githubusercontent.com/Arlati74/space-commander/1961cbaabe9d19514edd6e069dce6fc1ba5f2e73/SpaceCommander.zip",
-  "size": 87074908,
-  "sha256": "964a20650b9c748c17385a608b088e59b92e21157b13b9d1cd3890d4d262a084",
+  "version": "0.20",
+  "url": "https://raw.githubusercontent.com/Arlati74/space-commander/2def34c52f1e89ef80bdb2ae4aabb5e207492ecd/SpaceCommander.zip",
+  "size": 87528209,
+  "sha256": "733bb21a332e9fdda769cfe77817124e5e6fc5aa8f9608ec6c972f291d345435",
   "notes": [
-    "The top bars of the cockpit frame now come across at an angle"
+    "New Low Flying map: Atlantis, a marble city of canals and giant moving machines",
+    "Dive under the sea through glass tunnels, with whales and ruins outside",
+    "Thread turning gears, dodge pendulums and time the flashing beams",
+    "Online play needs this version on both sides"
   ],
   "launcher": {
     "version": "2.0",
@@ -13,6 +16,12 @@
     "sha256": "1e1e292091fc1556369089fae2ec97bf2d4d263f80fd9ff12d460fb7f243a7f7"
   },
   "history": [
+    {
+      "version": "0.19.3",
+      "notes": [
+        "The top bars of the cockpit frame now come across at an angle"
+      ]
+    },
     {
       "version": "0.19.2",
       "notes": [
