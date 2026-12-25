@@ -441,7 +441,7 @@ func _step_match(dt: float) -> void:
 				event.who = me
 			_show_event(event)
 	if land is Mine:
-		for event in perils.step(mine(), land, low, dt):
+		for event in perils.step(mine(), land, low, dt, duel.shots, me):
 			event.who = me
 			_show_event(event)
 	if land:
@@ -842,6 +842,10 @@ func _show_event(e: Dictionary) -> void:
 			sounds.play("roar" if e.kind == "rex" else "screech", ear.distance_to(e.at) * (0.15 if e.kind == "rex" else 0.5), randf_range(0.92, 1.08))
 			if e.kind == "rex":
 				controls.rumble(0.35, 0.1, 0.5)
+		"stung":
+			_hud.hit_marker(false)
+			_effects.sparks(e.at, Vector3.ZERO, Color(1.0, 0.4, 0.6), 10, 60.0, 1.2, 0.5)
+			sounds.play("impact", ear.distance_to(e.at) * 0.1, 1.3)
 		"felled":
 			_hud.hit_marker(true)
 			_effects.sparks(e.at, Vector3.ZERO, Color(1.0, 0.55, 0.25), 24, 90.0, 1.4, 0.8)
