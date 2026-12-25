@@ -1,12 +1,11 @@
 {
-  "version": "0.21",
-  "url": "https://raw.githubusercontent.com/Arlati74/space-commander/3c9cef03ba99a24301df73715035535a36b7f478/SpaceCommander.zip",
-  "size": 87537952,
-  "sha256": "93060e07e993499609a9c7390897a44ad7fd679d6586c8d9e6a4ecfb4e91f43b",
+  "version": "0.22",
+  "url": "https://raw.githubusercontent.com/Arlati74/space-commander/e8631435affc91e63105f8140bfb651ae516d5b4/SpaceCommander.zip",
+  "size": 87537995,
+  "sha256": "d2e15667ef558ca212756188664940741030c03d3c0664bcc387b46f738e4ca4",
   "notes": [
-    "Control presets: fly with Elite Dangerous or Star Citizen controls, on controller and on keyboard and mouse",
-    "Your own controls do not change unless you pick a preset, and are kept under CUSTOM if you do",
-    "New settings for keyboard and mouse: a throttle that stays set, rolling with the mouse, and keys to yaw"
+    "Low Flying has gravity: decoupled, your ship falls",
+    "Coupled, the ship holds itself up and flies just as before"
   ],
   "launcher": {
     "version": "2.0.1",
@@ -15,6 +14,14 @@
     "sha256": "941161a891ee4dd6f0c2132bec65927f12e4d48e3850dfaf69e69101203ae899"
   },
   "history": [
+    {
+      "version": "0.21",
+      "notes": [
+        "Control presets: fly with Elite Dangerous or Star Citizen controls, on controller and on keyboard and mouse",
+        "Your own controls do not change unless you pick a preset, and are kept under CUSTOM if you do",
+        "New settings for keyboard and mouse: a throttle that stays set, rolling with the mouse, and keys to yaw"
+      ]
+    },
     {
       "version": "0.20.2",
       "notes": [
