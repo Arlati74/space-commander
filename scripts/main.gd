@@ -16,6 +16,7 @@ var menu: FrontEnd
 # The last offline match, for a rematch
 var _foe_ship := ""
 var _map := "random"
+var _skill := ""
 
 
 func _ready() -> void:
@@ -65,7 +66,10 @@ func _ready() -> void:
 			net.match_over()
 		_free_mouse()
 		hud.visible = false
-		menu.show_results(won, session.duel, session.me, session.online))
+		var prize := {}
+		if won and not session.online and session.race == null:
+			prize = settings.win_skin(session.mine().stats.id, _skill)
+		menu.show_results(won, session.duel, session.me, session.online, prize))
 	get_window().focus_exited.connect(_pause)
 	controls.pressed.connect(_command)
 	controls.device_changed.connect(_show_pointer)
@@ -77,6 +81,7 @@ func _ready() -> void:
 func _play(foe_ship: String, map: String, scene := true) -> void:
 	_foe_ship = foe_ship
 	_map = map
+	_skill = settings.skill
 	_enter_arena()
 	session.begin(settings.ship, settings.loadout(), ShipStats.IDS.pick_random() if foe_ship == "random" else foe_ship, settings.skill, Planets.resolve(map) if Planets.knows(map) else Maps.resolve(map), scene and settings.launch_scene)
 

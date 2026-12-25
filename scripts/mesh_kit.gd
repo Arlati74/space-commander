@@ -248,7 +248,7 @@ func _brightness() -> float:
 func _triangle(a: Vector3, b: Vector3, c: Vector3, n: Vector3, color: Color, lit: bool, bright: float) -> void:
 	if silent:
 		return
-	var paint := Color(color.r * bright, color.g * bright, color.b * bright, 0.0 if lit else 0.8 if glassy else 1.0)
+	var paint := Color(color.r * bright, color.g * bright, color.b * bright, _mark(color, lit))
 	if hole:
 		_cut_hole(PackedVector3Array([a, b, c]), n, paint)
 		return
@@ -256,6 +256,13 @@ func _triangle(a: Vector3, b: Vector3, c: Vector3, n: Vector3, color: Color, lit
 		_vertices.append(q)
 		_normals.append(n)
 		_colors.append(paint)
+
+
+## What the hull shaders read from a vertex's alpha.
+func _mark(color: Color, lit: bool) -> float:
+	if lit:
+		return Skins.LIVE_LIGHT if is_equal_approx(color.a, Skins.LIVE_LIGHT) else 0.0
+	return 0.8 if glassy else Skins.LIVE_PAINT if is_equal_approx(color.a, Skins.LIVE_PAINT) else 1.0
 
 
 ## Keeps the parts of a flat shape that are in front of any of the hole's planes.

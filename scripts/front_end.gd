@@ -29,6 +29,7 @@ var _told := 0.0 ## seconds until the others hear of a new choice, or 0
 var _second := 0
 var _bars: Array[StatBar] = []
 var _info: Array[Label] = []
+var _prize: Array[Label] = [] ## how the decal on the paint page is won
 var _pictures := {} ## thumbnails, rendered once
 var _gun_views := {}
 var _views := {} ## ship -> the small world its thumbnail is taken in
@@ -349,8 +350,10 @@ func show_paint() -> void:
 	_open("paint", false, _leave_paint)
 	var stats := ShipStats.by_id(settings.ship)
 	_heading("PAINT THE " + stats.display_name, "PICK A DECAL, THEN ANY THREE COLORS")
+	settings.trying = ""
 	var rows: Array[Button] = []
 	var decal := SkinRow.new(settings)
+	decal.browsing = true
 	decal.show_ship(stats.id)
 	rows.append(decal)
 	for part in 3:
@@ -361,6 +364,7 @@ func show_paint() -> void:
 		row.stepped.connect(func(_way: int) -> void:
 			for other: Button in rows:
 				other.queue_redraw()
+			_tell_prize(stats)
 			_repaint())
 		_add_row(row, Vector2(110 - i * 14, 236 + i * 98 - (34 if i > 0 else 0)), 780)
 		if row is ColorRow:
@@ -372,6 +376,10 @@ func show_paint() -> void:
 	var own := _button("ORIGINAL COLORS", Vector2(434, 700), Vector2(380, 62), func() -> void:
 		settings.colors[stats.id] = Paint.NONE.duplicate()
 		_repaint(rows), 34)
+	_prize = [Ui.label("", 44, Ui.ORANGE, Ui.TITLE), Ui.label("", 30, Ui.ICE)]
+	_put(_prize[0], Vector2(960, 800))
+	_put(_prize[1], Vector2(952, 856))
+	_tell_prize(stats)
 	var done := _button("DONE", Vector2(24, 780), Vector2(780, 72), _leave_paint, 40)
 	rows.append(mix)
 	rows.append(done)
@@ -386,7 +394,15 @@ func show_paint() -> void:
 	_focus(decal)
 
 
+## Says how a decal is won, or that it was.
+func _tell_prize(stats: ShipStats) -> void:
+	var skill := Skins.prize_for(stats.id, settings.shown_skin(stats.id).get("paint", settings.shown_skin(stats.id).id))
+	_prize[0].text = "" if skill == "" else "LOCKED" if settings.trying else "UNLOCKED"
+	_prize[1].text = "" if skill == "" else ("BEAT THE %s AI IN A DUEL WITH THE %s TO WIN THIS SKIN" if settings.trying else "YOU BEAT THE %s AI WITH THE %s") % [AiPilot.SKILLS[skill].name, stats.display_name]
+
+
 func _leave_paint() -> void:
+	settings.trying = ""
 	settings.save_file()
 	take_ship_pictures()
 	show_ships()
@@ -396,10 +412,10 @@ func _leave_paint() -> void:
 func _repaint(rows: Array[Button] = []) -> void:
 	for row in rows:
 		row.queue_redraw()
-	var wanted: String = settings.skin(settings.ship).id
+	var wanted: String = settings.shown_skin(settings.ship).id
 	await get_tree().create_timer(0.1).timeout
-	if page == "paint" and settings.skin(settings.ship).id == wanted:
-		preview.emit(settings.ship, settings.loadout(), settings.skin(settings.ship))
+	if page == "paint" and settings.shown_skin(settings.ship).id == wanted:
+		preview.emit(settings.ship, settings.loadout(), settings.shown_skin(settings.ship))
 
 
 func show_guns() -> void:
@@ -472,6 +488,13 @@ func show_opponent() -> void:
 		_put(note, Vector2(26, 53), b)
 		_tint_on_focus(b, name_label, Ui.WHITE)
 		_tint_on_focus(b, note, Ui.ICE)
+		var prize: Dictionary = Skins.PRIZES[settings.ship].get(keys[i], {})
+		if prize and not settings.owns_skin(settings.ship, prize.id):
+			var reward := Ui.label("WIN THE %s SKIN" % prize.name, 27, Ui.ORANGE, Ui.STRONG)
+			reward.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+			reward.size.x = 400
+			_put(reward, Vector2(180, 18), b)
+			_tint_on_focus(b, reward, Ui.ORANGE)
 		if keys[i] == settings.skill:
 			chosen = b
 	var choices: Array[String] = ["random"]
@@ -585,7 +608,8 @@ func show_pause(practice: bool, online := false) -> void:
 	_focus(last if _came_from == "settings" else rows[0])
 
 
-func show_results(won: bool, duel: Duel, me: int, online := false) -> void:
+## `prize` is the decal this match won, if any.
+func show_results(won: bool, duel: Duel, me: int, online := false, prize := {}) -> void:
 	_open("results", true)
 	var race := duel as Race
 	var ours := duel.fighters[me].team
@@ -617,6 +641,14 @@ func show_results(won: bool, duel: Duel, me: int, online := false) -> void:
 		first = _button("BACK TO LOBBY", Vector2(110, 800), Vector2(480, 84), func() -> void: back_to_lobby.emit())
 		_button("LEAVE LOBBY", Vector2(94, 900), Vector2(480, 72), func() -> void: leave.emit())
 	else:
+		if prize:
+			_put(Ui.label("NEW SKIN UNLOCKED", 34, Ui.ICE, Ui.STRONG), Vector2(700, 640))
+			_put(Ui.label(prize.name, 96, Ui.ORANGE, Ui.TITLE), Vector2(694, 672))
+			_button("PAINT IT ON", Vector2(690, 836), Vector2(400, 72), func() -> void:
+				settings.skins[settings.ship] = prize.id
+				leave.emit()
+				choose_ship("ai")
+				show_paint())
 		first = _button("REMATCH", Vector2(110, 740), Vector2(480, 84), func() -> void: restart.emit())
 		_button("CHANGE SHIP", Vector2(94, 836), Vector2(480, 72), func() -> void: leave.emit(); choose_ship("ai"))
 		_button("MAIN MENU", Vector2(78, 920), Vector2(480, 72), func() -> void: leave.emit())

@@ -80,7 +80,7 @@ static func carry(color: Color, own: Array, chosen: Array) -> Color:
 	if light < 0.16 or light > 1.0: # no room left, so go the other way
 		light = clampf(new.x - lighter, 0.16, 1.0)
 	var fade := clampf(light / maxf(new.x, 0.01), 0.0, 1.0)
-	return _color(Vector3(light, new.y * fade, new.z * fade))
+	return Color(_color(Vector3(light, new.y * fade, new.z * fade)), color.a)
 
 
 ## Dark glass with a hint of a colour.

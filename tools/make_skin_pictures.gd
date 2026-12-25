@@ -18,8 +18,8 @@ func _run() -> void:
 		ships = ShipStats.IDS
 	var shots := []
 	for ship: String in ships:
-		for skin: Dictionary in Skins.BY_SHIP[ship] + [Skins.RIVAL]:
-			if words.get("only", skin.id) == skin.id:
+		for skin: Dictionary in Skins.all(ship) + [Skins.RIVAL]:
+			if skin.id in words.get("only", skin.id).split(","):
 				for view: String in words.get("view", "front,back").split(","):
 					shots.append([ship, skin, view])
 	var across := int(words.get("across", "4"))
