@@ -73,6 +73,10 @@ func _run() -> void:
 			for i in 5:
 				await process_frame
 			await _save(pictures, "net_lobby_guest")
+	while not net.picking():
+		await process_frame
+	await create_timer(1.0).timeout
+	main.menu.set_ready(true)
 	var session: Session = main.session
 	while session.duel == null:
 		await process_frame

@@ -175,7 +175,7 @@ func _two_copies() -> void:
 	var specs := {}
 	host.match_started.connect(func(s: Dictionary) -> void: specs[host] = s)
 	guest.match_started.connect(func(s: Dictionary) -> void: specs[guest] = s)
-	host.start_match()
+	host.begin_match()
 	for n in 200:
 		await process_frame
 		if specs.size() == 2:

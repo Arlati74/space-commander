@@ -40,17 +40,20 @@ const STATE := 2
 const SHOTS := 3
 const PING := 4 ## only for relayed players; ENet has its own
 const RACE := 5
+const PICK_SECONDS := 20.0 ## to choose a ship once the host has started
+const PICK_GRACE := 0.5 ## for last choices still on their way
 const NEWS_SECONDS := 1.0 ## between two updates of an open lobby in the list for everyone
 const STILL_HERE_SECONDS := 60.0 ## and at the latest
 const DIRECT_SECONDS := 4.0 ## for a direct connection, before turning to the relay
 const QUIET_SECONDS := 8.0 ## a relayed player not heard from for this long is gone
 
 var role := Role.NONE
-var lobby := {} ## name, mode, size, wins, gap (in points, for races), map, fill, locked, playing, open (listed for everyone), members
+var lobby := {} ## name, mode, size, wins, gap (in points, for races), map, fill, locked, open (listed for everyone), picking (choosing ships before a match), playing, members
 var my_id := 0
 var opening := 0.0 ## host: seconds before the first countdown, for the opening scene
 var found: Array[Dictionary] = [] ## lobbies seen lately on the local network
 var online := OpenLobbies.new() ## and those open to everyone
+var pick_left := 0.0 ## seconds left to choose, while the lobby is picking
 var ping := 0.0 ## seconds to the host and back
 
 var internet := Internet.new()
@@ -131,6 +134,7 @@ func _process(dt: float) -> void:
 	internet.poll(dt)
 	_announce(dt)
 	poll()
+	_pick(dt)
 	_watch_relayed(dt)
 	if role == Role.JOINING and _by_code and _peer and _direct_left > 0.0:
 		_direct_left -= dt
@@ -204,7 +208,7 @@ func _announce(dt: float) -> void:
 ## What searchers are told about this lobby.
 func _card() -> Dictionary:
 	return {"uid": _uid, "v": VERSION, "name": lobby.name, "players": lobby.members.size(), "size": lobby.size, "mode": lobby.mode, "map": lobby.map,
-		"locked": lobby.locked, "playing": lobby.playing}
+		"locked": lobby.locked, "playing": lobby.playing or lobby.picking}
 
 
 ## This machine's address on the local network, for typing in by hand.
@@ -297,7 +301,7 @@ func host(player: Dictionary) -> bool:
 	_password = ""
 	_announced = false
 	_news_left = 0.0
-	lobby = {"name": "%s's lobby" % player.name, "port": port, "mode": "duel", "size": 1, "wins": 3, "gap": Race.GAP, "map": "random", "fill": "empty", "locked": false, "playing": false, "code": "", "open": false,
+	lobby = {"name": "%s's lobby" % player.name, "port": port, "mode": "duel", "size": 1, "wins": 3, "gap": Race.GAP, "map": "random", "fill": "empty", "locked": false, "playing": false, "picking": false, "code": "", "open": false,
 		"members": [_member(1, player, 0)]}
 	_answer = PacketPeerUDP.new()
 	for p in ASK_PORTS:
@@ -393,7 +397,7 @@ func _fail(reason: String) -> void:
 
 ## Host only: changes one of mode, size, wins, gap, map or fill.
 func configure(key: String, value: Variant) -> void:
-	if role != Role.HOST or lobby.playing:
+	if role != Role.HOST or lobby.playing or lobby.picking:
 		return
 	if key == "size":
 		value = maxi(clampi(value, 1, MAX_TEAM), ceili(lobby.members.size() / 2.0))
@@ -438,14 +442,59 @@ func team(side: int) -> Array:
 func not_ready() -> String:
 	if lobby.playing:
 		return "MATCH IN PROGRESS"
+	if lobby.get("picking") == true:
+		return "PLAYERS ARE CHOOSING"
 	if lobby.fill == "empty" and (team(0).is_empty() or team(1).is_empty()):
 		return "BOTH TEAMS NEED A PLAYER"
 	return ""
 
 
-## Host: builds the match from the lobby and tells everyone.
+## Host: gives everyone some time to choose a ship. The match begins when it is
+## over, or once all are ready, which is when nobody is choosing any more.
 func start_match() -> void:
 	if role != Role.HOST or not_ready() != "":
+		return
+	lobby.picking = true
+	pick_left = PICK_SECONDS
+	for m: Dictionary in lobby.members:
+		m.choosing = true
+	_share_lobby()
+
+
+## Host: back to the lobby after all.
+func stop_picking() -> void:
+	if role == Role.HOST and lobby.picking:
+		lobby.picking = false
+		for m: Dictionary in lobby.members:
+			m.choosing = false
+		_share_lobby()
+
+
+func picking() -> bool:
+	return in_lobby() and lobby.get("picking") == true
+
+
+func _pick(dt: float) -> void:
+	if not picking():
+		return
+	pick_left -= dt
+	if role != Role.HOST:
+		return
+	if lobby.fill == "empty" and (team(0).is_empty() or team(1).is_empty()):
+		stop_picking() # the others have left
+	elif pick_left <= -PICK_GRACE or lobby.members.all(func(m: Dictionary) -> bool: return not m.choosing):
+		begin_match()
+
+
+## Host: builds the match from the lobby and tells everyone.
+func begin_match() -> void:
+	if role != Role.HOST or lobby.playing:
+		return
+	lobby.picking = false
+	for m: Dictionary in lobby.members:
+		m.choosing = false
+	if not_ready() != "":
+		_share_lobby()
 		return
 	var fighters := []
 	for side in 2:
@@ -511,6 +560,8 @@ func _apply_player(id: int, player: Dictionary) -> void:
 
 
 func _switch(id: int) -> void:
+	if lobby.picking:
+		return
 	for m: Dictionary in lobby.members:
 		if m.id == id and team(1 - m.team).size() < lobby.size:
 			m.team = 1 - m.team
@@ -525,6 +576,7 @@ func _even_out() -> void:
 
 func _share_lobby() -> void:
 	_news = true
+	lobby.pick_left = pick_left
 	for m: Dictionary in lobby.members:
 		if m.id != 1:
 			_say(m.id, {"say": "lobby", "lobby": lobby, "you": m.id})
@@ -712,6 +764,8 @@ func _hear_host(said: Dictionary) -> void:
 				return
 			lobby = said.lobby
 			my_id = said.you
+			if picking_in(said.lobby):
+				pick_left = clampf(said.lobby.pick_left, 0.0, PICK_SECONDS)
 			if role == Role.JOINING and _by_code and not internet.relayed:
 				internet.done()
 			role = Role.GUEST
@@ -767,6 +821,10 @@ static func check_lobby(l: Dictionary) -> bool:
 		return false
 	return l.mode in MODES and l.size in range(1, MAX_TEAM + 1) and l.fill in FILLS and l.members.size() <= MAX_TEAM * 2 \
 		and l.members.all(func(m: Variant) -> bool: return m is Dictionary and m.get("id") is int and m.get("team") in [0, 1] and check_player(m) != null)
+
+
+static func picking_in(l: Dictionary) -> bool:
+	return l.get("picking") == true and l.get("pick_left") is float and is_finite(l.pick_left)
 
 
 static func check_spec(s: Dictionary) -> bool:
