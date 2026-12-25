@@ -1,11 +1,10 @@
 {
-  "version": "0.30",
-  "url": "https://raw.githubusercontent.com/Arlati74/space-commander/f2037131e7c2d8a33979cc6b6afedeef939435da/SpaceCommander.zip",
-  "size": 90325322,
-  "sha256": "4bb1d05133eeddaaa845dcb14e9b2745cc0773ff1b701542f1f9e98dd693aefe",
+  "version": "0.30.1",
+  "url": "https://raw.githubusercontent.com/Arlati74/space-commander/e8a602772c4ee05cdd758d2ab1f7ac17e2caeb57/SpaceCommander.zip",
+  "size": 90325308,
+  "sha256": "7872cac073adbf14b8f231f089678638545e6071dd85393de501e3e925dfe6b1",
   "notes": [
-    "Open lobbies: set WHO CAN JOIN to ANYONE and all players can find yours",
-    "Join them from the MULTIPLAYER list, no code needed"
+    "The scatter gun does twice the damage again"
   ],
   "launcher": {
     "version": "2.0.1",
@@ -14,6 +13,13 @@
     "sha256": "941161a891ee4dd6f0c2132bec65927f12e4d48e3850dfaf69e69101203ae899"
   },
   "history": [
+    {
+      "version": "0.30",
+      "notes": [
+        "Open lobbies: set WHO CAN JOIN to ANYONE and all players can find yours",
+        "Join them from the MULTIPLAYER list, no code needed"
+      ]
+    },
     {
       "version": "0.29",
       "notes": [
@@ -236,14 +242,6 @@
         "Crashes are now a real show: your ship tears into burning pieces that tumble on, in slow motion",
         "The engine core goes up in a second blast. Press fire to skip and fly again",
         "Ships shot down in duels break apart the same way"
-      ]
-    },
-    {
-      "version": "0.13",
-      "notes": [
-        "New Low Flying map: the Death Star, endless trenches with 28 kinds of obstacle",
-        "Red zones: stay half a second and a turret locks on and shoots",
-        "Shoot turrets for points, and look for the exhaust ports"
       ]
     }
   ]
