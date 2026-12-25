@@ -1,5 +1,6 @@
 // Tries the list of who is online of a running service:
 // node test_online.mjs http://127.0.0.1:8787
+// The last limits need one address and a quick answer, so on the real service they may fail.
 const at = process.argv[2];
 let failures = 0;
 const check = (ok, what) => {
