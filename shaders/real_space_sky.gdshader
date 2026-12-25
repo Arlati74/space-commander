@@ -9,6 +9,7 @@ uniform vec3 sun;
 uniform float thick = 0.9;
 uniform float offset = 0.0;
 uniform sampler2D noise : repeat_enable, filter_linear_mipmap;
+#include "res://shaders/bend.gdshaderinc"
 varying vec3 way;
 
 void vertex() {
@@ -30,7 +31,7 @@ float stars(vec3 d, float count, float share) {
 }
 
 void fragment() {
-	vec3 d = normalize(way);
+	vec3 d = unbent(normalize(way));
 	vec4 wide = around(d, 0.35);
 	vec4 mid = around(d + (wide.rgb - 0.5) * 0.35, 0.9);
 	vec4 fine = around(d + (mid.rgb - 0.5) * 0.10, 3.1);

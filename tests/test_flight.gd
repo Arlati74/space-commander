@@ -246,7 +246,7 @@ func _maps() -> void:
 		var a := Arena.new(map)
 		print("%s: %d rocks, %d blocks" % [map, a.rocks.size(), a.blocks.size()])
 		var again := Arena.new(map)
-		check(a.rocks.size() == again.rocks.size() and a.rocks[-1].position == again.rocks[-1].position, "%s is the same every time" % map)
+		check(a.rocks.size() == again.rocks.size() and (a.rocks.is_empty() or a.rocks[-1].position == again.rocks[-1].position), "%s is the same every time" % map)
 		var starts: Array[Transform3D] = [a.spawn]
 		for side in 2:
 			for slot in 4:

@@ -10,6 +10,7 @@ var rotation := Quaternion.IDENTITY
 var turn_velocity := Vector3.ZERO ## local axes, rad/s
 var boost_level := 1.0
 var boost_locked := false
+var pull := Vector3.ZERO ## m/s^2 from black holes; set before every step
 
 # Results of the last step, for the HUD and effects.
 var boosting := false
@@ -74,6 +75,9 @@ func _step_thrust(input: ShipInput, dt: float) -> void:
 	var old_speed := velocity.length()
 
 	if input.brake or input.coupled:
+		# A black hole's pull is made up for too, but it takes the same thrusters:
+		# close enough, they are not strong enough.
+		velocity += pull * dt
 		# The flight computer fires whichever thrusters bring the real velocity to
 		# the commanded one. They are finite, so hard turns still slide.
 		var target := Vector3.ZERO if input.brake else command * limit
@@ -87,4 +91,4 @@ func _step_thrust(input: ShipInput, dt: float) -> void:
 		# Thrust can redirect momentum but cannot add speed past the limit.
 		velocity = (velocity + rotation * acceleration * dt).limit_length(maxf(old_speed, limit))
 		# Falling can, though. Above, the flight computer holds the ship up by itself.
-		velocity += Vector3.DOWN * stats.gravity * dt
+		velocity += (Vector3.DOWN * stats.gravity + pull) * dt

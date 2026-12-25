@@ -46,6 +46,7 @@ static func put_state(b: StreamPeerBuffer, duel: Duel, heard: Array[int]) -> voi
 	b.put_u8(duel.score[0])
 	b.put_u8(duel.score[1])
 	b.put_float(duel.clock)
+	b.put_float(duel.arena.time)
 	b.put_u8(duel.fighters.size())
 	for i in duel.fighters.size():
 		var f := duel.fighters[i]
@@ -79,6 +80,7 @@ static func get_state(b: StreamPeerBuffer, duel: Duel) -> Array[int]:
 	duel.score[0] = b.get_u8()
 	duel.score[1] = b.get_u8()
 	duel.clock = b.get_float()
+	duel.arena.time = b.get_float()
 	if b.get_u8() != duel.fighters.size():
 		return heard
 	for f in duel.fighters:

@@ -353,20 +353,21 @@ func show_maps(back: Callable, go: Callable, planets := false) -> void:
 	ids.append_array(Planets.IDS if planets else Maps.IDS)
 	var tiles: Array[Button] = []
 	var across := clampi(ceili(ids.size() / 2.0), 3, 5) # two rows
-	var wide: float = [550.0, 414.0, 326.0][across - 3]
+	var wide: float = [550.0, 414.0, 328.0][across - 3]
+	var title_at: float = [262.0, 232.0, 180.0][across - 3]
 	for i in ids.size():
 		var id := ids[i]
 		var known := all.has(id)
 		var line := floorf(i / float(across))
 		var tile := _tile(Vector2(110 + (i % across) * (wide + 25) - line * 56, 250 + line * 372), Vector2(wide, 350), Planets.title(id) if planets else Maps.title(id), "", Planets.picture(id, settings.realistic) if planets else Maps.picture(id, settings.realistic))
-		var note := Ui.label(all[id].blurb if known else "Let the game pick one.", [25, 21, 19][across - 3], Ui.ICE)
+		var note := Ui.label(all[id].blurb if known else "Let the game pick one.", 21 if across == 4 else 25, Ui.ICE)
 		note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		note.size = Vector2(wide - [50, 70, 60][across - 3], 60)
+		note.size = Vector2(wide - [50, 70, 24][across - 3], 60)
 		note.add_theme_constant_override("line_spacing", -4)
-		_put(note, Vector2(12, 312 if across == 3 else 286), tile)
+		_put(note, Vector2(12, title_at + (50 if across == 3 else 54)), tile)
 		_tint_on_focus(tile, note, Ui.ICE)
-		tile.get_child(1).position.y = 262 if across == 3 else 232
-		tile.get_child(0).size.y = 254 if across == 3 else 222
+		tile.get_child(1).position.y = title_at
+		tile.get_child(0).size.y = title_at - (8 if across == 3 else 10)
 		tile.pressed.connect(go.bind(id))
 		tiles.append(tile)
 	for i in tiles.size():

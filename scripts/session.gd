@@ -49,6 +49,8 @@ var _models: Array[ShipModel] = []
 var _effects := Effects.new()
 var _old: Array[Transform3D] = []
 var _old_aims := {} ## shot speed -> aiming mark one step ago
+var _old_time := 0.0 ## of the round, a step ago
+var _shown_time := 0.0 ## that the moving parts of the map were drawn at
 var _slips: Array[Vector3] = [] ## what is left of network corrections: position
 var _twists: Array[Quaternion] = [] ## and rotation
 var crash_age := -1.0 ## seconds since the player's own ship blew up, or -1
@@ -292,6 +294,9 @@ func look_around(relative: Vector2) -> void:
 
 func toggle_coupled() -> void:
 	pilot.coupled = not pilot.coupled
+	if world.arena.wells:
+		_hud.toast("COUPLED: THRUSTERS FIGHT THE PULL" if pilot.coupled else "DECOUPLED: THE BLACK HOLES PULL YOU IN")
+		return
 	_hud.toast(("COUPLED: THE SHIP HOLDS ITSELF UP" if land else "COUPLED: DRIFT IS CANCELLED") if pilot.coupled else "DECOUPLED: GRAVITY PULLS YOU DOWN" if land else "DECOUPLED: YOU KEEP DRIFTING")
 
 
@@ -339,6 +344,7 @@ func _physics_process(dt: float) -> void:
 		_twists[i] = _twists[i].slerp(Quaternion.IDENTITY, 1.0 - CORRECTION_FADE)
 		_old[i] = _place(i)
 	_old_aims = _aims()
+	_old_time = duel.arena.time
 	if race:
 		_step_race(dt)
 	elif duel.predicting >= 0:
@@ -377,7 +383,12 @@ func _step_match(dt: float) -> void:
 	if land:
 		_step_low(from, dt)
 	elif duel.practice:
-		_step_course(from, dt)
+		if mine().is_alive():
+			_step_course(from, dt)
+		elif crash_age > WRECK_SECONDS:
+			restart_flight()
+			return
+	_feel_pull()
 
 
 ## Everyone flies their own ship here. The host's copy decides who is out and who wins.
@@ -421,6 +432,18 @@ func _step_race(dt: float) -> void:
 		_stay_near_zero(duel.fighters[watching].flight.position)
 
 
+## Moving parts of the map, where they are between two steps. In a copy of a match the
+## time jitters a little with the news from the host, so it is smoothed there.
+func _show_moving_parts(t: float, dt: float) -> void:
+	if not duel.arena.movers:
+		return
+	var time := lerpf(_old_time, duel.arena.time, t) if absf(duel.arena.time - _old_time) < 0.25 else duel.arena.time
+	if duel.predicting >= 0 and absf(time - _shown_time - dt) < 0.25:
+		time = lerpf(_shown_time + dt, time, 1.0 - exp(-6.0 * dt))
+	_shown_time = time
+	world.view.show_time(time)
+
+
 ## The match is decided by the host. Fly ahead of its news, and slide smoothly to
 ## the true places when a guess was off.
 func _step_copy(dt: float) -> void:
@@ -448,8 +471,18 @@ func _step_copy(dt: float) -> void:
 	mine().input = input
 	net.send_input(input)
 	duel.predict(dt)
+	_feel_pull()
 	for event in duel.events:
 		_show_event(event)
+
+
+## The ship shudders close to a black hole.
+func _feel_pull() -> void:
+	if world.arena.wells and mine().is_alive():
+		var strain := mine().flight.pull.length() / mine().stats.accel_down
+		_shake = maxf(_shake, smoothstep(0.5, 2.0, strain) * 0.35)
+		if strain > 0.8 and Engine.get_physics_frames() % 12 == 0:
+			controls.rumble(clampf(strain * 0.2, 0.1, 0.5), 0.1, 0.22)
 
 
 func _command(dt: float) -> ShipInput:
@@ -506,6 +539,7 @@ func _process(dt: float) -> void:
 	if crash_age >= 0.0:
 		crash_age += live
 	_effects.animate(live * _pace())
+	_show_moving_parts(t, live)
 	if boarding:
 		var late := duel.phase != Duel.Phase.COUNTDOWN or duel.phase_left < 1.0
 		if running and (not boarding.advance(dt) or online and late):
@@ -632,7 +666,9 @@ func _show_event(e: Dictionary) -> void:
 				_wreck = left
 				_place_wreck_camera()
 				_watch_next()
-			_tell_loss(e.who, e.by)
+			_tell_loss(e.who, e.by, e.get("swallowed") == true)
+			if e.get("swallowed") and e.who == me:
+				_hud.toast("SWALLOWED BY THE BLACK HOLE", Ui.RED, WRECK_WATCH)
 			if race:
 				_tell_fate(e.who)
 			elif land:
@@ -689,11 +725,11 @@ func _tell_fate(who: int) -> void:
 
 
 ## One line in the corner when a match has more than two ships.
-func _tell_loss(who: int, by: int) -> void:
+func _tell_loss(who: int, by: int, swallowed := false) -> void:
 	if duel.fighters.size() < 3 or race:
 		return
 	var lost := duel.fighters[who]
-	var text := "%s CRASHED" % lost.title if by < 0 else "%s  >  %s" % [duel.fighters[by].title, lost.title]
+	var text := ("%s FELL INTO A BLACK HOLE" if swallowed else "%s CRASHED") % lost.title if by < 0 else "%s  >  %s" % [duel.fighters[by].title, lost.title]
 	_hud.feed(text.to_upper(), Ui.RED if lost.team == mine().team else Ui.ICE)
 
 
@@ -884,6 +920,9 @@ func _sight(at: Vector3, way: Vector3, far: float) -> float:
 
 ## The camera drifts round the wreck and keeps up with it as it tumbles on.
 func _film_wreck(dt: float) -> void:
+	if _wreck.hole:
+		_film_hole(_wreck.hole, dt)
+		return
 	var live := dt * _pace()
 	var core := _wreck.core.body
 	_wreck_focus = (_wreck_focus + core.velocity * live).lerp(core.position, 1.0 - exp(-6.0 * dt))
@@ -913,6 +952,17 @@ func _film_wreck(dt: float) -> void:
 	camera.transform = Transform3D(Basis.IDENTITY, here).looking_at(_wreck_focus + Vector3.UP * 1.5)
 	camera.basis = camera.basis * Basis.from_euler(jolt)
 	camera.fov = lerpf(62.0, 54.0, smoothstep(0.0, 1.8, crash_age))
+
+
+## The wreck is gone, so look at what swallowed it, drifting slowly away.
+func _film_hole(hole: Arena.Well, dt: float) -> void:
+	var out := (_wreck.core.body.position - hole.position).normalized()
+	var side := out.cross(hole.axis).normalized()
+	var away := (out + side * 0.7 + hole.axis * 0.35).normalized()
+	var stand := hole.position + away * hole.radius * (3.0 + crash_age * 0.35)
+	camera.position = stand if crash_age < 0.1 else camera.position.lerp(stand, 1.0 - exp(-4.0 * dt))
+	camera.basis = Basis.looking_at(hole.position + out * hole.radius * 0.6 - camera.position, hole.axis)
+	camera.fov = 62.0
 
 
 ## Width over height.
