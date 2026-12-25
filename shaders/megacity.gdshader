@@ -32,7 +32,7 @@ void fragment() {
 		float glass;
 		float hollow;
 		facade(UV, kind, own, UV2.x < 0.0 ? -UV2.x : 1e5, blur, paint, lamp, glass, hollow);
-		paint *= hollow;
+		paint *= hollow * 0.74;
 	} else if (kind > 4.5 && kind < 5.5) {
 		float wet;
 		road(UV, floor(own / 10.0), blur, paint, lamp, wet);

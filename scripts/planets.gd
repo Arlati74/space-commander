@@ -91,7 +91,7 @@ const ALL := {
 		"floor": 144.0, "wall": 20.0, "peaks": 430.0, "ranges": 0.0, "sharp": 1.0, "spires": 0.0, "bridges": 0.0,
 		"gullies": 0.0, "river": false, "lone": "table", "lone_cell": 1500.0,
 		"scenery": {}, "mix": ["8a7f78", "4a5568"], "plant": "3f6f55",
-		"busy": 0.88, "canyon": {"sunburst": 1.0, "clock": 1.1, "hoops": 1.0, "rotary": 1.0, "blades": 1.2, "skyways": 1.0, "airships": 1.1, "wheel": 1.0, "cranes": 1.1, "robot": 1.1, "rockets": 1.1, "atoms": 1.0,
+		"busy": 0.80, "canyon": {"sunburst": 1.0, "clock": 1.1, "hoops": 1.0, "rotary": 1.0, "blades": 1.2, "skyways": 1.0, "airships": 1.1, "wheel": 1.0, "cranes": 1.1, "robot": 1.1, "rockets": 1.1, "atoms": 1.0,
 			"lifts": 0.9, "saucers": 1.0, "galleria": 0.9, "wreckers": 1.0, "screens": 1.0, "revolver": 1.0, "expresses": 1.3},
 		"open": {"needle": 1.0, "rocketport": 1.0, "globe": 1.0, "biodome": 0.8, "carport": 0.8, "carousel": 1.0, "cocktail": 0.8},
 		"top": "8a8078", "bed": "232836", "peak": "c9bda6", "rock": ["8f8375", "5d6b78", "a07a5e"], "zenith": "0c1030", "horizon": "7a3a63", "light": "b9c8f2", "shade": "6f74a8", "moon": "f4e6c8",

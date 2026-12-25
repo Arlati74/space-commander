@@ -662,7 +662,7 @@ func _show_event(e: Dictionary) -> void:
 			_hud.hit_marker(true)
 			_effects.blast(e.at, Vector3.ZERO, 11.0 if e.port else 6.5, land)
 			sounds.play("explosion", ear.distance_to(e.at) * 0.4, 0.8 if e.port else 1.1)
-			var prize := low.prize(("crystal" if land is Atlantis else "port") if e.port else "turret", e.points, mine().flight.velocity.length())
+			var prize := low.prize(("getaway" if land is Megacity else "crystal" if land is Atlantis else "port") if e.port else "turret", e.points, mine().flight.velocity.length())
 			_hud.trick(prize.kind, prize.points, prize.combo, prize.rush)
 			sounds.play("combo", 0.0, 1.5 if e.port else 1.2)
 		"round_over":

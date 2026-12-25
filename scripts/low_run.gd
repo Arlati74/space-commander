@@ -17,6 +17,8 @@ const SKIM := 20.0 ## metres under the hull that count as skimming
 const SKIM_AFTER := 0.7 ## seconds of it before points start
 const SKIM_POINTS := 25.0 ## each second, at cruise speed
 const DIVE := 1200.0 ## metres of tunnel in one go that pay when leaving it
+const ALLEY := 350.0 ## metres between close walls in one go that pay when leaving them
+const CROSSING := 80.0 ## metres of open air that still belong to it: another alley
 const SIDE := 100.0 ## metres to a part beside the ship for it to be a side of a gap
 const ABOVE := 115.0 ## and to one overhead
 
@@ -28,7 +30,7 @@ var rush := 0 ## how the ship is flying right now: 1 boosted, 2 at top boost spe
 
 var _cruise := INF ## the ship's top speed without boost, m/s
 var _top := INF ## and with it
-var _passes := {} ## whole-world foot of an obstacle -> what has happened there
+var _passes := {} ## whole-world foot of an obstacle, or the id of a travelling one -> what has happened there
 var _ground_min := INF ## closest so far in this pass of ground or wall
 var _ground_speed := 0.0
 var _ground_wall := false
@@ -36,6 +38,8 @@ var _ground_armed := true
 var _ground_wait := 0.0
 var _skim_time := 0.0
 var _deep := 0.0 ## metres flown in the tunnel so far
+var _alley := 0.0 ## and between close walls
+var _alley_gap := 0.0 ## and since then
 var _stunned := 0.0 ## seconds after a bump in which nothing counts
 
 
@@ -67,6 +71,8 @@ func crash() -> void:
 	_skim_time = 0.0
 	_stunned = 0.0
 	_deep = 0.0
+	_alley = 0.0
+	_alley_gap = 0.0
 	_passes.clear()
 	_ground_min = INF
 	_ground_armed = true
@@ -115,6 +121,15 @@ func step(from: Vector3, to: Vector3, land: Surface, shape: ShipShape, dt: float
 		if _deep > DIVE:
 			out.append(_pay("dive", 500.0, 1.0, speed))
 		_deep = 0.0
+	if land.in_alley(to):
+		_alley += length
+		_alley_gap = 0.0
+	elif _alley > 0.0 and _alley_gap < CROSSING:
+		_alley_gap += length
+	elif _alley > 0.0:
+		if _alley > ALLEY and speed > FAST:
+			out.append(_pay("alley", minf(_alley * 0.8, 1200.0), 1.0, speed))
+		_alley = 0.0
 	return out
 
 
@@ -169,13 +184,15 @@ func _obstacles(from: Vector3, to: Vector3, forward: Vector3, length: float, spe
 					rightward = minf(rightward, clear)
 				elif side < -0.85:
 					left = minf(left, clear)
-		var p: Pass = _passes.get(o.at)
+		var travels := o.id != Vector3i.ZERO
+		var key: Variant = o.id if travels else o.at
+		var p: Pass = _passes.get(key)
 		if p == null:
 			if closest > NEAR and above == INF and (left == INF or rightward == INF):
 				continue
 			p = Pass.new()
-			_passes[o.at] = p
-		seen[o.at] = true
+			_passes[key] = p
+		seen[key] = true
 		if above < INF:
 			if ground_below == INF:
 				ground_below = land.above_ground(to) - shape.extent(Vector3.DOWN * turned)
@@ -195,7 +212,7 @@ func _obstacles(from: Vector3, to: Vector3, forward: Vector3, length: float, spe
 			p.spoiled = true
 		if p.spoiled:
 			if closest > NEAR * 2.0 and _stunned <= 0.0:
-				_passes.erase(o.at)
+				_passes.erase(key)
 			continue
 		if not p.through:
 			if p.tight < INF and not p.threaded and speed > FAST:
@@ -207,11 +224,11 @@ func _obstacles(from: Vector3, to: Vector3, forward: Vector3, length: float, spe
 			elif not p.called and p.closest < NEAR and closest > p.closest + 3.0 and p.speed > FAST:
 				p.called = true
 				var tight := 1.0 - clampf(p.closest / NEAR, 0.0, 1.0)
-				out.append(_pay("close", 50.0 + 100.0 * tight + 60.0 * _quick(p.speed), tight, p.speed))
+				out.append(_pay("traffic" if travels else "close", 50.0 + 100.0 * tight + 60.0 * _quick(p.speed), tight, p.speed))
 			elif p.called and closest > p.closest + 30.0: # the next tooth of the same thing
 				p.called = false
 				p.closest = closest
-	for key: Vector3 in _passes.keys():
+	for key: Variant in _passes.keys():
 		if not seen.has(key):
 			_passes.erase(key)
 

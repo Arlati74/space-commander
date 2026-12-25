@@ -320,6 +320,7 @@ func near(at: Vector3) -> Array[Obstacle]:
 		part.motion.glide = car.way * car.speed
 		part.motion.since = time
 		o.reach = half.length() + thick + 170.0 # also where it will be a second later
+		out.append(o)
 	return out
 
 

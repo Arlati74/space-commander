@@ -67,8 +67,9 @@ func hit_marker(kill: bool) -> void:
 
 ## Points earned by flying low.
 func trick(kind: String, points: int, times: int, rush := 0) -> void:
-	var name: String = {"close": "CLOSE CALL", "thread": "THREADED", "wall": "WALL KISS", "ground": "GROUND KISS", "turret": "TURRET DESTROYED", "port": "EXHAUST PORT HIT", "crystal": "SUN CRYSTAL SHATTERED", "dive": "DEEP DIVE"}[kind]
-	_tricks.push_front({"text": "%s%s  +%d" % [RUSH[rush], name, points], "big": kind in ["thread", "turret", "port", "crystal", "dive"] or rush == 2, "times": times, "age": 0.0})
+	var name: String = {"close": "CLOSE CALL", "thread": "THREADED", "wall": "WALL KISS", "ground": "GROUND KISS", "turret": "TURRET DESTROYED", "port": "EXHAUST PORT HIT", "crystal": "SUN CRYSTAL SHATTERED", "dive": "DEEP DIVE",
+		"traffic": "RUSH HOUR", "alley": "BACK ALLEY", "getaway": "GETAWAY CAR STOPPED"}[kind]
+	_tricks.push_front({"text": "%s%s  +%d" % [RUSH[rush], name, points], "big": kind in ["thread", "turret", "port", "crystal", "dive", "alley", "getaway"] or rush == 2, "times": times, "age": 0.0})
 	if _tricks.size() > 3:
 		_tricks.pop_back()
 	_score_bump = 1.0
@@ -616,7 +617,8 @@ func _map_obstacles(at: Vector2, w: float, tilt: float, ship: Vector2, right: Ve
 	if wanted != null:
 		var feet := PackedVector2Array()
 		for o in land.obstacles(wanted):
-			feet.append(Vector2(o.at.x, o.at.z))
+			if o.kind != "" or not land is Megacity: # what stands on roofs is not in the way
+				feet.append(Vector2(o.at.x, o.at.z))
 		_feet[wanted] = feet
 
 

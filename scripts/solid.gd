@@ -198,9 +198,17 @@ func _drum_gap(p: Vector3) -> Vector4:
 func reach() -> float:
 	if motion == null:
 		return _reach(Vector3.ZERO)
-	if motion.spin != 0.0 or motion.swing != 0.0:
+	if motion.spin != 0.0:
 		return motion.hub.length() + _reach(motion.hub)
-	return _reach(Vector3.ZERO) + motion.drift.length() + Vector2(motion.course.length(), motion.sink).length()
+	if motion.swing != 0.0: # as far as it gets at any of these angles, and a little for those between
+		var far := 0.0
+		for n in 9:
+			var turned := Basis(motion.axle, motion.swing * (n / 4.0 - 1.0))
+			far = maxf(far, _reach(motion.hub - turned.inverse() * motion.hub))
+		return minf(far + _reach(motion.hub) * motion.swing / 8.0, motion.hub.length() + _reach(motion.hub))
+	if motion.course != Vector3.ZERO:
+		return minf(maxf(_reach(motion.course), _reach(-motion.course)) + motion.sink, _reach(Vector3.ZERO) + Vector2(motion.course.length(), motion.sink).length())
+	return maxf(_reach(motion.drift), _reach(-motion.drift))
 
 
 func _reach(from: Vector3) -> float:

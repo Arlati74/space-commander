@@ -546,14 +546,16 @@ func _wreckers() -> void:
 func _screens() -> void:
 	var first := rng.randi()
 	for n in 3:
-		var f := (n - 1) * 136.0
+		var f := (n - 1) * 158.0
 		var high := n % 2 == first % 2
 		var tone := _hue(n)
 		if high:
 			_sign(0, 186, f, Vector2(70, 43), rng.randi() % UPRIGHT, tone)
 			for side: float in [-1.0, 1.0]:
-				_pipe(Vector3(side * 73.0, -4, f), Vector3(side * 73.0, 234, f), 4, CHROME)
-				_lamp(Vector3(side * 73.0, 238, f), 5, tone)
+				_pipe(Vector3(side * (room - 7.0), -4, f), Vector3(side * (room - 7.0), 238, f), 4, CHROME)
+				_lamp(Vector3(side * (room - 7.0), 242, f), 5, tone)
+				_pipe(Vector3(side * 73.0, 141, f), Vector3(side * 73.0, 234, f), 2.6, CHROME)
+			_box(0, 234, f, Vector3(room - 7.0, 2.6, 3), CHROME)
 			for k in 5:
 				_box((k - 2) * 30.0, 234.0 + 5.0 * (2 - absi(k - 2)), f, Vector3(13, 4.0 + 5.0 * (2 - absi(k - 2)), 4), [CREAM, BRASS][k % 2])
 		else:
@@ -576,6 +578,12 @@ func _revolver() -> void:
 			var way := Vector3(cos(PI * k / 3.0), 0, sin(PI * k / 3.0))
 			var leaf := _box(0, 69, f, Vector3(80, 33, 1.6), TEAL).moving(how)
 			leaf.basis = _turn(f) * Basis(Vector3.UP, -PI * k / 3.0)
+			for side: float in [-1.0, 1.0]:
+				var poster := _box(0, 69, f, Vector3(16, 31, 1.9), CREAM, 1.0).moving(how)
+				poster.basis = leaf.basis
+				poster.a += Vector3(way.x, 0, way.z) * 46.0 * side
+				poster.rough = 10.0 + POSTERS + rng.randi() % 8
+				poster.hard = false
 			for up: float in [37.0, 101.0]:
 				_pipe(Vector3(0, up, f) - way * 82.0, Vector3(0, up, f) + way * 82.0, 2.6, BRASS).moving(how)
 			for side: float in [-1.0, 1.0]:
@@ -595,7 +603,7 @@ func _expresses() -> void:
 		_box(0, up - 7.0, f, Vector3(wall, 2.2, 3), CHROME)
 		_light(0, up - 9.6, f, Vector3(room, 0.6, 1.2), tone)
 		var how := Solid.Motion.new()
-		how.course = _turn(f) * Vector3(_coin() * (wall + 230.0), 0, 0)
+		how.course = _turn(f) * Vector3(_coin() * (wall + 130.0), 0, 0)
 		how.pace = rng.randf_range(0.85, 1.15)
 		how.phase = rng.randf() * TAU
 		for k in 3:
