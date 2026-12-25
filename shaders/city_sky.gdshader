@@ -41,7 +41,7 @@ void fragment() {
 			color = mix(color, mix(bright, dark, clamp((beyond - puff) * 9.0 + puff * 0.9 - 0.20, 0.0, 1.0)), c * shown * 0.85);
 		} else {
 			puff = mix(puff, a.r, 0.6);
-			color = mix(color, mix(color, dark, 0.60), smoothstep(0.545, 0.550, puff) * shown);
+			color = mix(color, mix(color, mix(bright, dark, 0.45), 0.60), smoothstep(0.560, 0.565, puff) * shown);
 			color = mix(color, bright, smoothstep(0.585, 0.590, puff) * shown * 0.85);
 		}
 	}

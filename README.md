@@ -8,7 +8,7 @@ Space duels with six degrees of freedom. Godot 4.8, no plugins.
 - The Death Star, also for low flying: endless trenches full of machines, with zones where turrets lock on and shoot
 - Atlantis, also for low flying: canals through a marble city full of moving machines, and glass tunnels along the bottom of the sea
 - Cretaceous, also for low flying: winding river gorges, lanes between giant conifers and glowing caves full of dinosaurs (the T. rex can be shot), with an asteroid that returns every few minutes and a blast to outrun
-- Neon Megacity, also for low flying: a retro-futuristic city at night, with space buses to weave through and trains that cross, alleys between skyscrapers and getaway cars to shoot
+- Neon Megacity, also for low flying: a retro-futuristic city in the evening sun, with rivers and parks, space buses to weave through and trains that cross, alleys between skyscrapers and getaway cars to shoot
 - Your pilot walks up and climbs aboard before a match (skip it with any button, or switch it off in settings)
 - Nine decals for each ship, in any three colors you like, and your own number on the hull
 - Controller, or keyboard and mouse, with presets that fly like Elite Dangerous or Star Citizen; every button can be changed
@@ -44,7 +44,7 @@ Picture and sound:
 - `station.gd` the Death Star's trenches, walls and turret zones; `station_works.gd` what is built there; `turrets.gd` who shoots; `station_view.gd` draws it
 - `atlantis.gd` the drowned city, built on the Death Star's grid, and its passages under the sea; `atlantis_works.gd` its machines; `atlantis_view.gd` draws it
 - `cretaceous.gd` the land of the dinosaurs, with its sea and lava streams; `cretaceous_works.gd` the animals and what else stands there; `wilds.gd` what they, the geysers and the asteroid do to the ship; `impact.gd` the asteroid that comes back every few minutes and never ends a run; `impact_view.gd` draws it
-- `megacity.gd` the megacity's plan, houses and getaway cars; `traffic.gd` where every car and train is at any time; `megacity_works.gd` what stands in the avenues and on roofs; `megacity_view.gd` draws it. Its signs, `art/signs.png`, come from `tools/make_signs.py`
+- `megacity.gd` the megacity's plan, houses and getaway cars; `traffic.gd` where every car and train is at any time; `megacity_works.gd` what stands in the avenues and on roofs; `megacity_view.gd` draws it, with the shadows from `city_shade.gd`. Its signs, `art/signs.png`, come from `tools/make_signs.py`
 - `surface_view.gd` draws the land for low flying in chunks, built on other threads
 - `boarding.gd` the opening scene; `pilot_figure.gd` the pilot, posed in code
 - `wreck.gd` what is left of a destroyed ship: its hull cut into burning pieces; `blaze.gd` fire and smoke
