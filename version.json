@@ -1,13 +1,11 @@
 {
-  "version": "0.32",
-  "url": "https://raw.githubusercontent.com/Arlati74/space-commander/3903dcb29d4555c8bdeb7ca6c7bbc35e7d54e968/SpaceCommander.zip",
-  "size": 90345119,
-  "sha256": "a5b93e9e29976223c48bfc376bf39a484a5ac191a410b4da1320df11d5d35fe7",
+  "version": "0.33",
+  "url": "https://raw.githubusercontent.com/Arlati74/space-commander/66681cfb27c857b54943886cad97f1cf8f194498/SpaceCommander.zip",
+  "size": 90345686,
+  "sha256": "42b6c2915c9b9f200f157d1a3b557888e814df8e858e98fee4c5ed3858f95b77",
   "notes": [
-    "Cretaceous is much tighter: narrow river gorges, lanes between giant conifers and glowing caves",
-    "Fly through hollow trunks, under vines and rock bridges, and between the legs of herds",
-    "The T. rex can be shot down for 1000 points",
-    "Hitting something while the asteroid's blast chases you no longer ends the run"
+    "New AI level: CADET, easier than Rookie, for duels, lobbies and races",
+    "To play together online, everyone needs this version"
   ],
   "launcher": {
     "version": "2.0.1",
@@ -16,6 +14,15 @@
     "sha256": "941161a891ee4dd6f0c2132bec65927f12e4d48e3850dfaf69e69101203ae899"
   },
   "history": [
+    {
+      "version": "0.32",
+      "notes": [
+        "Cretaceous is much tighter: narrow river gorges, lanes between giant conifers and glowing caves",
+        "Fly through hollow trunks, under vines and rock bridges, and between the legs of herds",
+        "The T. rex can be shot down for 1000 points",
+        "Hitting something while the asteroid's blast chases you no longer ends the run"
+      ]
+    },
     {
       "version": "0.31.1",
       "notes": [
@@ -234,14 +241,6 @@
       "notes": [
         "Climbing aboard is one shot from the first step to the controls",
         "The pilot now walks up along a gantry beside the ship"
-      ]
-    },
-    {
-      "version": "0.15.2",
-      "notes": [
-        "Free flight rings are solid and bold, and easy to see in any light and from any angle",
-        "Fixed: with realistic graphics, the sky covered rings, engine flames and dome glass",
-        "In low flying, flames and dust now show against the sky too"
       ]
     }
   ]
