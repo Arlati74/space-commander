@@ -5,7 +5,7 @@ extends RefCounted
 const PATH := "user://settings.cfg"
 const SAVED: Array[String] = ["sensitivity", "invert_y", "fov", "cockpit_view", "chase_follow", "show_fps", "fullscreen",
 	"volume", "render_scale", "antialias", "bloom", "pip", "mouse_deadzone", "stick_deadzone",
-	"stick_sensitivity", "look_sensitivity", "frame_rate", "skins", "colors", "invert_stick", "set_throttle", "key_throttle", "mouse_rolls", "vibration", "pad_layout", "show_help", "ship", "guns", "skill", "username", "best_run", "best_score", "number", "realistic", "launch_scene"]
+	"stick_sensitivity", "look_sensitivity", "frame_rate", "skins", "colors", "invert_stick", "set_throttle", "key_throttle", "mouse_rolls", "vibration", "pad_layout", "show_help", "ship", "guns", "skill", "username", "best_run", "best_score", "number", "realistic", "launch_scene", "share_scores", "pilot_key"]
 
 const FRAME_RATES: Array[int] = [60, 120, 144, 165, 240, 0]
 
@@ -50,6 +50,8 @@ var best_scores := {} ## planet -> most points in one such run
 var best_run := 0.0
 var best_score := 0
 var number := 0 ## painted on the ship; 0 is none
+var share_scores := true ## bests go to the online leaderboards
+var pilot_key := "" ## says who this is there, and is told to nobody else
 var username := "" ## empty until the player has chosen one
 # The last choices made in the menu
 var ship := "skua"
@@ -107,6 +109,8 @@ func load_file() -> void:
 		if scores is Dictionary and scores.get(id) is int and scores[id] > 0:
 			best_scores[id] = scores[id]
 	username = Net.clean(username)
+	if pilot_key.length() != 32 or not pilot_key.is_valid_hex_number():
+		pilot_key = ""
 	number = clampi(number, 0, Skins.HIGHEST)
 	best_run = maxf(best_run, 0.0)
 	best_score = maxi(best_score, 0)

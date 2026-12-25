@@ -4,6 +4,7 @@ extends Node3D
 ## match may be played here alone, hosted here for others, or hosted elsewhere.
 
 signal finished(won: bool)
+signal new_best ## a run, score or lap was saved as the best
 
 const CORRECTION_FADE := 0.86 ## per tick, how much of a network correction still shows
 const FAR_OUT := 4000.0 ## metres from zero where the endless land is moved back
@@ -763,6 +764,7 @@ func _cheer(trick: Dictionary) -> void:
 func _keep_run() -> void:
 	if land and settings.keep_run(land.planet, run, roundi(low.score)):
 		settings.save_file()
+		new_best.emit()
 	run = 0.0
 	low.reset()
 
@@ -780,6 +782,7 @@ func _step_course(from: Vector3, dt: float) -> void:
 			if record:
 				settings.best_laps[world.arena.map] = lap
 				settings.save_file()
+				new_best.emit()
 		lap = 0.0
 	next_gate = (next_gate + 1) % world.arena.gates.size()
 	world.view.highlight_gate(next_gate)

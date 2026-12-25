@@ -5,6 +5,7 @@ var settings := GameSettings.new()
 var sounds := Sounds.new()
 var controls := Controls.new(settings)
 var net := Net.new()
+var scores := Scores.new(settings)
 var camera := Camera3D.new()
 var world := World.new()
 var stage := Stage.new()
@@ -21,6 +22,7 @@ func _ready() -> void:
 	randomize()
 	settings.load_file()
 	add_child(net)
+	add_child(scores)
 	add_child(world)
 	add_child(stage)
 	camera.near = 0.1
@@ -33,7 +35,7 @@ func _ready() -> void:
 	hud = Hud.new(session)
 	session.set_hud(hud)
 	add_child(hud)
-	menu = FrontEnd.new(settings, sounds, controls, net)
+	menu = FrontEnd.new(settings, sounds, controls, net, scores)
 	add_child(menu)
 
 	menu.preview.connect(stage.show_ship)
@@ -50,6 +52,7 @@ func _ready() -> void:
 		_show_stage()
 		menu.return_to_lobby())
 	menu.quit.connect(_quit)
+	session.new_best.connect(scores.share)
 	net.match_started.connect(func(spec: Dictionary) -> void:
 		_enter_arena()
 		session.begin_online(spec))

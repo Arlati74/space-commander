@@ -10,6 +10,7 @@ Space duels with six degrees of freedom. Godot 4.8, no plugins.
 - Your pilot walks up and climbs aboard before a match (skip it with any button, or switch it off in settings)
 - Nine decals for each ship, in any three colors you like, and your own number on the hull
 - Controller, or keyboard and mouse, with presets that fly like Elite Dangerous or Star Citizen; every button can be changed
+- Online leaderboards for every map: best score and longest run in low flying, fastest lap in free flight (switch it off in settings and your results are taken down)
 - Two looks: low poly (the default) or realistic, switched on the title page or in settings
 
 **Just want to play?** [Download the launcher for Windows](https://github.com/Arlati74/space-commander/raw/download/SpaceCommanderLauncher.exe) and run it. It installs the game, updates it and starts it. The game alone is also there as a [zip](https://github.com/Arlati74/space-commander/raw/download/SpaceCommander.zip).
@@ -28,6 +29,7 @@ Rules (no nodes, so they can run on a server or in tests):
 - `race.gd` races between players in low flying; `ai_racer.gd` flies for the AIs, with `canyon_pilot.gd` finding the way
 - `scenery.gd` small things on the land that are not solid
 - `net.gd` lobbies and matches; `wire.gd` what is sent; `internet.gd` finds players by code and connects them through home routers, with `stun.gd`; `meeting/` is the small service they meet at
+- `scores.gd` the online leaderboards, kept by the same service; `score_table.gd` shows one. A new map gets its own by itself, as long as its id is 2 to 20 small letters
 
 Picture and sound:
 - `main.gd` joins menus and matches; `session.gd` runs one match and shows it
@@ -48,6 +50,7 @@ Tests (also `test_livery.gd`, `test_race.gd`, `test_low_run.gd`, `test_turrets.g
 `-s tests/test_turbines.gd -- [real] PICTURE_FOLDER` watches the wind turbines turn, and
 `-s tests/test_boarding.gd -- PICTURE_FOLDER` plays the opening scene.
 Balance: `-s tests/balance.gd -- ships 1` (or `guns`, `skill`) lets the AI fight itself.
+Leaderboards: `tests/test_scores.gd`, against a copy of the service (its first lines explain how).
 LAN match between several copies: `tools/net_match.sh GODOT FOLDER` (add `MODE=race` in front for a race). Internet match between two pretend homes: `tools/home_routers.sh`.
 Menu pictures come from `tools/make_map_pictures.gd` and `tools/make_planet_pictures.gd` (add `-- real` for the realistic ones, and names of maps to redo only those).
 See all paint jobs side by side: `tools/make_skin_pictures.gd` (its first lines explain how).

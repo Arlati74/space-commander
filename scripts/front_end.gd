@@ -15,6 +15,9 @@ signal slot_marked(slot: int) ## -1 for none
 const SHIP_BARS := ["SPEED", "HANDLING", "TOUGHNESS", "FIREPOWER", "SIZE"]
 const GUN_BARS := ["DAMAGE", "FIRE RATE", "RANGE", "BOLT SPEED"]
 
+var scores: Scores
+var _kind := "score" ## the leaderboard last looked at, and its map
+var _place := ""
 var _purpose := "ai" ## what the ship is being chosen for: ai, practice, low or lobby
 var _slot := 0
 var _foe_ship := "random"
@@ -23,6 +26,11 @@ var _info: Array[Label] = []
 var _pictures := {} ## thumbnails, rendered once
 var _gun_views := {}
 var _views := {} ## ship -> the small world its thumbnail is taken in
+
+
+func _init(game_settings: GameSettings, sound: Sounds, game_controls: Controls, network: Net, leaderboards: Scores) -> void:
+	super(game_settings, sound, game_controls, network)
+	scores = leaderboards
 
 
 func _ready() -> void:
@@ -85,6 +93,7 @@ func show_title() -> void:
 		show_name(show_presets)
 		return
 	net.search(false)
+	scores.share() # the name, or whether to share, may have changed
 	_open("title", false)
 	_put(Ui.label("SPACE COMMANDER", 170, Ui.WHITE, Ui.TITLE), Vector2(110, 90))
 	_put(Ui.label("SPACE DUELS", 54, Ui.ORANGE, Ui.TITLE), Vector2(122, 270))
@@ -93,15 +102,17 @@ func show_title() -> void:
 		_button("MULTIPLAYER", Vector2(95, 492), Vector2(520, 66), func() -> void: show_lobbies()),
 		_button("FREE FLIGHT", Vector2(82, 570), Vector2(520, 66), func() -> void: choose_ship("practice")),
 		_button("LOW FLYING", Vector2(69, 648), Vector2(520, 66), func() -> void: choose_ship("low"))]
+	if Internet.available():
+		rows.append(_button("LEADERBOARDS", Vector2(56, 726), Vector2(520, 66), func() -> void: show_scores()))
 	var style := OptionRow.new("GRAPHICS", _style_name)
 	style.stepped.connect(func(way: int) -> void:
 		_switch_style(way)
 		settings.save_file()
 		settings_changed.emit())
-	_add_row(style, Vector2(56, 732), 520)
+	_add_row(style, Vector2(43, 810), 520)
 	rows.append(style)
-	rows.append(_button("SETTINGS", Vector2(43, 804), Vector2(520, 66), func() -> void: show_settings(show_title)))
-	rows.append(_button("QUIT", Vector2(30, 882), Vector2(520, 66), func() -> void: quit.emit()))
+	rows.append(_button("SETTINGS", Vector2(33, 876), Vector2(520, 62), func() -> void: show_settings(show_title)))
+	rows.append(_button("QUIT", Vector2(23, 946), Vector2(520, 62), func() -> void: quit.emit()))
 	_chain(rows)
 	preview.emit(settings.ship, settings.loadout(), settings.skin(settings.ship))
 	_footer([["accept", "SELECT"]])
@@ -366,6 +377,46 @@ func show_maps(back: Callable, go: Callable, planets := false) -> void:
 		tiles[i].focus_neighbor_bottom = tiles[mini(other, tiles.size() - 1)].get_path()
 	_footer([["accept", "START"], ["back", "BACK"]])
 	_focus(tiles[0])
+
+
+## The best of everyone on each map. Moving through the maps shows their boards.
+func show_scores(on_tabs := false) -> void:
+	_open("scores", true, show_title)
+	_put(Ui.label("LEADERBOARDS", 84, Ui.WHITE, Ui.TITLE), Vector2(100, 14))
+	var kinds := Scores.KINDS.keys()
+	var places := Maps.IDS if _kind == "lap" else Planets.IDS
+	if _place not in places:
+		_place = places[0]
+	var strip := TabStrip.new(["LOW FLYING SCORE", "LOW FLYING DISTANCE", "FREE FLIGHT LAP"], kinds.find(_kind), controls)
+	strip.size = Vector2(1700, 62)
+	_wire(strip)
+	_put(strip, Vector2(110, 128))
+	var go := func(to: int, from_strip: bool) -> void:
+		_kind = kinds[to]
+		sounds.play("ui_move")
+		show_scores(from_strip)
+	strip.picked.connect(func(to: int) -> void: go.call_deferred(to, true))
+	_shoulders = func(way: int) -> void: go.call(posmod(kinds.find(_kind) + way, kinds.size()), false)
+	var table := ScoreTable.new(scores, settings)
+	_put(table, Vector2(640, 236))
+	var stops: Array[Button] = [strip]
+	var first: Button
+	var apart := minf(92.0, 740.0 / places.size())
+	for id in places:
+		var i := stops.size() - 1
+		var b := _button(Maps.title(id) if _kind == "lap" else Planets.title(id), Vector2(150 - i * apart * 0.143, 236 + i * apart), Vector2(480, apart - 14), Callable(), 38)
+		b.focus_entered.connect(func() -> void:
+			_place = id
+			table.show_board(_kind, id))
+		stops.append(b)
+		if id == _place:
+			first = b
+	_chain(stops)
+	_footer([["tab", "NEXT LEADERBOARD"], ["back", "BACK"]])
+	if on_tabs:
+		strip.already_pushed()
+		table.show_board(_kind, _place)
+	_focus(strip if on_tabs else first)
 
 
 func show_pause(practice: bool, online := false) -> void:
