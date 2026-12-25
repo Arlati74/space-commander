@@ -415,7 +415,7 @@ func _feature(chunk: Vector2i) -> Obstacle:
 	if _in_main_canyon(chunk, spot):
 		if rng.randf() > shape.busy or _to_middle(_forks, spot.x, spot.y) < 450.0: # canyons that meet are left open
 			return null
-		if _crowded(chunk, spot, APART, true):
+		if _crowded(chunk, spot, shape.get("apart", APART), true):
 			return null
 		var across := _slope(spot).normalized()
 		site.across = Vector3(across.x, 0, across.y)

@@ -13,7 +13,7 @@ func check(ok: bool, what: String) -> void:
 
 
 func _initialize() -> void:
-	_seized(); _dodged(); _room_beside(); _breach(); _race(); _tunnels(); _starts()
+	_seized(); _dodged(); _room_beside(); _breach(); _race(); _tunnels(); _starts(); _spread()
 	print("%d failed" % failures)
 	quit(1 if failures else 0)
 
@@ -195,3 +195,20 @@ func _starts() -> void:
 			bad += int(o.kind == "maw" and Perils.beyond(land.spawn.origin + land.shift() - o.at - o.alarm.middle) < 60.0)
 		bad += int(land.in_tunnel(land.spawn.origin))
 	check(bad == 0, "flights begin in the open and away from the maw: %d of 20 do not" % bad)
+
+
+## Between drills and rams and the next machine there is time to swerve, at full boost too.
+func _spread() -> void:
+	var land := Surface.make(12, "jademoon")
+	var all: Array[Surface.Obstacle] = []
+	for n in 2500:
+		for o in land.obstacles(Vector2i(n % 50 - 25, n / 50 - 25)):
+			if o.kind in MineWorks.KINDS and land.in_canyon(o.at - land.shift() + Vector3(0, 40, 0)):
+				all.append(o)
+	var count := 0
+	var tight := 0
+	for a in all:
+		if a.kind in ["drill", "rams"]:
+			count += 1
+			tight += int(all.any(func(b: Surface.Obstacle) -> bool: return b != a and a.at.distance_to(b.at) < 390.0))
+	check(count > 40 and tight <= count / 20, "drills and rams stand well apart: %d of %d do not" % [tight, count])

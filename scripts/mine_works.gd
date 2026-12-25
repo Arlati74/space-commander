@@ -4,7 +4,7 @@ extends RefCounted
 ## rule as for RockFeatures: always leave a way through at least 90 m wide, whatever moves.
 ## Machines are yellow, red and white, so that they stand out from the green land.
 
-const KINDS: Array[String] = ["drill", "drills", "digger", "excavator", "blast", "ore_train", "conveyors", "smelter",
+const KINDS: Array[String] = ["drill", "digger", "excavator", "blast", "ore_train", "conveyors", "smelter",
 	"rams", "haulers", "gantry", "geode", "silos", "maw"]
 
 const YELLOW := Color("f4b52e")
@@ -30,8 +30,7 @@ static func make(kind: String, site: Features.Site, rng: RandomNumberGenerator) 
 		return []
 	var out: Array[Solid] = []
 	match kind:
-		"drill": _drill(out, site, 0.0, rng.randf_range(-0.2, 0.2) * site.room, 1.0, rng)
-		"drills": _drills(out, site, rng)
+		"drill": _drill(out, site, 0.0, _side(rng) * rng.randf_range(0.25, 0.42) * site.room, 0.9, rng) # to one side: the other is wide open
 		"digger": _digger(out, site, rng)
 		"excavator": _excavator(out, site, rng)
 		"blast": _blast(out, site, rng)
@@ -161,15 +160,6 @@ static func _drill(out: Array[Solid], site: Features.Site, forward: float, aside
 	pool.glow = 0.9
 
 
-## Three of them in a row, taking turns.
-static func _drills(out: Array[Solid], site: Features.Site, rng: RandomNumberGenerator) -> void:
-	var side := _side(rng)
-	var first := rng.randf() * TAU
-	for n in 3:
-		_drill(out, site, (n - 1) * 128.0, side * site.room * 0.42, 0.72, rng, first + n * TAU / 3.0)
-		side = -side
-
-
 # Machines that dig ---------------------------------------------------------------------------------
 
 ## A wheel without a hub, as tall as the canyon is deep in places, with buckets all around it. It
@@ -274,18 +264,18 @@ static func _excavator(out: Array[Solid], site: Features.Site, rng: RandomNumber
 	_beam(out, mast, at + Vector3(0, 66, 0) - reach * 60.0, 1.8, DARK)
 
 
-## Four rams in the walls, left and right by turns, that push halfway across.
+## Two rams that face each other from both walls and slide together, so that the gap between
+## them wanders from side to side and never closes.
 static func _rams(out: Array[Solid], site: Features.Site, rng: RandomNumberGenerator) -> void:
-	var side := _side(rng)
-	for n in 4:
-		var cut := RockFeatures.Cut.new(site, (n - 1.5) * 116.0)
-		var turned := _turned(cut.across)
-		var low := cut.foot(side * site.room * 0.5).y + rng.randf_range(48, 74)
-		var push := Solid.Motion.new()
-		push.drift = cut.across * 25.0
-		push.pace = rng.randf_range(1.1, 1.4)
-		push.phase = n * 1.3 + rng.randf()
-		var face := side * 38.0 # from 13 m to 63 m off the middle
+	var cut := RockFeatures.Cut.new(site)
+	var turned := _turned(cut.across)
+	var low := cut.foot(0.0).y + rng.randf_range(54, 70)
+	var push := Solid.Motion.new()
+	push.drift = cut.across * 26.0
+	push.pace = rng.randf_range(0.8, 1.0)
+	push.phase = rng.randf() * TAU
+	for side: float in [-1.0, 1.0]:
+		var face := side * 50.0
 		_box(out, cut.flat(face + side * 9.0, low), Vector3(9, 36, 25), turned, YELLOW, 0.0, push)
 		_box(out, cut.flat(face - side * 1.0, low), Vector3(1.6, 31, 21), turned, DARK, 0.0, push)
 		for k in 3: # stripes that can be seen coming
@@ -293,12 +283,11 @@ static func _rams(out: Array[Solid], site: Features.Site, rng: RandomNumberGener
 		var wall := cut.edge(side, low) + side * 14.0
 		for z: float in [-13.0, 13.0]:
 			_drum(out, cut.flat(face + side * 18.0, low, z), cut.flat(wall + side * 30.0, low, z), 6.5, 6.5, PALE, push, 8)
-			_drum(out, cut.flat(side * 88.0, low, z), cut.flat(wall + side * 6.0, low, z), 10.5, 11.5, STEEL, null, 8)
+			_drum(out, cut.flat(side * 96.0, low, z), cut.flat(wall + side * 6.0, low, z), 10.5, 11.5, STEEL, null, 8)
 		_box(out, cut.flat(wall, low), Vector3(16, 34, 34), turned, STEEL)
 		for y: float in [-1.0, 1.0]:
 			_light(out, cut.flat(wall - side * 17.0, low + y * 28.0, 26.0), 3.4, RED)
 			_light(out, cut.flat(wall - side * 17.0, low + y * 28.0, -26.0), 3.4, RED)
-		side = -side
 
 
 # Moving ore ------------------------------------------------------------------------------------------

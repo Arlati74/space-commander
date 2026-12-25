@@ -118,7 +118,7 @@ const ALL := {
 		"gullies": 0.7, "river": true, "lone": "table", "lone_cell": 1500.0,
 		"water": {"tone": "7dffb0", "deep": "14d47a", "glow": 0.55, "shine": 0.6},
 		"scenery": {"boulder": 50, "ore": 70, "pitlamp": 26}, "mix": ["a2d3b4", "8bbca2"], "plant": "4f9c78",
-		"busy": 0.86, "canyon": {"drill": 1.7, "drills": 1.2, "digger": 1.5, "excavator": 1.2, "blast": 1.4, "ore_train": 1.3, "conveyors": 1.3, "smelter": 1.2, "rams": 1.1, "haulers": 0.9, "gantry": 1.0, "maw": 0.75},
+		"busy": 0.86, "apart": 440.0, "canyon": {"drill": 2.0, "digger": 1.5, "excavator": 1.2, "blast": 1.4, "ore_train": 1.3, "conveyors": 1.3, "smelter": 1.2, "rams": 1.1, "haulers": 0.9, "gantry": 1.0, "maw": 0.75},
 		"gorge": {"geode": 1.5, "arch": 1.0, "ribs": 0.6, "keyhole": 0.7, "hoodoos": 0.5, "gate": 0.5, "ore_train": 0.8, "maw": 0.8},
 		"shaft": {"drill": 1.0},
 		"open": {"excavator": 1.3, "silos": 1.2, "geode": 0.7, "refinery": 0.6, "drill": 1.2, "ring": 0.4},
