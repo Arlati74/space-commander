@@ -101,7 +101,7 @@ func think(duel: Duel, who: int, dt: float) -> ShipInput:
 	elif _avoid != Vector3.ZERO:
 		var away := ship.rotation.inverse() * _avoid
 		input.thrust = Vector3(away.x, away.y, -away.z)
-		input.boost = false
+		input.boost = ship.pull.length() > ship.stats.accel_down * 0.7 # out of a black hole's reach
 
 	# Fire in bursts, and save energy for shots that can land.
 	if me.energy < 0.08:
@@ -153,6 +153,9 @@ static func _ease(angle: float, rate: float, accel: float) -> float:
 static func _find_danger(arena: Arena, ship: FlightModel) -> Vector3:
 	if ship.position.length() > Arena.RADIUS - 150.0:
 		return -ship.position.normalized()
+	var out := _shun_holes(arena, ship)
+	if out != Vector3.ZERO:
+		return out
 	var speed := ship.velocity.length()
 	if speed < 5.0:
 		return _dodge_movers(arena, ship)
@@ -175,6 +178,22 @@ static func _find_danger(arena: Arena, ship: FlightModel) -> Vector3:
 	if hit < look:
 		push = -way + way.cross(Vector3.UP) * 0.5
 	return push.normalized() if push != Vector3.ZERO else _dodge_movers(arena, ship)
+
+
+## Away from a black hole that is too close, or that this course leads into.
+static func _shun_holes(arena: Arena, ship: FlightModel) -> Vector3:
+	for well in arena.wells:
+		var to := well.position - ship.position
+		var far := to.length()
+		var strong := sqrt(well.strength / ship.stats.accel_down) # where the weakest thrusters just hold
+		if far < strong * 1.15:
+			return -to / far
+		# With this much speed towards it, how much room is needed to pass by?
+		var closing := maxf(ship.velocity.dot(to) / far, 0.0)
+		var aside := (ship.velocity - to / far * closing)
+		if far - closing * closing / (1.2 * ship.stats.accel_down) < strong * 1.15 and to.cross(ship.velocity.normalized()).length() < strong * 1.3:
+			return (aside.normalized() - to / far * 0.7).normalized() if aside.length() > 2.0 else -to / far
+	return Vector3.ZERO
 
 
 ## The same for the moving parts of a map, which may also come at a ship that stands still.

@@ -227,8 +227,12 @@ func _step_fighter(i: int, dt: float) -> void:
 	if not f.is_alive():
 		return
 	f.recover(dt)
+	f.flight.pull = arena.pull(f.flight.position)
 	f.flight.step(f.input, dt)
 	arena.contain(f.flight, dt)
+	if arena.swallows(f.flight.position):
+		_swallow(i)
+		return
 	# While replaying, only the pilot here can feel the difference.
 	var impact := arena.collide(f.flight) if not _silent or i == predicting else 0.0
 	if impact > 3.0 and not _silent:
@@ -281,6 +285,10 @@ func add_shots(i: int, slot: int, count: int, from: Vector3, aim: Vector3, drift
 		# Most scenery never moves, so where the shot would hit it is worked out once.
 		var wall := arena.solids.ray(from, shot.velocity / speed, speed * shot.life)
 		shot.solid = wall < speed * shot.life
+		var swallowed := arena.well_ray(from, shot.velocity / speed, wall)
+		if swallowed < wall: # it vanishes without a spark
+			wall = swallowed
+			shot.solid = false
 		shot.life = wall / speed
 		if late > 0.0:
 			shot.position += shot.velocity * late
@@ -396,11 +404,19 @@ func _land(shot: Shot, who: int) -> void:
 		_destroyed(who, shot.owner)
 
 
-func _destroyed(who: int, by: int) -> void:
+func _destroyed(who: int, by: int, swallowed := false) -> void:
 	fighters[who].deaths += 1
 	if by >= 0:
 		fighters[by].kills += 1
-	events.append({"type": "destroyed", "who": who, "by": by})
+	events.append({"type": "destroyed", "who": who, "by": by, "swallowed": swallowed})
+
+
+## Nothing comes back out of a black hole. In a copy of a match the host has the say.
+func _swallow(who: int) -> void:
+	if predicting >= 0:
+		return
+	fighters[who].hull = 0.0
+	_destroyed(who, -1, true)
 
 
 func _crash(who: int, speed: float) -> void:

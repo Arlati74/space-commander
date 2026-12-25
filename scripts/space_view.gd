@@ -5,6 +5,8 @@ extends MapView
 const GATE_TINTS: Array[Color] = [Color(1.0, 0.52, 0.08), Color(0.10, 0.80, 1.0), Color(0.16, 0.50, 0.92)] ## next, second, third
 const GATE_SIZES: Array[float] = [1.0, 0.75, 0.6] ## how thick each of those is
 
+const BENDING := 0.30 ## how strongly black holes bend the light of the stars
+
 var _gate_materials: Array[ShaderMaterial] = []
 var _gate_nodes: Array[MeshInstance3D] = []
 var _gate_tints: Array[Color] = []
@@ -15,9 +17,14 @@ var _solids := Node3D.new()
 var _movers: Array[MapMover] = []
 var _moving: Array[Node3D] = [] ## what is drawn of each
 var _sky: Dictionary ## colours from Maps
+var _arena: Arena
+var _holes: Array[HoleView] = []
+var _debris: DebrisView
+var _bent: Array[ShaderMaterial] = [] ## backdrops whose light bends around black holes
 
 
 func _init(arena: Arena) -> void:
+	_arena = arena
 	_sky = Maps.ALL[arena.map].sky
 	add_child(_gates)
 	add_child(_solids)
@@ -27,8 +34,25 @@ func _init(arena: Arena) -> void:
 	_add_station(arena.blocks, _solids)
 	_add_pieces(arena.pieces, arena.decor, _solids)
 	_add_beacons(arena.beacons, _solids)
+	for well in arena.wells:
+		_holes.append(HoleView.new(well))
+		_solids.add_child(_holes[-1])
 	_add_movers(arena)
 	_add_gates(arena)
+
+
+func follow(eye: Vector3, velocity: Vector3) -> void:
+	super(eye, velocity)
+	if not _holes:
+		return
+	var wells := PackedVector4Array()
+	for hole in _holes:
+		var to := hole.well.position - eye
+		var far := maxf(to.length(), hole.well.radius)
+		to = to.normalized()
+		wells.append(Vector4(to.x, to.y, to.z, BENDING * hole.well.radius / far if _solids.visible else 0.0))
+	for material in _bent:
+		material.set_shader_parameter("wells", wells)
 
 
 func show_gates(value: bool) -> void:
@@ -48,6 +72,10 @@ func show_time(time: float) -> void:
 		_moving[i].visible = at.basis.x.length_squared() > 0.0001
 		if _moving[i].visible:
 			_moving[i].transform = at
+	for hole in _holes:
+		hole.show_time(time)
+	if _debris:
+		_debris.show_time(time)
 
 
 func _add_movers(arena: Arena) -> void:
@@ -62,6 +90,9 @@ func _add_movers(arena: Arena) -> void:
 		_add_beacons(mover.beacons, node)
 		_movers.append(mover)
 		_moving.append(node)
+	if arena.movers.any(func(m: MapMover) -> bool: return m is Horizon.Fall):
+		_debris = DebrisView.new(arena.movers, _debris_mesh, [Style.rock(0.5, _sky.rock), Style.hull(0.4, _sky.hull, 40.0)] as Array[Material])
+		_solids.add_child(_debris)
 	show_time(arena.time)
 
 
@@ -99,6 +130,12 @@ func _add_sky() -> void:
 		return
 	_add_nebula()
 	_add_stars()
+	if _arena.wells:
+		for node: MeshInstance3D in _far.get_children(): # painted corner by corner, so they can move
+			var bent := _material(preload("res://shaders/bent_sky.gdshader"))
+			node.material_override = bent
+			node.extra_cull_margin = 16384.0
+			_bent.append(bent)
 
 	var disc := SphereMesh.new()
 	disc.radius = 110.0
@@ -126,8 +163,10 @@ func _add_real_sky() -> void:
 	dome.radius = 10500.0
 	dome.height = 21000.0
 	dome.radial_segments = 48
-	_show_sky(dome, _material(load("res://shaders/real_space_sky.gdshader"), {"base": _sky.base, "cloud_a": _sky.cloud[0], "cloud_b": _sky.cloud[1], "sun_light": _sky.light,
-		"sun": _sky.sun.normalized(), "thick": _sky.thick, "offset": _sky.seed * 0.137, "noise": noise}))
+	var space := _material(load("res://shaders/real_space_sky.gdshader"), {"base": _sky.base, "cloud_a": _sky.cloud[0], "cloud_b": _sky.cloud[1], "sun_light": _sky.light,
+		"sun": _sky.sun.normalized(), "thick": _sky.thick, "offset": _sky.seed * 0.137, "noise": noise})
+	_bent.append(space)
+	_show_sky(dome, space)
 	var disc := SphereMesh.new()
 	disc.radius = 95.0
 	disc.height = 190.0
@@ -135,6 +174,8 @@ func _add_real_sky() -> void:
 	glare.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	glare.albedo_color = (_sky.light as Color).lerp(Color.WHITE, 0.6) * 4.0
 	_show(disc, glare, _far).position = _sky.sun.normalized() * 8000.0
+	if _sky.size <= 0.0:
+		return
 	var ball := SphereMesh.new()
 	ball.radius = _sky.size
 	ball.height = _sky.size * 2.0
@@ -182,6 +223,8 @@ func _add_nebula() -> void:
 
 
 func _add_planet() -> void:
+	if _sky.size <= 0.0:
+		return
 	var noise := FastNoiseLite.new()
 	noise.seed = _sky.seed + 13
 	noise.frequency = 1.1
@@ -235,10 +278,7 @@ func _add_rocks(rocks: Array[Arena.Rock], parent: Node3D) -> void:
 		var group := rocks.filter(func(r: Arena.Rock) -> bool: return r.variant == variant)
 		var multi := MultiMesh.new()
 		multi.transform_format = MultiMesh.TRANSFORM_3D
-		if Style.realistic:
-			multi.mesh = MeshKit.smooth_rock(variant * 7 + 1) if variant < 5 else MeshKit.smooth_rock(40, 5, 0.45)
-		else:
-			multi.mesh = MeshKit.rock(variant * 7 + 1) if variant < 5 else MeshKit.rock(40, 3, 0.45)
+		multi.mesh = _rock_mesh(variant)
 		multi.instance_count = group.size()
 		for i in group.size():
 			multi.set_instance_transform(i, Transform3D(group[i].basis.scaled(Vector3.ONE * group[i].radius), group[i].position))
@@ -248,7 +288,22 @@ func _add_rocks(rocks: Array[Arena.Rock], parent: Node3D) -> void:
 		parent.add_child(node)
 
 
+func _rock_mesh(variant: int) -> ArrayMesh:
+	if Style.realistic:
+		return MeshKit.smooth_rock(variant * 7 + 1) if variant < 5 else MeshKit.smooth_rock(40, 5, 0.45)
+	return MeshKit.rock(variant * 7 + 1) if variant < 5 else MeshKit.rock(40, 3, 0.45)
+
+
+func _debris_mesh(fall: Horizon.Fall) -> ArrayMesh:
+	return _rock_mesh(fall.kind) if fall.solids.rocks else _block_mesh(fall.solids.blocks)
+
+
 func _add_station(blocks: Array[Arena.Block], parent: Node3D) -> void:
+	if blocks:
+		_show(_block_mesh(blocks), Style.hull(0.4, _sky.hull, 40.0), parent)
+
+
+static func _block_mesh(blocks: Array[Arena.Block]) -> ArrayMesh:
 	var kit := MeshKit.new()
 	for b in blocks:
 		if b.kind == 0: # raised bands break up the large plain walls
@@ -261,8 +316,7 @@ func _add_station(blocks: Array[Arena.Block], parent: Node3D) -> void:
 				kit.box(b.transform.translated_local(shift), size, Color(0.36, 0.42, 0.52))
 		var paint: Color = [Color(0.50, 0.57, 0.66), Color(0.78, 0.42, 0.18), Color(1.0, 0.70, 0.30)][b.kind]
 		kit.box(b.transform, b.half * 2.0, paint, b.kind == 2)
-	if blocks:
-		_show(kit.commit(), Style.hull(0.4, _sky.hull, 40.0), parent)
+	return kit.commit()
 
 
 ## Large structures, in chunks so that what is out of sight costs nothing.

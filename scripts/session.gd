@@ -294,6 +294,9 @@ func look_around(relative: Vector2) -> void:
 
 func toggle_coupled() -> void:
 	pilot.coupled = not pilot.coupled
+	if world.arena.wells:
+		_hud.toast("COUPLED: THRUSTERS FIGHT THE PULL" if pilot.coupled else "DECOUPLED: THE BLACK HOLES PULL YOU IN")
+		return
 	_hud.toast(("COUPLED: THE SHIP HOLDS ITSELF UP" if land else "COUPLED: DRIFT IS CANCELLED") if pilot.coupled else "DECOUPLED: GRAVITY PULLS YOU DOWN" if land else "DECOUPLED: YOU KEEP DRIFTING")
 
 
@@ -380,7 +383,12 @@ func _step_match(dt: float) -> void:
 	if land:
 		_step_low(from, dt)
 	elif duel.practice:
-		_step_course(from, dt)
+		if mine().is_alive():
+			_step_course(from, dt)
+		elif crash_age > WRECK_SECONDS:
+			restart_flight()
+			return
+	_feel_pull()
 
 
 ## Everyone flies their own ship here. The host's copy decides who is out and who wins.
@@ -463,8 +471,18 @@ func _step_copy(dt: float) -> void:
 	mine().input = input
 	net.send_input(input)
 	duel.predict(dt)
+	_feel_pull()
 	for event in duel.events:
 		_show_event(event)
+
+
+## The ship shudders close to a black hole.
+func _feel_pull() -> void:
+	if world.arena.wells and mine().is_alive():
+		var strain := mine().flight.pull.length() / mine().stats.accel_down
+		_shake = maxf(_shake, smoothstep(0.5, 2.0, strain) * 0.35)
+		if strain > 0.8 and Engine.get_physics_frames() % 12 == 0:
+			controls.rumble(clampf(strain * 0.2, 0.1, 0.5), 0.1, 0.22)
 
 
 func _command(dt: float) -> ShipInput:
@@ -648,7 +666,9 @@ func _show_event(e: Dictionary) -> void:
 				_wreck = left
 				_place_wreck_camera()
 				_watch_next()
-			_tell_loss(e.who, e.by)
+			_tell_loss(e.who, e.by, e.get("swallowed") == true)
+			if e.get("swallowed") and e.who == me:
+				_hud.toast("SWALLOWED BY THE BLACK HOLE", Ui.RED, WRECK_WATCH)
 			if race:
 				_tell_fate(e.who)
 			elif land:
@@ -705,11 +725,11 @@ func _tell_fate(who: int) -> void:
 
 
 ## One line in the corner when a match has more than two ships.
-func _tell_loss(who: int, by: int) -> void:
+func _tell_loss(who: int, by: int, swallowed := false) -> void:
 	if duel.fighters.size() < 3 or race:
 		return
 	var lost := duel.fighters[who]
-	var text := "%s CRASHED" % lost.title if by < 0 else "%s  >  %s" % [duel.fighters[by].title, lost.title]
+	var text := ("%s FELL INTO A BLACK HOLE" if swallowed else "%s CRASHED") % lost.title if by < 0 else "%s  >  %s" % [duel.fighters[by].title, lost.title]
 	_hud.feed(text.to_upper(), Ui.RED if lost.team == mine().team else Ui.ICE)
 
 
@@ -900,6 +920,9 @@ func _sight(at: Vector3, way: Vector3, far: float) -> float:
 
 ## The camera drifts round the wreck and keeps up with it as it tumbles on.
 func _film_wreck(dt: float) -> void:
+	if _wreck.hole:
+		_film_hole(_wreck.hole, dt)
+		return
 	var live := dt * _pace()
 	var core := _wreck.core.body
 	_wreck_focus = (_wreck_focus + core.velocity * live).lerp(core.position, 1.0 - exp(-6.0 * dt))
@@ -929,6 +952,17 @@ func _film_wreck(dt: float) -> void:
 	camera.transform = Transform3D(Basis.IDENTITY, here).looking_at(_wreck_focus + Vector3.UP * 1.5)
 	camera.basis = camera.basis * Basis.from_euler(jolt)
 	camera.fov = lerpf(62.0, 54.0, smoothstep(0.0, 1.8, crash_age))
+
+
+## The wreck is gone, so look at what swallowed it, drifting slowly away.
+func _film_hole(hole: Arena.Well, dt: float) -> void:
+	var out := (_wreck.core.body.position - hole.position).normalized()
+	var side := out.cross(hole.axis).normalized()
+	var away := (out + side * 0.7 + hole.axis * 0.35).normalized()
+	var stand := hole.position + away * hole.radius * (3.0 + crash_age * 0.35)
+	camera.position = stand if crash_age < 0.1 else camera.position.lerp(stand, 1.0 - exp(-4.0 * dt))
+	camera.basis = Basis.looking_at(hole.position + out * hole.radius * 0.6 - camera.position, hole.axis)
+	camera.fov = 62.0
 
 
 ## Width over height.

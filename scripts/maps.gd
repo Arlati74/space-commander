@@ -2,7 +2,7 @@ class_name Maps
 extends RefCounted
 ## Every map: its name, its sky, and what stands in it.
 
-const IDS: Array[String] = ["relay", "wreck", "yard", "moon", "drift", "dome", "titan"]
+const IDS: Array[String] = ["relay", "wreck", "yard", "moon", "drift", "dome", "titan", "horizon"]
 ## Sky: `base` is empty space, `cloud` two nebula colours, `planet` a gradient,
 ## `sun` the light's direction, `rock` tints loose rocks and `hull` structures.
 ## `fill` brightens the shadows of the realistic style.
@@ -35,6 +35,10 @@ const ALL := {
 		"sky": {"seed": 44, "base": Color(0.022, 0.040, 0.075), "cloud": [Color(0.12, 0.34, 0.62), Color(0.60, 0.30, 0.22)], "thick": 0.85,
 			"planet": ["0f2430", "1d4a58", "3d8088", "8cc0b8", "e6f5ea"], "at": Vector3(-5200, -1500, -4200), "size": 2000.0, "ring": false, "fill": 1.7,
 			"sun": Vector3(0.62, 0.38, 0.50), "light": Color(1.0, 0.94, 0.86), "rock": Color(0.90, 0.92, 1.0), "hull": Color.WHITE}},
+	"horizon": {"name": "EVENT HORIZON", "blurb": "Twin black holes slowly pull a dead station apart. Don't get too close.",
+		"sky": {"seed": 27, "base": Color(0.016, 0.018, 0.040), "cloud": [Color(0.46, 0.20, 0.30), Color(0.12, 0.26, 0.56)], "thick": 0.8,
+			"planet": ["000000", "000000", "000000", "000000", "000000"], "at": Vector3(0, 0, -8000), "size": 0.0, "ring": false, "fill": 0.9,
+			"sun": Vector3(0.25, 0.80, 0.45), "light": Color(0.86, 0.90, 1.0), "rock": Color(0.92, 0.88, 0.88), "hull": Color.WHITE}},
 }
 
 
@@ -59,6 +63,7 @@ static func build(a: Arena) -> void:
 		"drift": _drift(a)
 		"dome": Dome.build(a)
 		"titan": Titan.build(a)
+		"horizon": Horizon.build(a)
 		"surface": pass # endless; see Surface
 		_: _relay(a)
 

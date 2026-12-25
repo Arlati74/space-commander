@@ -28,6 +28,14 @@ class Beacon:
 	var size: float ## metres
 	var rate: float ## blinks each second, 0 for a steady light, negative to flicker
 
+## A black hole. It pulls on ships, and swallows whatever comes too close.
+class Well:
+	var position: Vector3
+	var radius: float ## nothing comes back from inside this
+	var strength: float ## its pull in m/s^2 at 1 m; four times weaker at twice the distance
+	var axis: Vector3 ## the disc of gas turns around this
+	var color: Color
+
 var solids := Cells.new() ## what stands still
 var rocks := solids.rocks
 var blocks := solids.blocks
@@ -36,6 +44,7 @@ var movers: Array[MapMover] = [] ## parts that move, each with solid things of i
 var time := 0.0 ## seconds since the round began, below zero while counting down; movers go by this
 var decor: Array[Piece] = [] ## drawn, but ships and shots pass through
 var beacons: Array[Beacon] = [] ## glowing points of light, only for show
+var wells: Array[Well] = []
 var gates: Array[Transform3D] = []
 var spawn := Transform3D(Basis.IDENTITY, Vector3(0, 0, 1500))
 var duel_spawns: Array[Transform3D] = [ ## facing each other
@@ -187,6 +196,36 @@ static func _block_gap(p: Vector3, block: Block) -> Vector4:
 	return Vector4(out.x, out.y, out.z, far)
 
 
+## The pull of all black holes at a place, in m/s^2.
+func pull(at: Vector3) -> Vector3:
+	var sum := Vector3.ZERO
+	for well in wells:
+		var to := well.position - at
+		var far := maxf(to.length(), well.radius * 0.7)
+		sum += to / far * well.strength / (far * far)
+	return sum
+
+
+## Metres along a ray until it ends in a black hole, or `reach`.
+func well_ray(from: Vector3, direction: Vector3, reach: float, padding := 0.0) -> float:
+	for well in wells:
+		var to := well.position - from
+		var along := to.dot(direction)
+		var miss := to.length_squared() - along * along
+		var radius := well.radius + padding
+		if along > 0.0 and miss < radius * radius:
+			reach = minf(reach, maxf(along - sqrt(radius * radius - miss), 0.0))
+	return reach
+
+
+## The black hole that has swallowed whatever is at a place, or null.
+func swallows(at: Vector3) -> Well:
+	for well in wells:
+		if at.distance_squared_to(well.position) < well.radius * well.radius:
+			return well
+	return null
+
+
 ## Past the edge, a growing push sends ships back in.
 func contain(ship: FlightModel, dt: float) -> void:
 	var distance := ship.position.length()
@@ -201,6 +240,7 @@ func ray(from: Vector3, direction: Vector3, reach: float, padding := 0.0) -> flo
 	var nearest := solids.ray(from, direction, reach, padding)
 	for mover in movers:
 		nearest = mover.ray(from, direction, nearest, padding, time)
+	nearest = well_ray(from, direction, nearest, padding)
 	return nearest
 
 
@@ -277,6 +317,16 @@ static func make_block(at: Vector3, basis: Basis, size: Vector3, kind: int) -> B
 	block.half = size * 0.5
 	block.kind = kind
 	return block
+
+
+func add_well(at: Vector3, radius: float, strength: float, axis: Vector3, color: Color) -> void:
+	var well := Well.new()
+	well.position = at
+	well.radius = radius
+	well.strength = strength
+	well.axis = axis.normalized()
+	well.color = color
+	wells.append(well)
 
 
 static func make_beacon(at: Vector3, color: Color, size: float, rate := 0.0) -> Beacon:

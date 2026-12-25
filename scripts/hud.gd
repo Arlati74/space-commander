@@ -143,6 +143,7 @@ func _draw() -> void:
 		_damage_arcs(mid)
 		if not session.land and me.flight.position.length() > Arena.RADIUS and fmod(Time.get_ticks_msec() / 1000.0, 0.6) < 0.4:
 			_text(Vector2(mid.x, 230), "LEAVING ARENA - TURN BACK", 44, Ui.RED, 0.5, Ui.STRONG)
+		_pull_warning(mid)
 	elif session.filming():
 		_crash(session.crash_age)
 	elif session.watching >= 0:
@@ -163,6 +164,17 @@ func _draw() -> void:
 		_text(Vector2(size.x - 24, 40), "%d FPS%s" % [Engine.get_frames_per_second(), lag], 26, Ui.DIM, 1.0)
 	if session.settings.show_help and not (session.land and session.filming()):
 		_help()
+
+
+## How much of the thrust it takes to stay clear of a black hole.
+func _pull_warning(mid: Vector2) -> void:
+	var strain := session.mine().flight.pull.length() / session.mine().stats.accel_down
+	if strain < 0.45:
+		return
+	var late := strain >= 1.0
+	if late and fmod(Time.get_ticks_msec() / 1000.0, 0.5) > 0.36:
+		return
+	_text(Vector2(mid.x, 230), "TOO CLOSE - BOOST AWAY" if late else "STRONG GRAVITY  %d%%" % roundi(strain * 100.0), 44 if late else 34, Ui.RED if late else Ui.ORANGE, 0.5, Ui.STRONG)
 
 
 ## Black bars, and how to skip.

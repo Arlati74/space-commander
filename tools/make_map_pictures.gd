@@ -10,6 +10,7 @@ const VIEWS := { ## camera place and what it looks at
 	"moon": [Vector3(-260, 420, 900), Vector3(0, 0, -330)],
 	"dome": [Vector3(130, 330, 1060), Vector3(-10, 110, 0)],
 	"titan": [Vector3(-520, 215, 560), Vector3(20, 50, 90)],
+	"horizon": [Vector3(60, 150, 760), Vector3(0, 0, 0)],
 	"drift": [Vector3(300, 330, 1500), Vector3(-60, -60, 0)],
 }
 
@@ -42,6 +43,7 @@ func _run() -> void:
 		world.view.show_gates(false)
 		camera.look_at_from_position(VIEWS[id][0], VIEWS[id][1])
 		world.view.follow(camera.position, Vector3.ZERO)
+		world.view.show_time(40.0)
 		for i in 4:
 			await process_frame
 		await RenderingServer.frame_post_draw
