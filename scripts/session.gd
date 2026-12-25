@@ -44,6 +44,7 @@ var low := LowRun.new() ## points for daring, while flying low
 var turrets := Turrets.new() ## what shoots at whoever flies low over the battle station
 var wilds := Wilds.new() ## what the Cretaceous does to whoever flies there
 var perils := Perils.new() ## and what the mined moon does
+var yule := Yule.new() ## and the North Pole
 var places: Array[Transform3D] = [] ## every ship, smoothed for drawing
 var watching := -1 ## a team mate to follow after being shot down; for a spectator, any ship
 var boarding: Boarding ## the opening scene, while it lasts
@@ -205,6 +206,7 @@ func begin_online(spec: Dictionary) -> void:
 			turrets = race.guards[seat]
 			wilds = race.wilds
 			perils = race.perils
+			yule = race.yule
 	elif spec.mode == "brawl":
 		brawl = Brawl.new(world.arena, everyone, spec.seed)
 		match_up = brawl
@@ -293,6 +295,7 @@ func end() -> void:
 		turrets = Turrets.new()
 		wilds = Wilds.new()
 		perils = Perils.new()
+		yule = Yule.new()
 	else:
 		_keep_run()
 	brawl = null
@@ -376,6 +379,8 @@ func _rearm() -> void:
 		wilds.reset(land)
 	if land is Mine:
 		perils.reset(land)
+	if land is NorthPole:
+		yule.reset()
 
 
 func gate_position() -> Vector3:
@@ -490,6 +495,10 @@ func _step_match(dt: float) -> void:
 			_show_event(event)
 	if land is Mine:
 		for event in perils.step(mine(), land, low, dt, duel.shots, me):
+			event.who = me
+			_show_event(event)
+	if land is NorthPole:
+		for event in yule.step(mine(), land, low, dt, duel.shots, me):
 			event.who = me
 			_show_event(event)
 	if land:
@@ -745,6 +754,8 @@ func _process(dt: float) -> void:
 		world.view.turrets = turrets
 	if land is Mine:
 		world.view.show_grip(perils, places[me] if me >= 0 else Transform3D.IDENTITY, flight.stats.collision_radius)
+	if land is NorthPole:
+		world.view.show_yule(yule)
 	world.view.follow(camera.position, flight.velocity if flying() and boarding == null else Vector3.ZERO)
 	var engines := boarding == null or boarding.power > 0.0
 	sounds.set_engine(running and flying() and engines, clampf(flight.acceleration.length() / flight.stats.accel_forward, 0, 1), flight.boosting, dt)
@@ -918,8 +929,11 @@ func _show_event(e: Dictionary) -> void:
 		"asteroid":
 			_show_asteroid(e.what)
 		"woken":
-			sounds.play("roar" if e.kind == "rex" else "screech", ear.distance_to(e.at) * (0.15 if e.kind == "rex" else 0.5), randf_range(0.92, 1.08))
-			if e.kind == "rex":
+			var large: bool = e.kind != "flock"
+			sounds.play("roar" if large else "screech", ear.distance_to(e.at) * (0.15 if large else 0.5), randf_range(0.92, 1.08) * (0.62 if e.kind == "walrus" else 1.0))
+			if e.kind == "walrus":
+				sounds.play("latch", ear.distance_to(e.at) * 0.1, 0.5) # the ice
+			if large:
 				controls.rumble(0.35, 0.1, 0.5)
 		"stung":
 			_hud.hit_marker(false)
@@ -930,6 +944,18 @@ func _show_event(e: Dictionary) -> void:
 			_effects.sparks(e.at, Vector3.ZERO, Color(1.0, 0.55, 0.25), 24, 90.0, 1.4, 0.8)
 			sounds.play("roar", ear.distance_to(e.at) * 0.15, 0.7)
 			controls.rumble(0.5, 0.3, 0.5)
+		"santa":
+			sounds.play("bells")
+			_hud.toast("SANTA IS IN A HURRY: SHOOT THE PRESENTS OPEN", Ui.ORANGE, 2.6)
+		"dropped":
+			sounds.play("whoosh", ear.distance_to(e.at) * 0.3, 0.8)
+		"unwrapped":
+			_hud.hit_marker(true)
+			for n in 4:
+				_effects.sparks(e.at, Vector3.ZERO, NorthPoleWorks.TOYS[(e.paper + n) % 6].lightened(0.2), 14, 85.0, 2.2, 1.1)
+			sounds.play("bells", ear.distance_to(e.at) * 0.15, 1.5)
+			sounds.play("combo", 0.0, 1.3)
+			controls.rumble(0.3, 0.4, 0.2)
 		"siren":
 			sounds.play("siren", ear.distance_to(e.at) * 0.08)
 			_hud.toast("BLASTING: THE WALL WILL OPEN", Ui.ORANGE, 1.6)

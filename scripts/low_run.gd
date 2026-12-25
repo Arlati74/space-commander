@@ -140,7 +140,7 @@ func step(from: Vector3, to: Vector3, land: Surface, shape: ShipShape, dt: float
 		_deep += length
 	elif _deep > 0.0:
 		if _deep > land.dive_pays_after():
-			out.append(_pay("dive", 500.0, 1.0, speed))
+			out.append(_pay(land.dive_kind(), 500.0, 1.0, speed))
 		_deep = 0.0
 	if land.in_alley(to):
 		_alley += length

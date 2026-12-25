@@ -537,9 +537,21 @@ def sting():
     return finish(soft(y, 1.8), -4.0, fout=0.04)
 
 
+def bells():
+    """Sleigh bells: a dozen small ones, shaken in the rhythm of a trot."""
+    r = rng("bells")
+    y = np.zeros(len(times(1.7)))
+    for beat in range(9):
+        at = beat * 0.17 + (0.03 if beat % 2 else 0.0)
+        for _ in range(5):
+            f = r.choice([2093.0, 2349.3, 2637.0, 3136.0, 3520.0]) * r.uniform(0.992, 1.008)
+            place(y, note(0.24, f, (1, 0.0, 0.45, 0.0, 0.2), 0.001, decay=0.07, release=0.05) * r.uniform(0.35, 1.0) * (1.0 if beat % 2 == 0 else 0.6), at + r.uniform(0, 0.022))
+    return finish(echo(y, 0.09, 0.2), -4.0, fout=0.2)
+
+
 SOUNDS = [rail_charge, rail_fire, shield_down, bubble, sting, step, canopy, latch, power, engine_loop, boost_loop, pulse, repeater, cannon, scatter, shield_hit, hull_hit,
           hit_confirm, impact, explosion, crash, lock_warning, count, go, ui_move, ui_accept,
-          ui_back, win, lose, whoosh, combo, alarm, locked, turret, roar, screech, rumble, siren]
+          ui_back, win, lose, whoosh, combo, alarm, locked, turret, roar, screech, rumble, siren, bells]
 
 
 def write(name, x):

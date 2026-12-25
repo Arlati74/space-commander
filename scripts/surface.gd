@@ -21,6 +21,7 @@ const CEILING := 1700.0 ## above the plain; the air gets too thin beyond
 const SPEED_UP := 2.1 ## how much faster ships are here than in space
 const PUSH_UP := 4.6 ## and how much stronger their thrusters
 const GRAVITY := 30.0 ## m/s^2; well above Earth's 9.8, or nobody would notice at these speeds
+const CELLS := 12 ## a chunk is searched for its piece of the way in so many squares each way
 const APART := 330.0 ## from one of the Features in a canyon to the next, at least
 
 class Obstacle:
@@ -40,6 +41,7 @@ var dice := 1
 var detailed := false ## finer ground, for the realistic style
 var spacing := CELL ## metres between the points the ground is made of
 var planet: String
+var trims := false ## are small parts left out far away?
 var shape: Dictionary ## from Planets
 var _floor: float
 var _wall: float
@@ -114,7 +116,7 @@ func _tune() -> void:
 	pass
 
 
-## The land of a planet, the battle station, the drowned city, the megacity, the age of dinosaurs or the mined moon.
+## The land of a planet, the battle station, the drowned city, the megacity, the age of dinosaurs, the mined moon or the North Pole.
 static func make(seed_value: int, on := "mesa") -> Surface:
 	match on:
 		"station": return Station.new(seed_value, on)
@@ -122,6 +124,7 @@ static func make(seed_value: int, on := "mesa") -> Surface:
 		"megacity": return Megacity.new(seed_value, on)
 		"cretaceous": return Cretaceous.new(seed_value, on)
 		"jademoon": return Mine.new(seed_value, on)
+		"northpole": return NorthPole.new(seed_value, on)
 	return Surface.new(seed_value, on)
 
 
@@ -521,6 +524,24 @@ func _middle(p: Vector2) -> Vector2:
 	return p
 
 
+## Places on the middle line of the main canyon, some 40 m apart: each belongs to one chunk.
+func _along_the_way(chunk: Vector2i) -> Array[Vector2]:
+	var out: Array[Vector2] = []
+	var wide := CHUNK * CELL / CELLS
+	for x in CELLS:
+		for z in CELLS:
+			var low := (Vector2(chunk) * CELLS + Vector2(x, z)) * wide
+			var p := low + Vector2(wide, wide) * 0.5
+			if absf(_paths.get_noise_2d(p.x, p.y)) > 0.05:
+				continue
+			p = _middle(p)
+			if p.x < low.x or p.y < low.y or p.x >= low.x + wide or p.y >= low.y + wide or absf(_paths.get_noise_2d(p.x, p.y)) > 0.005:
+				continue
+			if not out.any(func(o: Vector2) -> bool: return o.distance_squared_to(p) < 576.0):
+				out.append(p)
+	return out
+
+
 # Around the ship, in moved metres -----------------------------------------------------------
 
 func shift() -> Vector3:
@@ -581,6 +602,11 @@ func in_tunnel(_at: Vector3) -> bool:
 ## Metres of tunnel in one go that pay when leaving it.
 func dive_pays_after() -> float:
 	return LowRun.DIVE
+
+
+## What that is called, as a kind of trick.
+func dive_kind() -> String:
+	return "dive"
 
 
 ## Is there canyon here? For the little map.
