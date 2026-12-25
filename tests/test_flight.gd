@@ -144,6 +144,21 @@ func _turning() -> void:
 	i.turn = Vector3(1, -1, 1)
 	run(s, i, 600.0)
 	check(absf(s.rotation.length() - 1.0) < 0.0001, "rotation stays valid after 10 minutes")
+	for id in ShipStats.IDS:
+		for axis in 3:
+			var rates := []
+			for boost: bool in [false, true]:
+				s = FlightModel.new(ShipStats.by_id(id))
+				i = ShipInput.new()
+				i.turn[axis] = 1
+				i.boost = boost
+				run(s, i, 1.0)
+				rates.append(absf(s.turn_velocity[axis]))
+			check(absf(rates[1] / rates[0] - 1.25) < 0.001, "%s turns 25%% faster on boost, axis %d, without any thrust" % [id, axis])
+	check(s.boost_level < 1.0, "which uses up boost")
+	i.boost = false
+	run(s, i, 1.0)
+	check(absf(rad_to_deg(absf(s.turn_velocity.z)) - s.stats.turn_rate.z) < 0.1, "and it slows down again without")
 
 
 func _boost() -> void:
