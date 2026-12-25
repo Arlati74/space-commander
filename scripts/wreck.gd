@@ -25,6 +25,7 @@ var pieces: Array[Chunk] = []
 var core: Chunk ## the middle of the hull, which the camera follows
 var age := 0.0
 var cooked := false
+var hole: Arena.Well ## the black hole that swallowed the middle of it
 var _effects: Effects
 var _arena: Arena
 var _land: Surface
@@ -94,6 +95,8 @@ func animate(dt: float) -> void:
 	for piece in pieces:
 		_move(piece, dt)
 	var still := _land != null and age > 0.5 and core.body.velocity.length() < 22.0
+	if hole:
+		cooked = true # nobody would see it
 	if not cooked and dt > 0.0 and (age > COOK_OFF or still):
 		_cook_off()
 
@@ -103,7 +106,16 @@ func _move(piece: Chunk, dt: float) -> void:
 	if _land:
 		body.velocity.y -= GRAVITY * dt
 		body.velocity *= exp(-DRAG * dt)
+	body.velocity += _arena.pull(body.position) * dt
 	body.position += body.velocity * dt
+	var into := _arena.swallows(body.position)
+	if into:
+		body.velocity = Vector3.ZERO
+		piece.fire = 0.0
+		piece.node.visible = false
+		if piece == core:
+			hole = into
+		return
 	piece.noise_left -= dt
 	var before := body.velocity
 	var impact := _arena.collide(body, dt)

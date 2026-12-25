@@ -30,6 +30,10 @@ func highlight_gate(_index: int) -> void:
 	pass
 
 
+func show_time(_time: float) -> void:
+	pass
+
+
 func _add_sun(toward: Vector3, light: Color) -> void:
 	environment.reflected_light_source = Environment.REFLECTION_SOURCE_DISABLED
 	environment.tonemap_mode = Environment.TONE_MAPPER_LINEAR
