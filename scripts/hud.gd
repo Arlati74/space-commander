@@ -67,8 +67,8 @@ func hit_marker(kill: bool) -> void:
 
 ## Points earned by flying low.
 func trick(kind: String, points: int, times: int, rush := 0) -> void:
-	var name: String = {"close": "CLOSE CALL", "thread": "THREADED", "wall": "WALL KISS", "ground": "GROUND KISS", "turret": "TURRET DESTROYED", "port": "EXHAUST PORT HIT", "crystal": "SUN CRYSTAL SHATTERED", "dive": "DEEP DIVE"}[kind]
-	_tricks.push_front({"text": "%s%s  +%d" % [RUSH[rush], name, points], "big": kind in ["thread", "turret", "port", "crystal", "dive"] or rush == 2, "times": times, "age": 0.0})
+	var name: String = {"close": "CLOSE CALL", "thread": "THREADED", "wall": "WALL KISS", "ground": "GROUND KISS", "turret": "TURRET DESTROYED", "port": "EXHAUST PORT HIT", "crystal": "SUN CRYSTAL SHATTERED", "dive": "DEEP DIVE", "rex": "JAWS DODGED", "flock": "FLOCK SCATTERED", "geyser": "GEYSER RIDE", "outrun": "BLAST OUTRUN"}[kind]
+	_tricks.push_front({"text": "%s%s  +%d" % [RUSH[rush], name, points], "big": kind in ["thread", "turret", "port", "crystal", "dive", "rex", "outrun"] or rush == 2, "times": times, "age": 0.0})
 	if _tricks.size() > 3:
 		_tricks.pop_back()
 	_score_bump = 1.0
@@ -127,6 +127,9 @@ func _draw() -> void:
 				_others()
 			_height(mid)
 			_turret_warning(mid)
+			if session.land is Cretaceous:
+				_asteroid(mid, session.land.impact)
+				_predator()
 			_callouts(mid)
 		elif session.duel.practice:
 			_gate_marker(mid)
@@ -523,6 +526,45 @@ func _turret_warning(mid: Vector2) -> void:
 			draw_arc(spot, 26.0, 0, TAU, 28, color, 4.0, true)
 			for d: Vector2 in [Vector2.LEFT, Vector2.RIGHT, Vector2.UP, Vector2.DOWN]:
 				_line(spot + d * 20, spot + d * 38, color)
+
+
+## When the asteroid strikes, and then how close behind the blast is.
+func _asteroid(mid: Vector2, impact: Impact) -> void:
+	var y := 196.0 if session.race else 72.0
+	var left := impact.countdown()
+	if left >= 0.0:
+		var soon := left < 6.0
+		_text(Vector2(mid.x, y), "IMPACT IN %d" % ceili(left), 44 if soon else 34, Ui.RED if soon else Ui.ORANGE, 0.5, Ui.TITLE)
+		_bar(mid.x - 130, y + 12, 260, 9, 1.0 - left / Impact.SECONDS[Impact.Phase.COMING], Ui.RED if soon else Ui.ORANGE)
+		return
+	if impact.phase != Impact.Phase.CHASE or impact.caught:
+		return
+	var close := impact.gap < Impact.DANGER
+	var blink := close and fmod(Time.get_ticks_msec() / 1000.0, 0.22) < 0.1
+	# The light of it reaches in from behind
+	var glow := (1.0 - smoothstep(100.0, 1500.0, impact.gap)) * 0.42
+	var low := size.y * 0.72
+	draw_polygon(PackedVector2Array([Vector2(0, low), Vector2(size.x, low), size, Vector2(0, size.y)]), PackedColorArray([Color(1.0, 0.42, 0.1, 0.0), Color(1.0, 0.42, 0.1, 0.0), Color(1.0, 0.42, 0.1, glow), Color(1.0, 0.42, 0.1, glow)]))
+	if impact.time > Impact.RACE_THERE:
+		_text(Vector2(mid.x, y), "BLAST %d M BEHIND" % maxi(roundi(impact.gap), 0), 48 if close else 40, Ui.WHITE if blink else Ui.RED if close else Ui.ORANGE, 0.5, Ui.TITLE)
+		_bar(mid.x - 200, y + 14, 400, 12, clampf(impact.gap / 1600.0, 0.0, 1.0), Ui.RED if close else Ui.ORANGE)
+		_text(Vector2(mid.x, y + 54), "%s  BOOST     SAFE IN %d" % [session.controls.hint("boost"), ceili(Impact.SECONDS[Impact.Phase.CHASE] - impact.time)], 26, Ui.WHITE, 0.5)
+
+
+## Where something with teeth is about to come out of the trees.
+func _predator() -> void:
+	var wilds := session.wilds
+	if wilds.warned <= 0.0:
+		return
+	var at := wilds.hunter - session.land.shift()
+	var spot: Variant = _on_screen(at)
+	if spot == null:
+		return
+	var blink := fmod(Time.get_ticks_msec() / 1000.0, 0.2) < 0.12
+	var wide := 54.0 + 60.0 * wilds.warned
+	for turn: float in [0.25, 1.75, 3.35, 4.9]:
+		draw_arc(spot, wide, turn, turn + 1.0, 16, Color(Ui.RED, 0.95 if blink else 0.55), 6.0, true)
+	_text(spot + Vector2(0, -wide - 16), "T. REX", 34, Ui.RED, 0.5, Ui.TITLE)
 
 
 ## Names each trick high above the aim, clear of the warnings.

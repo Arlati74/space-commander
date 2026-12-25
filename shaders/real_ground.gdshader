@@ -1,5 +1,6 @@
 shader_type spatial;
 render_mode cull_disabled;
+#include "blast.gdshaderinc"
 // Textured land: cliffs from the side, flat ground from above, blended by slope,
 // height and the grain of the textures. Vertex alpha is how much sun gets there.
 uniform sampler2D rock : repeat_enable, filter_linear_mipmap_anisotropic;
@@ -93,6 +94,11 @@ void fragment() {
 	float crack = pow(clamp(1.0 - texture(bed, place.xz / 40.0).a * 1.9, 0.0, 1.0), 2.0) * mix(0.06, 1.1, fresh)
 			+ pow(clamp(1.0 - texture(bed, place.xz / 128.0 + 0.31).a * 1.7, 0.0, 1.0), 1.6) * mix(0.25, 1.0, fresh);
 	EMISSION = molten * crack * (1.0 - smoothstep(38.0, 62.0, place.y)) * (1.0 - stony) * 1.7;
+	if (blast.w > 0.0) {
+		vec3 embers = vec3(0.0);
+		ALBEDO = scorched(ALBEDO, (INV_VIEW_MATRIX * vec4(VERTEX, 1.0)).xyz, embers);
+		EMISSION += embers;
+	}
 }
 
 void light() {

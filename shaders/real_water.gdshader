@@ -13,6 +13,7 @@ uniform vec3 deep : source_color;
 uniform float seen_below = 0.0; // 1 where one can be under it
 uniform float glow = 0.0;
 uniform float shine = 1.0;
+uniform float lava_above = 1e9; // metres up from where it is lava instead
 varying vec3 place;
 varying float lit;
 
@@ -46,8 +47,11 @@ void fragment() {
 	water = mix(water, (sky_light * vec3(0.75, 0.85, 1.0) + sun_light * sun.y * lit * 0.9), ice * white);
 	// Lava: glowing hot between dark plates of crust
 	float heat = pow(1.0 - smoothstep(0.0, 0.17, gap), 1.7) * mix(0.55, 1.0, smoothstep(0.3, 0.7, c.r));
-	vec3 lava = mix(deep * 0.07, deep * 1.2, smoothstep(0.0, 0.55, heat)) + tone * smoothstep(0.45, 1.0, heat) * 1.1;
-	ALBEDO = mix(water, lava, glow);
+	float molten = step(lava_above, place.y);
+	vec3 hot = mix(tone, vec3(1.0, 0.27, 0.03), molten);
+	vec3 dull = mix(deep, vec3(0.86, 0.065, 0.004), molten);
+	vec3 lava = mix(dull * 0.07, dull * 1.2, smoothstep(0.0, 0.55, heat)) + hot * smoothstep(0.45, 1.0, heat) * 1.1;
+	ALBEDO = mix(water, lava, max(glow, molten));
 	if (seen_below > 0.5 && CAMERA_POSITION_WORLD.y < place.y) {
 		vec3 from = normalize(place - CAMERA_POSITION_WORLD);
 		float over = clamp(from.y, 0.0, 1.0);

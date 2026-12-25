@@ -17,9 +17,44 @@ class Motion:
 	var beat := 0.0 ## seconds from one flash of light to the next; it is hot for a `share` of them
 	var share := 0.3
 	var charge := false ## not the flash itself, but the light that swells before it
+	var rides: Motion ## what it is fixed to, if that moves too: a head on a neck
+	var alarm: Alarm ## with this it waits, and slides by `drift` or turns by `swing` once woken
+	var delay := 0.0 ## seconds after the alarm
+	var attack := 0.4 ## seconds to get there
+	var hold := 1.0 ## to stay
+	var release := 1.0 ## and to go back
+	var tremble := 0.0 ## radians it shakes by meanwhile
+	var lively := false ## too small to be seen moving from far away
+	var _time := NAN ## when `_pose` was
+	var _pose: Transform3D
+	var _back: Transform3D
+
+	func pose(time: float) -> Transform3D:
+		return rides.pose(time) * _own(time) if rides else _own(time)
+
+	## The other way: from a place to where it would be on the part at rest. Asked many
+	## times over for the same moment, by one thread for each land.
+	func _undo(time: float) -> void:
+		if time != _time or alarm:
+			_pose = pose(time)
+			_back = _pose.affine_inverse()
+			_time = time
+
+	## 0 at rest, 1 when fully out.
+	func woken(time: float) -> float:
+		var since := time - alarm.at - delay
+		if since <= 0.0 or since >= attack + hold + release:
+			return 0.0
+		return smoothstep(0.0, attack, since) * (1.0 - smoothstep(attack + hold, attack + hold + release, since))
 
 	## Where it has got to, waiting a little at both ends of a slide.
-	func pose(time: float) -> Transform3D:
+	func _own(time: float) -> Transform3D:
+		if alarm:
+			var out := woken(time)
+			if swing != 0.0:
+				var turned := Basis(axle, swing * out + tremble * sin(time * 34.0 + phase) * minf(out * 8.0, 1.0))
+				return Transform3D(turned, hub - turned * hub)
+			return Transform3D(Basis.IDENTITY, drift * out)
 		if spin != 0.0:
 			var turned := Basis(axle, fposmod(time * spin + phase, TAU))
 			return Transform3D(turned, hub - turned * hub)
@@ -56,6 +91,45 @@ class Motion:
 
 	var turned := Basis.IDENTITY ## which way a flash lies
 
+	## The ball that holds something wherever this takes it: middle and radius of what holds it at rest.
+	func widened(ball: Vector4) -> Vector4:
+		var middle := Vector3(ball.x, ball.y, ball.z)
+		if spin != 0.0 or swing != 0.0:
+			ball = Vector4(hub.x, hub.y, hub.z, ball.w + middle.distance_to(hub))
+		else:
+			ball.w += drift.length() + Vector2(course.length(), sink).length()
+		return rides.widened(ball) if rides else ball
+
+
+## What wakes a part. The copies of an obstacle for drawing, flying and planning share one.
+class Alarm:
+	var kind := ""
+	var middle := Vector3.ZERO ## from the obstacle's foot
+	var reach := 0.0 ## metres around it that count
+	var at := INF ## when it went off, by `clock`
+
+static var _alarms := {} ## id -> a weak reference
+static var _alarm_lock := Mutex.new()
+
+
+## The alarm with this id, the same one for as long as anybody holds it. Safe from threads.
+static func alarm(id: int, kind: String, middle: Vector3, reach: float) -> Alarm:
+	_alarm_lock.lock()
+	var known: WeakRef = _alarms.get(id)
+	var found: Alarm = known.get_ref() if known else null
+	if found == null:
+		found = Alarm.new()
+		found.kind = kind
+		found.middle = middle
+		found.reach = reach
+		if _alarms.size() > 300:
+			for old: int in _alarms.keys():
+				if _alarms[old].get_ref() == null:
+					_alarms.erase(old)
+		_alarms[id] = weakref(found)
+	_alarm_lock.unlock()
+	return found
+
 static var clock := 0.0 ## seconds; moving parts go by this
 
 var a: Vector3 ## one end of a bar, or the middle of a box
@@ -74,6 +148,8 @@ var sides := 7 ## of a bar, in the low poly look
 var hard := true ## false to fly through it: leaves, light, banners
 var burns := false ## a beam of light that hurts whoever flies through it
 var motion: Motion ## null for what stands still
+var falls := false ## a curtain of falling water: a flat box, drawn by its own shader
+var lifts := false ## a jet that throws up whatever flies through it
 
 
 static func bar(from: Vector3, to: Vector3, from_radius: float, to_radius: float) -> Solid:
@@ -132,9 +208,9 @@ func gap(p: Vector3) -> Vector4:
 func gap_at(p: Vector3, time: float) -> Vector4:
 	if motion == null:
 		return _gap(p)
-	var pose := motion.pose(time)
-	var g := _gap(pose.affine_inverse() * p)
-	var out := pose.basis * Vector3(g.x, g.y, g.z)
+	motion._undo(time)
+	var g := _gap(motion._back * p)
+	var out := motion._pose.basis * Vector3(g.x, g.y, g.z)
 	return Vector4(out.x, out.y, out.z, g.w)
 
 
@@ -194,6 +270,10 @@ func _drum_gap(p: Vector3) -> Vector4:
 func reach() -> float:
 	if motion == null:
 		return _reach(Vector3.ZERO)
+	if motion.rides:
+		var middle := (a + b) * 0.5
+		var ball := motion.widened(Vector4(middle.x, middle.y, middle.z, _reach(middle)))
+		return Vector3(ball.x, ball.y, ball.z).length() + ball.w
 	if motion.spin != 0.0 or motion.swing != 0.0:
 		return motion.hub.length() + _reach(motion.hub)
 	return _reach(Vector3.ZERO) + motion.drift.length() + Vector2(motion.course.length(), motion.sink).length()

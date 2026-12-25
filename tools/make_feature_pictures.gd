@@ -1,6 +1,6 @@
 extends SceneTree
 ## Looks at obstacles for low flying, to judge them while making them. Needs a display.
-## godot --path . --resolution 960x540 -s tools/make_feature_pictures.gd -- FOLDER PLANET KIND,KIND [real] [open]
+## godot --path . --resolution 960x540 -s tools/make_feature_pictures.gd -- FOLDER PLANET KIND,KIND [real] [open or sea]
 ## Saves two views of each kind: as a pilot sees it, and from the side.
 
 
@@ -22,8 +22,11 @@ func _run() -> void:
 		land.set_detailed(Style.realistic)
 		land.shape = shape.duplicate(true)
 		land.shape.busy = 1.0
-		land.shape.canyon = {} if "open" in args else {kind: 1.0}
+		land.shape.canyon = {} if "open" in args or "sea" in args else {kind: 1.0}
 		land.shape.open = {kind: 1.0} if "open" in args else {}
+		if land.shape.has("sea"):
+			land.shape.sea = {kind: 1.0} if "sea" in args else {}
+			land.shape.sea_open = {}
 		var found: Surface.Obstacle
 		for n in 900:
 			for o in land.obstacles(Vector2i(n % 30 - 15, n / 30 - 15)):

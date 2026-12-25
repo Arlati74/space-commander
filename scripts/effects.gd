@@ -218,7 +218,7 @@ func _ring(at: Vector3, reach: float, land: Surface) -> void:
 
 ## Burnt ground, laid over the land where the ship went in.
 func _scorch(land: Surface, at: Vector3, size: float) -> void:
-	if land.above_ground(at) > size * 2.0 or land is Atlantis and land.in_canyon(at): # water and glass do not burn
+	if land.above_ground(at) > size * 2.0 or land is Atlantis and land.in_canyon(at) or land is Cretaceous and land.over_water(at): # water and glass do not burn
 		return
 	const STEPS := 14
 	var reach := size * 3.4
@@ -275,6 +275,8 @@ func kick_up(land: Surface, ship: FlightModel, dt: float) -> void:
 	var right := forward.cross(Vector3.UP).normalized()
 	_owed += (130.0 + 320.0 * strength) * dt
 	var color := _ground_color(land, ship.position)
+	if land is Cretaceous and land.over_water(ship.position):
+		color = Color("cfeeea")
 	while _owed >= 1.0:
 		_owed -= 1.0
 		if _dust.size() >= MAX_DUST:

@@ -12,6 +12,7 @@ uniform vec3 deep : source_color;
 uniform float seen_below = 0.0; // 1 where one can be under it
 uniform float glow = 0.0; // 1 for lava
 uniform float shine = 1.0; // how much of the sky it mirrors
+uniform float lava_above = 1e9; // metres up from where it is lava instead
 varying vec3 place;
 varying float lit;
 varying flat float facet;
@@ -34,7 +35,10 @@ void fragment() {
 	water += sun_light * shine * lit * smoothstep(0.988, 1.0, dot(up, sun)) * 0.7;
 	water = mix(water, sun_light * (0.35 + 0.5 * lit), (1.0 - glow) * shine * (1.0 - smoothstep(0.3, 1.3, UV.x)) * 0.55); // foam along the banks
 	vec3 lava = mix(paint, deep * 0.45, smoothstep(0.25, 0.9, sin(turn) * 0.5 + 0.5) * 0.6) * 1.5;
-	ALBEDO = mix(water, lava, glow);
+	if (place.y > lava_above) {
+		lava = mix(vec3(1.0, 0.27, 0.03), vec3(0.42, 0.03, 0.005), smoothstep(0.25, 0.9, sin(turn) * 0.5 + 0.5) * 0.6) * 1.5;
+	}
+	ALBEDO = mix(water, lava, max(glow, step(lava_above, place.y)));
 	if (seen_below > 0.5 && CAMERA_POSITION_WORLD.y < place.y) {
 		// From below: bright ripples, brightest overhead and toward the sun
 		float over = clamp(from.y, 0.0, 1.0);

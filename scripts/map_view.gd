@@ -6,6 +6,7 @@ var environment := Environment.new()
 var _far := Node3D.new() ## keeps its distance from the camera
 var _sun_lamp: DirectionalLight3D
 var _dust: ShaderMaterial
+var _dome: ShaderMaterial
 var _dust_node: MeshInstance3D
 
 
@@ -68,6 +69,7 @@ func _show(mesh: Mesh, material: Material, parent: Node3D) -> MeshInstance3D:
 ## nearest of them: its middle is at the camera. Drawn first, it can't cover their glow.
 func _show_sky(dome: Mesh, material: Material) -> void:
 	material.render_priority = Material.RENDER_PRIORITY_MIN
+	_dome = material as ShaderMaterial
 	_show(dome, material, _far)
 
 

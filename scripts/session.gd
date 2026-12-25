@@ -35,6 +35,7 @@ var run := 0.0 ## metres flown low since the last crash
 var race: Race ## the same as `duel` while racing low, else null
 var low := LowRun.new() ## points for daring, while flying low
 var turrets := Turrets.new() ## what shoots at whoever flies low over the battle station
+var wilds := Wilds.new() ## what the Cretaceous does to whoever flies there
 var places: Array[Transform3D] = [] ## every ship, smoothed for drawing
 var watching := -1 ## a team mate to follow after being shot down
 var boarding: Boarding ## the opening scene, while it lasts
@@ -149,6 +150,7 @@ func begin_online(spec: Dictionary) -> void:
 		match_up = race
 		low = race.runs[seat]
 		turrets = race.guards[seat]
+		wilds = race.wilds
 	else:
 		match_up = Duel.new(world.arena, everyone, spec.seed)
 	match_up.wins = spec.wins
@@ -208,6 +210,7 @@ func end() -> void:
 		race = null
 		low = LowRun.new()
 		turrets = Turrets.new()
+		wilds = Wilds.new()
 	else:
 		_keep_run()
 	land = null
@@ -280,6 +283,8 @@ func _rearm() -> void:
 	turrets.reset()
 	if land is Station:
 		land.broken.clear()
+	if land is Cretaceous:
+		wilds.reset(land)
 
 
 func gate_position() -> Vector3:
@@ -360,6 +365,8 @@ func _step_match(dt: float) -> void:
 	if online and boarding == null and duel.phase == Duel.Phase.COUNTDOWN and duel.phase_left > Duel.COUNTDOWN and net.all_ready():
 		duel.phase_left = Duel.COUNTDOWN + dt
 	Solid.clock += dt
+	if land is Cretaceous: # in the dust of the blast nobody can see what they hit
+		duel.wreck_speed = INF if land.impact.shelter > 0.0 else Surface.CRASH
 	duel.step(dt)
 	for who in _leavers:
 		_hud.feed("%s LEFT" % duel.fighters[who].title.to_upper(), Ui.DIM)
@@ -373,6 +380,11 @@ func _step_match(dt: float) -> void:
 			return
 	if land is Station:
 		for event in turrets.step(duel, me, land, dt):
+			_show_event(event)
+	if land is Cretaceous:
+		for event in wilds.step(mine(), land, low, dt):
+			if event.type == "trick":
+				event.who = me
 			_show_event(event)
 	if land:
 		_step_low(from, dt)
@@ -646,6 +658,12 @@ func _show_event(e: Dictionary) -> void:
 		"trick":
 			if e.who == me:
 				_cheer(e)
+		"asteroid":
+			_show_asteroid(e.what)
+		"woken":
+			sounds.play("roar" if e.kind == "rex" else "screech", ear.distance_to(e.at) * (0.15 if e.kind == "rex" else 0.5), randf_range(0.92, 1.08))
+			if e.kind == "rex":
+				controls.rumble(0.35, 0.1, 0.5)
 		"watched":
 			sounds.play("alarm")
 		"locked":
@@ -673,6 +691,27 @@ func _show_event(e: Dictionary) -> void:
 			sounds.set_engine(false)
 			sounds.play("win" if e.winner == mine().team else "lose")
 			finished.emit(e.winner == mine().team)
+
+
+func _show_asteroid(what: String) -> void:
+	match what:
+		"coming":
+			_hud.toast("LOOK UP: ASTEROID INCOMING", Ui.ORANGE, 3.0)
+			sounds.play("rumble", 500.0, 1.3)
+		"strike":
+			sounds.play("rumble")
+			sounds.play("explosion", 120.0, 0.5)
+			controls.rumble(1.0, 1.0, 1.2)
+			_shake = 1.3
+			if mine().is_alive():
+				_hud.shout("OUTRUN THE BLAST", Ui.ORANGE, 2.0)
+		"caught":
+			_hud.toast("CAUGHT BY THE BLAST: COMBO LOST, HOLD ON", Ui.RED, Impact.SHELTER)
+			sounds.play("crash", 60.0, 0.7)
+			controls.rumble(1.0, 0.8, 1.6)
+			_shake = 1.6
+		"clear":
+			_hud.toast("THE LAND IS GREEN AGAIN", Ui.ICE, 2.5)
 
 
 ## Why someone is out of a race.
@@ -923,6 +962,12 @@ func _screen_shape() -> float:
 
 func _place_camera(dt: float) -> void:
 	_shake = move_toward(_shake, 0.0, dt * 2.0)
+	if land is Cretaceous and mine().is_alive(): # the ground growls as the blast comes near
+		var blast: Impact = land.impact
+		if blast.shelter > 0.0:
+			_shake = maxf(_shake, 0.75 * minf(blast.shelter, 1.0))
+		elif blast.chasing():
+			_shake = maxf(_shake, 0.42 * (1.0 - smoothstep(60.0, 700.0, blast.gap)))
 	if not land and crash_age >= 0.0:
 		camera.fov = settings.fov
 	if land and mine().is_alive(): # the view widens with speed

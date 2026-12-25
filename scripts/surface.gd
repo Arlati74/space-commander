@@ -32,6 +32,7 @@ class Obstacle:
 	var kind := "" ## what Features made; empty for a plain spire or bridge
 	var parts: Array[Solid] = [] ## what is solid, relative to `at`
 	var reach := 0.0 ## radius around `at` that holds all parts
+	var alarm: Solid.Alarm ## what sets it off, if something does
 
 var origin := Vector2i.ZERO
 var dice := 1
@@ -106,11 +107,12 @@ func _init(seed_value := 1, on := "mesa") -> void:
 	spawn = start_near(Vector3.ZERO)
 
 
-## The land of a planet, the battle station, or the drowned city.
+## The land of a planet, the battle station, the drowned city, or the age of dinosaurs.
 static func make(seed_value: int, on := "mesa") -> Surface:
 	match on:
 		"station": return Station.new(seed_value, on)
 		"atlantis": return Atlantis.new(seed_value, on)
+		"cretaceous": return Cretaceous.new(seed_value, on)
 	return Surface.new(seed_value, on)
 
 
@@ -410,7 +412,12 @@ func _feature(chunk: Vector2i) -> Obstacle:
 		site.across = Vector3.RIGHT.rotated(Vector3.UP, rng.randf() * TAU)
 	site.along = site.across.cross(Vector3.UP)
 	site.at = Vector3(spot.x, height(spot.x, spot.y), spot.y)
-	return Features.build(site, shape.canyon if site.room > 0.0 else shape.open, rng)
+	return Features.build(site, _kinds_for(site), rng)
+
+
+## What may stand at a place, with weights.
+func _kinds_for(site: Features.Site) -> Dictionary:
+	return shape.canyon if site.room > 0.0 else shape.open
 
 
 func _in_main_canyon(chunk: Vector2i, spot: Vector2) -> bool:

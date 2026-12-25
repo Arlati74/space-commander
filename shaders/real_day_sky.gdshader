@@ -5,6 +5,8 @@ uniform vec3 horizon : source_color;
 uniform vec3 zenith : source_color;
 uniform vec3 sun_light : source_color;
 uniform vec3 sun;
+uniform vec3 ash : source_color = vec3(0.0); // what hides the sky after an impact
+uniform float gloom = 0.0;
 uniform float cover = 0.5;
 uniform vec2 shift; // metres the world has been moved, so that clouds stay in place
 uniform sampler2D noise : repeat_enable, filter_linear_mipmap;
@@ -36,5 +38,5 @@ void fragment() {
 		vec3 color = mix(lit, dark, clamp(toward * 0.85, 0.0, 1.0));
 		sky = mix(sky, mix(horizon, color, smoothstep(0.0, 0.30, w.y)), c * smoothstep(0.02, 0.22, w.y) * 0.92);
 	}
-	ALBEDO = sky;
+	ALBEDO = mix(sky, ash * mix(1.0, 0.35, smoothstep(0.0, 0.8, w.y)), gloom);
 }

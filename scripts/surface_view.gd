@@ -27,6 +27,8 @@ class Job extends Shape:
 	var painted := Shape.new() ## parts with a colour of their own
 	var extras: Array[PackedFloat32Array] = [] ## places of loose stones and trees
 	var water := Shape.new()
+	var falls := Shape.new() ## curtains of falling water
+	var far := false ## too far off to see small things move
 	var levels := PackedFloat32Array() ## of water at the corners of its squares, if there is any
 	var scenery := {} ## kind -> places, as a MultiMesh wants them
 	var turning := {} ## Solid.Motion -> the Shape of the painted parts that go by it
@@ -48,6 +50,8 @@ var _ground_material: ShaderMaterial
 var _paint_material: ShaderMaterial
 var _water_material: ShaderMaterial
 var _scenery_material: ShaderMaterial
+var _falls_material: ShaderMaterial
+var _impact: ImpactView ## the asteroid, where there is one
 var _scenery := {} ## kind -> mesh
 var _fine_scenery := {} ## better meshes for chunks close by, if there are any
 var _mix: Array[Color] = [] ## second colours of plain and canyon bed
@@ -90,7 +94,11 @@ static func make(land: Surface) -> SurfaceView:
 		return AtlantisView.new(land)
 	if land is Station:
 		return StationView.new(land)
-	return RealSurfaceView.new(land) if Style.realistic else SurfaceView.new(land)
+	var view: SurfaceView = RealSurfaceView.new(land) if Style.realistic else SurfaceView.new(land)
+	if land is Cretaceous:
+		view._impact = ImpactView.new(view, land)
+		view.add_child(view._impact)
+	return view
 
 
 ## How far each fineness reaches, in chunks, and its ground cells per drawn cell.
@@ -108,7 +116,7 @@ func _dress_up() -> void:
 	if _look.has("water"):
 		var w: Dictionary = _look.water
 		_water_material = _material(preload("res://shaders/water.gdshader"), {"sun": _sun, "sun_light": Color(_look.light) * 0.92, "sky_light": shade,
-			"horizon": Color(_look.horizon), "zenith": Color(_look.zenith), "tone": Color(w.tone), "deep": Color(w.deep), "glow": w.glow, "shine": w.shine})
+			"horizon": Color(_look.horizon), "zenith": Color(_look.zenith), "tone": Color(w.tone), "deep": Color(w.deep), "glow": w.glow, "shine": w.shine, "lava_above": lava_above()})
 
 
 func _add_sky() -> void:
@@ -150,6 +158,11 @@ func _add_sky() -> void:
 	_show(ball, moon, _far).position = toward * 9000.0
 
 
+## Metres up from where what flows is lava, on a planet whose rivers are water.
+func lava_above() -> float:
+	return 100.0 if _land is Cretaceous else 1e9
+
+
 func show_arena(value: bool) -> void:
 	_dust_node.visible = value
 
@@ -166,6 +179,8 @@ func follow(eye: Vector3, velocity: Vector3) -> void:
 	_collect(share)
 	_hand_out(maxi(share, OS.get_processor_count()) + 2)
 	_move_parts()
+	if _impact:
+		_impact.follow(eye)
 
 
 ## Puts what turns or slides where it has got to, smoothly between two physics steps.
@@ -179,6 +194,11 @@ func _move_parts() -> void:
 			break # the others next time
 		if Vector2(chunk - _middle).length() > MIDDLE:
 			continue
+		var beyond := Vector2(chunk - _middle).length() > 2.3
+		if beyond and (Engine.get_process_frames() + chunk.x) % 2: # half as often is enough there
+			beyond = _movers[chunk][0].motion.lively
+			if beyond:
+				continue
 		for m: Mover in _movers[chunk]:
 			var pose := m.motion.seen(time)
 			m.node.transform = Transform3D(pose.basis, m.foot + pose.origin - pose.basis * m.foot)
@@ -290,6 +310,10 @@ func _place_extras(job: Job, piece: MeshInstance3D) -> void:
 		_movers[job.chunk] = movers
 	else:
 		_movers.erase(job.chunk)
+	if job.falls.points:
+		if _falls_material == null:
+			_falls_material = _material(load("res://shaders/falls.gdshader"), {"light": Color(_look.light)})
+		_show(_mesh_of(job.falls), _falls_material, piece)
 	if job.water.points:
 		_show(_mesh_of(job.water), _water_material, piece)
 	for kind: String in job.scenery:
@@ -316,6 +340,7 @@ func _notification(what: int) -> void:
 # On other threads: nothing here may touch nodes ------------------------------------------------
 
 func _build(job: Job) -> void:
+	job.far = job.step > 1
 	var n := Surface.CHUNK / job.step
 	var cell := Surface.CELL * job.step
 	var from := Vector2(job.chunk) * SIDE
@@ -363,12 +388,32 @@ func _build(job: Job) -> void:
 			_spire(job, o, from)
 		else:
 			_bridge(job, o, from)
+	for puff in _smoke(job.chunk):
+		_part(job, puff, Vector3(-from.x, 0, -from.y), from)
 	var ups := PackedFloat32Array()
 	for p in spots:
 		ups.append(p.y)
 	_fill_water(job, from, ups, sunny, n, cell)
 	if job.step == 1:
 		_scatter(job, from, ups, sunny, n, cell)
+
+
+## What rises from the volcanoes, in whole-world metres. For drawing only.
+func _smoke(chunk: Vector2i) -> Array[Solid]:
+	var out: Array[Solid] = []
+	var vent := (_land as Cretaceous).vent(chunk) if _land is Cretaceous else Vector3.INF
+	if vent == Vector3.INF:
+		return out
+	var wind := Vector3.RIGHT.rotated(Vector3.UP, _land.dice % 628 / 100.0)
+	for n in 9:
+		var up := n * 78.0 + 30.0
+		var aside := wind * pow(n, 1.6) * 21.0 + Vector3(sin(n * 2.4), 0, cos(n * 3.1)) * n * 6.0
+		var tone := Color("5a4a46").lerp(Color("c9b69c"), n / 9.0)
+		out.append(Solid.ball(vent + aside + Vector3(0, up, 0), 44.0 + n * 15.0).painted(tone, 0.6, 0.55 if n == 0 else 0.18).soft())
+		for side: float in [-1.0, 1.0]: # smaller billows, so that it isn't a string of balls
+			var off := Vector3(cos(n * 1.9 + side), 0.35 * side, sin(n * 1.9 + side)) * side * (34.0 + n * 11.0)
+			out.append(Solid.ball(vent + aside + Vector3(0, up + 34.0, 0) + off, 30.0 + n * 10.5).painted(tone.lightened(0.05 + 0.04 * side), 0.6, 0.18).soft())
+	return out
 
 
 ## Height of the drawn ground at a place in the chunk, from the heights of its corners.
@@ -581,7 +626,7 @@ func _bridge(job: Job, o: Surface.Obstacle, from: Vector2) -> void:
 
 ## The mesh that a part goes into. Parts that move are always painted.
 static func _shape_for(job: Job, part: Solid, foot: Vector3) -> Shape:
-	if part.motion:
+	if part.motion and not (part.motion.lively and job.far):
 		if not job.turning.has(part.motion):
 			var shape := Shape.new()
 			shape.indexed = job.painted.indexed
@@ -593,6 +638,9 @@ static func _shape_for(job: Job, part: Solid, foot: Vector3) -> Shape:
 
 ## Draws one solid part of an obstacle. Corners lie on or just inside what is solid.
 func _part(job: Job, part: Solid, foot: Vector3, from: Vector2) -> void:
+	if part.falls:
+		_curtain(job.falls, part, foot)
+		return
 	var into := _shape_for(job, part, foot)
 	var before := into.points.size()
 	var rng := RandomNumberGenerator.new()
@@ -656,6 +704,15 @@ func _part(job: Job, part: Solid, foot: Vector3, from: Vector2) -> void:
 	if part.tint.a > 0.0:
 		for n in into.points.size() - before:
 			into.extra.append(Vector2(part.glow, part.rough))
+
+
+## Falling water: one flat sheet, with metres across and up for its shader.
+static func _curtain(into: Shape, part: Solid, foot: Vector3) -> void:
+	for c: Vector2 in [Vector2(-1, -1), Vector2(1, -1), Vector2(-1, 1), Vector2(1, 1), Vector2(-1, 1), Vector2(1, -1)]:
+		into.points.append(foot + part.a + part.basis * Vector3(c.x * part.box.x, c.y * part.box.y, 0))
+		into.normals.append(part.basis.z)
+		into.colors.append(Color.WHITE)
+		into.extra.append(Vector2(c.x * part.box.x + 200.0, c.y * part.box.y + 200.0))
 
 
 func _part_tone(part: Solid, on_top: bool, y: float, n: int) -> Color:
