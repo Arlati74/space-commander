@@ -22,6 +22,7 @@ uniform vec3 molten : source_color = vec3(0.0); // light from cracks in the cany
 uniform float bed_rough = 0.95;
 uniform float peak_rough = 0.95;
 uniform float layers = 0.5; // how clearly the cliffs show their layers
+uniform float moss = 0.0; // how much of the cliffs is overgrown
 uniform float depth = 250.0;
 uniform float peaks = 800.0;
 varying vec3 place;
@@ -59,6 +60,12 @@ void fragment() {
 	float level = place.y + (broad.r - 0.5) * 60.0 + (patches.r - 0.5) * 14.0;
 	float band = texture(noise, vec2(level / 210.0, 0.37)).b * 0.6 + texture(noise, vec2(level / 47.0, 0.71)).r * 0.4;
 	vec3 cliff_paint = mix(rock_dark, rock_light, clamp(cliff.b * 1.05 + (band - 0.5) * layers * 1.5 + (patches.g - 0.5) * 0.25, 0.0, 1.0));
+
+	if (moss > 0.0) { // it hangs down from ledges, in curtains
+		float hang = texture(noise, vec2((place.x + place.z) / 120.0, place.y / 640.0)).r * 0.5 + texture(noise, vec2(level / 160.0, 0.53)).g * 0.25 + patches.b * 0.25;
+		vec3 leaves = mix(top_dark * 0.7, top_light * vec3(0.72, 0.95, 0.62), clamp(cliff.b * 0.9 + (patches.r - 0.5) * 0.5, 0.0, 1.0));
+		cliff_paint = mix(cliff_paint, leaves, smoothstep(0.60 - moss * 0.25, 0.68 - moss * 0.25, hang + (0.5 - cliff.a) * 0.22) * 0.92);
+	}
 
 	// Flat ground: canyon bed, plain and peaks
 	vec4 t = twice(top, place.xz, 16.0, 120.0, far);

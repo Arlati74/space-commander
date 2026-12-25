@@ -33,6 +33,7 @@ func _dress_up() -> void:
 	_ground_material.set_shader_parameter("top_other", _mix[0])
 	_ground_material.set_shader_parameter("bed_other", _mix[1])
 	_ground_material.set_shader_parameter("layers", _real.layers)
+	_ground_material.set_shader_parameter("moss", _real.get("moss", 0.0))
 	_ground_material.set_shader_parameter("depth", Surface.DEPTH)
 	_ground_material.set_shader_parameter("peaks", _look.peaks)
 	_ground_material.set_shader_parameter("molten", Color(_real.get("molten", "000000")))

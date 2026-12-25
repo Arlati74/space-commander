@@ -97,8 +97,8 @@ const ALL := {
 		"sea": {"mosasaurs": 1.6, "long_necks": 1.3, "turtles": 0.7, "arch": 1.0, "flock": 0.9, "sea_stacks": 1.0},
 		"sea_open": {"mosasaurs": 0.8, "long_necks": 0.8, "turtles": 0.8, "arch": 0.6, "sea_stacks": 1.0},
 		"top": "7fa84a", "bed": "7bab4c", "peak": "a9a67e", "rock": ["a58a66", "c0a67c", "8c8a5c"], "zenith": "3a86b4", "horizon": "f2deb2", "light": "ffe6b4", "shade": "9db0b8", "moon": "f0dfc4",
-		"real": {"surfaces": ["grass", "ground", "ground"], "stone": ["4a3c28", "a89470"], "plain": ["333c14", "8e9444"], "river": ["2f3a16", "8a9450"], "summit": ["6a5c40", "bfae84"],
-			"layers": 0.7, "cover": 0.46, "air": ["3f7fae", "e6d3aa"], "sun": "ffe2b0", "ambient": "94a2a8", "boulders": 22, "trees": 0}},
+		"real": {"surfaces": ["grass", "ground", "ground"], "stone": ["40362a", "98876c"], "plain": ["2c3b14", "7f9440"], "river": ["2f3a16", "8a9450"], "summit": ["4a5230", "a3a474"],
+			"layers": 0.7, "moss": 0.6, "cover": 0.46, "air": ["3f7fae", "e3d8b8"], "sun": "ffeac8", "ambient": "94a2a8", "boulders": 22, "trees": 0}},
 }
 
 

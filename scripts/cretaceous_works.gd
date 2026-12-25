@@ -406,7 +406,7 @@ static func _squared(s: Solid) -> Solid:
 static func _long_necks(out: Array[Solid], site: Features.Site, rng: RandomNumberGenerator) -> void:
 	var side := Landmarks._side(rng)
 	for n in 4:
-		var foot := site.along * (n - 1.5) * 105.0 + site.across * side * rng.randf_range(52, 85)
+		var foot := site.along * (n - 1.5) * 105.0 + site.across * side * rng.randf_range(62, 94)
 		foot.y = Cretaceous.SEA - site.at.y
 		if site.ground(foot) > foot.y - 3.0: # an island, or the shore
 			side = -side
