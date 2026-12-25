@@ -168,9 +168,9 @@ func show_title() -> void:
 func _last_flight() -> Array[String]:
 	var ship := Look.nice(ShipStats.by_id(settings.ship).display_name)
 	var place := Planets.title(settings.last_map) if settings.last_mode == "low" else Maps.title(settings.last_map)
-	place = "Random map" if place == "RANDOM" else Look.nice(place)
+	place = "random map" if place == "RANDOM" else Look.nice(place)
 	match settings.last_mode:
-		"mission": return ["The Carrier, " + Mission.LEVELS[settings.level].name.to_lower(), "%s, %d wingmen" % [ship, settings.wingmen]]
+		"mission": return ["%s, %s" % [Look.nice(Missions.title(settings.operation)), Missions.levels(settings.operation)[settings.level].name.to_lower()], "%s, %d wingmen" % [ship, settings.wingmen]]
 		"low": return ["Low Flying, " + place, ship]
 		"free": return ["Free Flight, " + place, ship]
 	return ["Duel, " + place, "%s against %s" % [ship, fill_name(settings.skill)]]
@@ -311,37 +311,42 @@ func show_setup(mode := _setup) -> void:
 
 
 ## What waits out there, how hard it should be, and who comes along.
-func show_mission() -> void:
+func show_mission(switched := false) -> void:
 	_open("mission", show_mission, show_play)
-	_heading("The Carrier", "Mission.  Bring down the alien carrier. Fly it with friends under Multiplayer")
+	_heading(Look.nice(Missions.title(settings.operation)), "%s. Fly it with friends under Multiplayer" % Look.sentence(Missions.ALL[settings.operation].goal))
 	const WIDE := 620.0
 	var top := 230.0
-	_pane(Rect2(M - 28, top - 28, WIDE + 56, 520))
+	_pane(Rect2(M - 28, top - 28, WIDE + 56, 552))
 	var x := M + WIDE + 60
 	var tall := minf(H - top - 330, 620.0)
-	_picture(Maps.picture(Maps.MISSION, settings.realistic), Rect2(x, top - 28, W - M - x, tall))
+	_picture(Maps.picture(settings.operation, settings.realistic), Rect2(x, top - 28, W - M - x, tall))
 	_pane(Rect2(x, top - 28 + tall, W - M - x, 208))
-	_brief(Vector2(x + 28, top + tall - 10), 28)
-	var note := _say("", Vector2(M + 20, top + 70), 24, Look.MUTE)
-	var levels := Mission.LEVELS.keys()
-	var level_row := OptionRow.new("Difficulty", func() -> String: return Look.nice(Mission.LEVELS[settings.level].name))
+	_brief(settings.operation, Vector2(x + 28, top + tall - 10), 28)
+	var note := _say("", Vector2(M + 20, top + 140), 24, Look.MUTE)
+	var which_row: OptionRow = _keyed(OptionRow.new("Mission", func() -> String: return Look.nice(Missions.title(settings.operation))), "which")
+	which_row.stepped.connect(func(way: int) -> void:
+		settings.operation = Missions.IDS[posmod(Missions.IDS.find(settings.operation) + way, Missions.IDS.size())]
+		show_mission.call_deferred(true))
+	var levels := Mission.LEVELS
+	var level_row := OptionRow.new("Difficulty", func() -> String: return Look.nice(Missions.levels(settings.operation)[settings.level].name))
 	level_row.stepped.connect(func(way: int) -> void:
 		settings.level = levels[posmod(levels.find(settings.level) + way, levels.size())]
-		note.text = Mission.LEVELS[settings.level].blurb)
-	note.text = Mission.LEVELS[settings.level].blurb
+		note.text = Missions.levels(settings.operation)[settings.level].blurb)
+	note.text = Missions.levels(settings.operation)[settings.level].blurb
 	var wing_row := OptionRow.new("AI wingmen", func() -> String: return "None" if settings.wingmen == 0 else "%d" % settings.wingmen)
 	wing_row.stepped.connect(func(way: int) -> void: settings.wingmen = posmod(settings.wingmen + way, Mission.SEATS))
 	var ship_row := OptionRow.new("Your ship", func() -> String: return Look.nice(ShipStats.by_id(settings.ship).display_name))
 	ship_row.stepped.connect(func(way: int) -> void: settings.ship = ShipStats.IDS[posmod(ShipStats.IDS.find(settings.ship) + way, ShipStats.IDS.size())])
-	_add_row(level_row, Vector2(M, top), WIDE, 62)
-	_add_row(wing_row, Vector2(M, top + 126), WIDE, 62)
-	_add_row(ship_row, Vector2(M, top + 196), WIDE, 62)
-	var go := _main_button("Launch", Vector2(M, top + 340), Vector2(WIDE, 124), launch.bind("mission"), 56)
+	_add_row(which_row, Vector2(M, top), WIDE, 62)
+	_add_row(level_row, Vector2(M, top + 70), WIDE, 62)
+	_add_row(wing_row, Vector2(M, top + 196), WIDE, 62)
+	_add_row(ship_row, Vector2(M, top + 266), WIDE, 62)
+	var go := _main_button("Launch", Vector2(M, top + 372), Vector2(WIDE, 124), launch.bind("mission"), 56)
 	_setup = "mission"
 	_shortcuts.quick = func() -> void: open_hangar("setup")
-	_chain([level_row, wing_row, ship_row, go] as Array[Button])
+	_chain([which_row, level_row, wing_row, ship_row, go] as Array[Button])
 	_footer([["accept", "Select"], ["quick", "Hangar"], ["back", "Back"]])
-	_focus(go)
+	_focus(which_row if switched else go)
 
 
 ## Asks a new player which controls they already know.
@@ -352,6 +357,7 @@ func show_presets() -> void:
 	var table := PresetTable.new(controls)
 	_pane(Rect2(M + 640, 202, table.size.x + 72, table.size.y + 56))
 	_put(table, Vector2(M + 676, 230))
+	_pane(Rect2(M - 14, 188, 628, Controls.KEY_LAYOUTS.size() * 142 + 12))
 	var tiles: Array[Button] = []
 	for id: String in Controls.KEY_LAYOUTS:
 		var tile := _button("", Vector2(M, 202 + tiles.size() * 142), Vector2(600, 126), show_title)
@@ -465,7 +471,7 @@ func show_guns(on_tabs := false) -> void:
 	const STEP := 64.0
 	var stats := ShipStats.by_id(settings.ship)
 	var slots := stats.gun_slots.size()
-	var marks := GunMarks.new(stage, slots)
+	var marks := GunMarks.new(stage, slots, M - 28 + PANEL)
 	marks.size = Vector2(W, H)
 	_put(marks, Vector2.ZERO)
 	_pane(Rect2(M - 28, TOP - 20, PANEL, (slots + 1) * STEP + 386))
@@ -999,9 +1005,7 @@ func _table(columns: Array, rows: Array) -> void:
 
 ## How the mission went, and what everyone did for it.
 func _show_debrief(won: bool, mission: Mission, me: int) -> void:
-	var left := roundi(100.0 * mission.hull / mission.hull_full)
-	var story := "Carrier destroyed" if won else "%d of 6 generators left" % mission.generators_left() if mission.shield_up else "The carrier had %d%% of its hull left" % maxi(left, 1)
-	_outcome("MISSION COMPLETE" if won else "MISSION FAILED", won, "%s.  Time %s.  %s" % [story, Hud.clock_text(mission.clock), Look.nice(mission.level.name)])
+	_outcome("MISSION COMPLETE" if won else "MISSION FAILED", won, "%s.  Time %s.  %s" % [Look.sentence(mission.story(won)), Hud.clock_text(mission.clock), Look.nice(mission.level.name)])
 	var rows := []
 	for i: int in mission.standings():
 		var f := mission.fighters[i]

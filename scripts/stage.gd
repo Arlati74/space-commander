@@ -15,10 +15,12 @@ const POSES := {
 	"guns": [Vector3(-23.5, 4.0, 14.5), Vector3(0, 3.0, 0), 0.36, 34.0],
 	"paint": [Vector3(-6, 9.5, 25), Vector3(0, 2.6, 0), 0.36, 34.0],
 	"pick": [Vector3(-12, 5.0, 33), Vector3(0, 3.0, 0), 0.14, 34.0],
-	"bay": [Vector3(-13, 5.5, -19), Vector3(3, 10.0, -78), 0.0, 46.0],
+	"bay": [Vector3(-9, 5.5, -34), Vector3(4, 9.0, -92), 0.0, 46.0],
 	"desk": [Vector3(-21, 8.5, 30), Vector3(3, 7.0, -14), 0.1, 40.0],
 	"squad": [Vector3(0, 9.0, 52), Vector3(0, 1.4, -4), 0.0, 50.0],
 }
+## Bigger ships are looked at from further away.
+const REACH := {"skua": 1.0, "kestrel": 1.08, "condor": 1.34}
 const PAGES := {"title": "title", "ships": "ships", "guns": "guns", "paint": "paint", "pick": "pick", "lobby": "squad", "player": "squad", "leaving": "squad",
 	"play": "bay", "maps": "bay", "mission": "bay", "lobbies": "bay", "joining": "bay"}
 
@@ -28,6 +30,7 @@ var _sky: SpaceView
 var _own := Node3D.new()
 var _model: ShipModel
 var _key := ""
+var _reach := 1.0
 var _guests := Node3D.new()
 var _seats := "" ## who stands where, so that ships are only built when it changes
 var _models: Array[ShipModel] = []
@@ -140,6 +143,7 @@ func show_ship(id: String, guns: Array[String], skin: Dictionary) -> void:
 	if _key != "":
 		_bright = minf(_bright, 0.75 if same_ship else 0.0) # the lamp comes on again over it
 	_key = key
+	_reach = REACH[id]
 	for old in _own.get_children():
 		old.queue_free()
 	_model = _build(id, guns, skin)
@@ -246,12 +250,13 @@ func forget() -> void:
 
 func _glide(dt: float) -> void:
 	var p: Array = POSES[pose]
-	var lens := _lens_for(p[3])
-	var way: Vector3 = p[1] - p[0]
+	var lens := _lens_for(p[3] * (lerpf(1.0, _reach, 0.9) if pose == "guns" else 1.0)) # the guns are out on the wings
+	var way: Vector3 = (p[1] - p[0]) * (_reach if pose in ["title", "ships", "guns", "paint", "pick"] else 1.0)
+	var eye: Vector3 = p[1] - way
 	var right := way.cross(Vector3.UP).normalized()
 	var aim: Vector3 = p[1] - right * way.length() * tan(deg_to_rad(lens * 0.5)) * minf(_shape(), 1.8) * p[2]
 	if dt > 100.0:
-		_eye = p[0]
+		_eye = eye
 		_aim = aim
 		_lens = lens
 		_eye_speed = Vector3.ZERO
@@ -259,7 +264,7 @@ func _glide(dt: float) -> void:
 		_lens_speed = 0.0
 		return
 	const PULL := 4.6 # a critically damped spring: starts and stops softly
-	_eye_speed += ((p[0] - _eye) * PULL * PULL - _eye_speed * 2.0 * PULL) * dt
+	_eye_speed += ((eye - _eye) * PULL * PULL - _eye_speed * 2.0 * PULL) * dt
 	_eye += _eye_speed * dt
 	_aim_speed += ((aim - _aim) * PULL * PULL - _aim_speed * 2.0 * PULL) * dt
 	_aim += _aim_speed * dt

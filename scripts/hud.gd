@@ -156,10 +156,13 @@ func _draw() -> void:
 		elif session.duel.practice:
 			_gate_marker(mid)
 		elif session.mission:
-			_carrier_parts(mid)
+			_giant_parts(mid)
 			_others()
 			_target(mid)
-			_rail_warning(mid)
+			if session.mission is Hunt:
+				_hunger_warning(mid)
+			else:
+				_rail_warning(mid)
 		else:
 			_others()
 			_target(mid)
@@ -204,7 +207,7 @@ func _pull_warning(mid: Vector2) -> void:
 	var late := strain >= 1.0
 	if late and fmod(Time.get_ticks_msec() / 1000.0, 0.5) > 0.36:
 		return
-	_text(Vector2(mid.x, 230), "TOO CLOSE - BOOST AWAY" if late else "STRONG GRAVITY  %d%%" % roundi(strain * 100.0), 44 if late else 34, Ui.RED if late else Ui.ORANGE, 0.5, Ui.STRONG)
+	_text(Vector2(mid.x, 230), "IT IS SUCKING YOU IN" if session.mission else "TOO CLOSE - BOOST AWAY" if late else "STRONG GRAVITY  %d%%" % roundi(strain * 100.0), 44 if late else 34, Ui.RED if late else Ui.ORANGE, 0.5, Ui.STRONG)
 
 
 ## Black bars, and how to skip.
@@ -448,7 +451,7 @@ func _target(mid: Vector2) -> void:
 	if foe.stats.shield > 0.0:
 		_bar(p.x - 52, p.y - r - 30, 104, 7, foe.shield / foe.stats.shield, Color("38b6ff"))
 	var health := foe.hull / foe.stats.hull
-	if foe.kind == Fighter.PART and not (foe as Part).generator: # behind it is the whole ship
+	if foe.kind == Fighter.PART and (foe as Part).weak and session.mission is Siege: # behind it is the whole ship
 		health = session.mission.hull / session.mission.hull_full
 	_bar(p.x - 55, p.y - r - 20, 104, 7, health, Ui.RED)
 	_lock_mark(p, r)
@@ -991,14 +994,18 @@ func _tally(mid: Vector2) -> void:
 # The mission -------------------------------------------------------------------------------
 
 static func _part_color(f: Fighter) -> Color:
-	return CarrierView.POWER if (f as Part).generator else CarrierView.WEAK
+	if (f as Part).stats.collision_radius > Part.CORE: # of the Leviathan
+		return LeviathanView.HEART if (f as Part).weak else LeviathanView.SORE
+	return CarrierView.WEAK if (f as Part).weak else CarrierView.POWER
 
 
-## A diamond on everything on the carrier that has to be shot, seen through walls, and the way
-## to the carrier when it is out of view.
-func _carrier_parts(mid: Vector2) -> void:
+## A diamond on everything on the giant that has to be shot, seen through walls, and the way
+## to the giant when it is out of view.
+func _giant_parts(mid: Vector2) -> void:
 	var m := session.mission
 	if m.phase != Duel.Phase.FIGHT and m.phase != Duel.Phase.COUNTDOWN:
+		return
+	if m is Hunt and _way_in(mid, m):
 		return
 	var here := session.places[session.eye()].origin
 	var seen := false
@@ -1019,18 +1026,82 @@ func _carrier_parts(mid: Vector2) -> void:
 		draw_polyline(PackedVector2Array([p + Vector2(0, -r), p + Vector2(r, 0), p + Vector2(0, r), p + Vector2(-r, 0), p + Vector2(0, -r)]), color, 3.0, true)
 		if far < 900.0:
 			_text(p + Vector2(0, r + 24), "%d M" % roundi(far), 22, color, 0.5)
+	if m is Hunt:
+		if not seen and m.prey != session.me:
+			_pointer(mid, m.giant_place(), LeviathanView.SORE, "LEVIATHAN")
+		if _blocked_left > 0.0:
+			_text(Vector2(mid.x, mid.y + 250), "ITS HIDE IS TOO THICK - SHOOT THE GLOWING SORES", 32, Color(LeviathanView.SORE, minf(_blocked_left * 2.0, 1.0)), 0.5, Ui.STRONG)
+		return
 	if not seen:
 		_pointer(mid, Carrier.PLACE, CarrierView.POWER if m.shield_up else CarrierView.WEAK, "CARRIER")
 	if _blocked_left > 0.0 and m.shield_up and not m.is_inside(session.eye()):
 		_text(Vector2(mid.x, mid.y + 250), "THE SHIELD STOPS YOUR SHOTS - FLY INSIDE", 32, Color(CarrierView.POWER, minf(_blocked_left * 2.0, 1.0)), 0.5, Ui.STRONG)
 
 
+## Once all sores are gone: where the mouth is, or the heart, or the way out. True if so.
+func _way_in(mid: Vector2, m: Hunt) -> bool:
+	if m.sores_left() > 0 or m.mood == Hunt.Mood.DEAD:
+		return m.mood == Hunt.Mood.DEAD
+	var here := session.places[session.eye()].origin
+	var mouth := m.beast.frame(Leviathan.NECK, m.arena.time)
+	var inside := m.is_inside(session.eye())
+	var closing := m.mood == Hunt.Mood.GAPE and m.mood_left < Hunt.WARNING
+	var goal := mouth * Vector3(0, -16, -190)
+	var word := "MOUTH"
+	var color := LeviathanView.HEART
+	if inside and closing:
+		word = "OUT"
+		goal = mouth * Vector3(0, -30, -330)
+		color = Ui.WHITE
+	elif inside:
+		word = "HEART"
+		goal = session.places[m.fighters.size() - 1].origin
+	elif m.mood != Hunt.Mood.GAPE:
+		color = Color(color, 0.6)
+	var spot: Variant = _on_screen(goal)
+	if spot == null or not Rect2(Vector2.ZERO, size).grow(-20).has_point(spot):
+		_pointer(mid, goal, color, word)
+	elif session.mine().target < 0 or session.duel.fighters[session.mine().target].kind != Fighter.PART:
+		var p: Vector2 = spot
+		draw_arc(p, 34.0, 0.0, TAU, 40, color, 4.0, true)
+		_text(p + Vector2(0, 62), "%s  %d M" % [word, roundi(goal.distance_to(here))], 24, color, 0.5)
+	if closing and (inside or here.distance_to(goal) < 500.0) and fmod(Time.get_ticks_msec() / 1000.0, 0.4) < 0.28:
+		_text(Vector2(mid.x, mid.y - 310), "GET OUT  -  %d" % ceili(m.mood_left) if inside else "ITS JAWS ARE CLOSING  -  %d" % ceili(m.mood_left), 50, Ui.RED, 0.5, Ui.STRONG)
+	elif _blocked_left > 0.0 and not inside:
+		_text(Vector2(mid.x, mid.y + 250), "ITS HEART CAN ONLY BE HIT FROM INSIDE", 32, Color(LeviathanView.HEART, minf(_blocked_left * 2.0, 1.0)), 0.5, Ui.STRONG)
+	return true
+
+
+## It has picked someone to eat.
+func _hunger_warning(mid: Vector2) -> void:
+	var m := session.mission as Hunt
+	var lunging := m.mood == Hunt.Mood.LUNGE
+	if m.phase != Duel.Phase.FIGHT or not lunging and m.mood != Hunt.Mood.STALK:
+		return
+	var mouth := m.beast.frame(0.0, m.arena.time)
+	var at_me := m.prey == session.me
+	var local := mouth.affine_inverse() * session.mine().flight.position
+	if not at_me and (local.z > 80.0 or local.z < -800.0 or Vector2(local.x, local.y).length() > 260.0):
+		return
+	var blink := fmod(Time.get_ticks_msec() / 1000.0, 0.14 if lunging else 0.4) < (0.08 if lunging else 0.26)
+	var color := Ui.RED if lunging else Ui.ORANGE
+	var at := Vector2(mid.x, mid.y - 310)
+	if blink:
+		_text(at, "BREAK AWAY TO THE SIDE" if lunging else "IT IS COMING FOR YOU" if at_me else "YOU ARE IN ITS WAY", 50 if lunging else 40, color, 0.5, Ui.STRONG)
+	var share := 1.0 if lunging else clampf(1.0 - m.mood_left / float(m.level.stalk), 0.0, 1.0)
+	_bar(mid.x - 190, at.y + 14, 380, 13, share, color)
+	var there := mouth * Vector3(0, 0, 170) # the middle of its head
+	var spot: Variant = _on_screen(there)
+	if spot == null or not Rect2(Vector2.ZERO, size).has_point(spot):
+		_pointer(mid, there, color, "JAWS")
+
+
 ## Someone is about to be shot at with the one gun that needs a single hit.
 func _rail_warning(mid: Vector2) -> void:
-	var m := session.mission
-	if m.rail == Mission.Rail.COOLING or m.phase != Duel.Phase.FIGHT:
+	var m := session.mission as Siege
+	if m.rail == Siege.Rail.COOLING or m.phase != Duel.Phase.FIGHT:
 		return
-	var locked := m.rail == Mission.Rail.LOCKED
+	var locked := m.rail == Siege.Rail.LOCKED
 	var line := m.rail_line()
 	var here := session.mine().flight.position
 	var near := Geometry3D.get_closest_point_to_segment(here, line[0], line[1]).distance_to(here)
@@ -1052,26 +1123,13 @@ func _rail_warning(mid: Vector2) -> void:
 				_line(corner, corner - Vector2(0, up * 52), Ui.RED if locked else Ui.ORANGE, 6.0)
 
 
-## What is left of the carrier, what to do next, and how the squad is doing.
+## What is left of the giant, what to do next, and how the squad is doing.
 func _operation(mid: Vector2) -> void:
 	var m := session.mission
-	const HALF := 280.0
-	if m.shield_up:
-		_text(Vector2(mid.x, 58), "ALIEN CARRIER  -  SHIELD", 34, Ui.WHITE, 0.5, Ui.TITLE)
-		for n in Carrier.GENERATORS.size():
-			var f := m.fighters[m.pilots + m.slots + n]
-			var x := mid.x + (n - 2.5) * 88.0 - 40.0
-			_bar(x, 74, 76, 17, f.hull / f.stats.hull if f.is_alive() else 0.0, CarrierView.POWER)
+	if m is Hunt:
+		_hunt_state(mid, m)
 	else:
-		_text(Vector2(mid.x, 58), "ALIEN CARRIER  -  HULL", 34, Ui.WHITE, 0.5, Ui.TITLE)
-		_bar(mid.x - HALF, 74, HALF * 2.0, 17, m.hull / m.hull_full, CarrierView.WEAK)
-		for share in Mission.STAGES: # where pieces come off
-			_slab(mid.x - HALF + HALF * 2.0 * share, 70, 4, 25, Ui.WHITE)
-	if m.phase == Duel.Phase.FIGHT:
-		var inside := not session.spectating() and session.flying() and m.is_inside(session.eye())
-		var left := m.generators_left()
-		var note := "DESTROY THE HULL - WEAK SPOTS GLOW ORANGE" if not m.shield_up else "SHOOT THE %d BRIGHT GENERATORS" % left if inside and left > 1 else "SHOOT THE LAST GENERATOR" if inside else "FLY INTO THE BUBBLE"
-		_text(Vector2(mid.x, 122), note, 26, Ui.ORANGE, 0.5)
+		_siege_state(mid, m)
 	for i in m.pilots:
 		var f := m.fighters[i]
 		if f.gone:
@@ -1097,6 +1155,49 @@ func _operation(mid: Vector2) -> void:
 			_text(Vector2(mid.x, size.y - 130), "BACK IN %d" % clampi(ceili(Mission.AWAY - session.crash_age), 1, 9), 44, Ui.WHITE, 0.5, Ui.TITLE)
 	elif session.mine().guard > 0.0:
 		_text(Vector2(mid.x, mid.y - 215), "NOBODY CAN HURT YOU UNTIL YOU FIRE  %d" % ceili(session.mine().guard), 28, Ui.ICE, 0.5)
+
+
+func _siege_state(mid: Vector2, m: Siege) -> void:
+	const HALF := 280.0
+	if m.shield_up:
+		_text(Vector2(mid.x, 58), "ALIEN CARRIER  -  SHIELD", 34, Ui.WHITE, 0.5, Ui.TITLE)
+		for n in Carrier.GENERATORS.size():
+			var f := m.fighters[m.pilots + m.slots + n]
+			var x := mid.x + (n - 2.5) * 88.0 - 40.0
+			_bar(x, 74, 76, 17, f.hull / f.stats.hull if f.is_alive() else 0.0, CarrierView.POWER)
+	else:
+		_text(Vector2(mid.x, 58), "ALIEN CARRIER  -  HULL", 34, Ui.WHITE, 0.5, Ui.TITLE)
+		_bar(mid.x - HALF, 74, HALF * 2.0, 17, m.hull / m.hull_full, CarrierView.WEAK)
+		for share in Siege.STAGES: # where pieces come off
+			_slab(mid.x - HALF + HALF * 2.0 * share, 70, 4, 25, Ui.WHITE)
+	if m.phase == Duel.Phase.FIGHT:
+		var inside := not session.spectating() and session.flying() and m.is_inside(session.eye())
+		var left := m.generators_left()
+		var note := "DESTROY THE HULL - WEAK SPOTS GLOW ORANGE" if not m.shield_up else "SHOOT THE %d BRIGHT GENERATORS" % left if inside and left > 1 else "SHOOT THE LAST GENERATOR" if inside else "FLY INTO THE BUBBLE"
+		_text(Vector2(mid.x, 122), note, 26, Ui.ORANGE, 0.5)
+
+
+func _hunt_state(mid: Vector2, m: Hunt) -> void:
+	const HALF := 280.0
+	var left := m.sores_left()
+	if left > 0:
+		_text(Vector2(mid.x, 58), "LEVIATHAN  -  SORES", 34, Ui.WHITE, 0.5, Ui.TITLE)
+		for n in Leviathan.SORES.size():
+			var f := m.fighters[m.first_part() + n]
+			_bar(mid.x + (n - 3.5) * 74.0 - 32.0, 74, 64, 17, f.hull / f.stats.hull if f.is_alive() else 0.0, LeviathanView.SORE)
+	else:
+		_text(Vector2(mid.x, 58), "LEVIATHAN  -  HEART", 34, Ui.WHITE, 0.5, Ui.TITLE)
+		_bar(mid.x - HALF, 74, HALF * 2.0, 17, m.heart().hull / m.heart().stats.hull, LeviathanView.HEART)
+	if m.phase != Duel.Phase.FIGHT:
+		return
+	var inside := not session.spectating() and session.flying() and m.is_inside(session.eye())
+	var note := "SHOOT THE GLOWING SORES, AND STAY AWAY FROM ITS MOUTH" if left > 1 else "SHOOT THE LAST SORE" if left == 1 else ""
+	if left == 0:
+		match m.mood:
+			Hunt.Mood.THROES: note = "ITS MOUTH OPENS IN %d" % ceili(m.mood_left)
+			Hunt.Mood.SHUT: note = "ITS MOUTH OPENS AGAIN IN %d" % ceili(m.mood_left)
+			_: note = ("SHOOT THE HEART" if inside else "FLY INTO ITS MOUTH AND SHOOT THE HEART") + "  -  JAWS CLOSE IN %d" % ceili(m.mood_left)
+	_text(Vector2(mid.x, 122), note, 26, Ui.RED if m.mood == Hunt.Mood.GAPE and m.mood_left < Hunt.WARNING else Ui.ORANGE, 0.5)
 
 
 func _scoreboard(mid: Vector2) -> void:

@@ -11,7 +11,7 @@ const POWER := Color(0.45, 1.0, 0.95)
 const WEAK := Color(1.0, 0.42, 0.16)
 
 var carrier: Carrier
-var mission: Mission ## what is going on, or null for a carrier nobody has touched
+var mission: Siege ## what is going on, or null for a carrier nobody has touched
 var parts: Array[Node3D] = [] ## what is drawn of each section
 var _bubble := MeshInstance3D.new()
 var _shell: ShaderMaterial
@@ -220,7 +220,7 @@ func show_time(time: float, dt: float) -> void:
 	var pose := carrier.pose(time)
 	_show_bubble(pose, dt)
 	for n in _generators.size():
-		var alive := mission == null or mission.fighters[mission.pilots + mission.slots + n].is_alive()
+		var alive := mission == null or mission.fighters[mission.first_part() + n].is_alive()
 		var node := _generators[n]
 		node.visible = alive
 		_tethers[n].visible = alive
@@ -264,8 +264,8 @@ func _show_rail(pose: Transform3D, dt: float) -> void:
 	var left := 0.0
 	if mission and carrier.is_whole(Carrier.BOW):
 		match mission.rail:
-			Mission.Rail.CHARGING: left = 1.0 - (mission.rail_left + mission.level.lock) / full
-			Mission.Rail.LOCKED: left = 1.0 - mission.rail_left / full
+			Siege.Rail.CHARGING: left = 1.0 - (mission.rail_left + mission.level.lock) / full
+			Siege.Rail.LOCKED: left = 1.0 - mission.rail_left / full
 	left = clampf(left, 0.0, 1.0)
 	var after := clampf(1.0 - _beam_age / 0.7, 0.0, 1.0)
 	_charge.visible = left > 0.0 or after > 0.0
@@ -275,10 +275,10 @@ func _show_rail(pose: Transform3D, dt: float) -> void:
 	_glare.position = muzzle
 	_glare.scale = Vector3.ONE * maxf(20.0 + 130.0 * left * left + 6.0 * sin(_time * 40.0) * left, 260.0 * after)
 	_glare.material_override.set_shader_parameter("strength", maxf(left, after))
-	_line.visible = mission != null and mission.rail != Mission.Rail.COOLING and carrier.is_whole(Carrier.BOW)
+	_line.visible = mission != null and mission.rail != Siege.Rail.COOLING and carrier.is_whole(Carrier.BOW)
 	if _line.visible:
-		var locked := mission.rail == Mission.Rail.LOCKED
-		var end := muzzle + mission.rail_aim * mission.arena.solids.ray(muzzle, mission.rail_aim, Mission.RANGE)
+		var locked := mission.rail == Siege.Rail.LOCKED
+		var end := muzzle + mission.rail_aim * mission.arena.solids.ray(muzzle, mission.rail_aim, Siege.RANGE)
 		_stretch(_line, muzzle, end, 1.6 if locked else 0.7, (1.0 if locked and fmod(_time, 0.16) < 0.1 else 0.5) if locked else 0.45, 0.0020 if locked else 0.0011, 0.0 if locked else 60.0)
 	_beam.visible = _beam_age < BEAM_SECONDS
 	if _beam.visible:

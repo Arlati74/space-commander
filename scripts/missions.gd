@@ -1,0 +1,27 @@
+class_name Missions
+extends RefCounted
+## Every mission. Each has the same id as the map in space where it is flown.
+
+const IDS: Array[String] = ["carrier", "leviathan"]
+const LATEST := "leviathan"
+const ALL := { ## `goal` is for the menu, `foe` who waits there, `steps` how it goes, with a warning at the end
+	"carrier": {"goal": "BRING DOWN THE ALIEN CARRIER", "foe": "THE CARRIER",
+		"steps": ["ITS BUBBLE STOPS EVERY SHOT. FLY INSIDE.", "DESTROY THE 6 GLOWING GENERATORS.", "THEN TEAR THE HULL APART.", "ONE RAILGUN HIT KILLS. DODGE, OR HIDE BEHIND WRECKS."]},
+	"leviathan": {"goal": "KILL A BEAST AS LONG AS A CITY", "foe": "THE LEVIATHAN",
+		"steps": ["BURST THE 8 GLOWING SORES ALONG ITS BODY.", "WHEN ITS JAWS DROP, FLY INTO ITS MOUTH.", "SHOOT ITS HEART FROM INSIDE.", "IT SWALLOWS SHIPS WHOLE. GET OUT OF ITS WAY."]},
+}
+
+
+static func title(id: String) -> String:
+	return ALL[id].foe if ALL.has(id) else "THE CARRIER"
+
+
+## The numbers of each difficulty.
+static func levels(id: String) -> Dictionary:
+	return Hunt.LEVELS_OF if id == "leviathan" else Siege.LEVELS_OF
+
+
+static func make(id: String, world: Arena, everyone: Array[Fighter], players: Array[int], level: String, seed_value: int) -> Mission:
+	if id == "leviathan":
+		return Hunt.new(world, everyone, players, level, seed_value)
+	return Siege.new(world, everyone, players, level, seed_value)

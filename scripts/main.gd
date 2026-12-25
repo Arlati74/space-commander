@@ -108,7 +108,7 @@ func _play(foe_ship: String, map: String, scene := true) -> void:
 func _fly_mission(scene := true) -> void:
 	_alone = true
 	_enter_arena()
-	session.begin_mission(settings.ship, settings.loadout(), settings.level, settings.wingmen, scene and settings.launch_scene)
+	session.begin_mission(settings.operation, settings.ship, settings.loadout(), settings.level, settings.wingmen, scene and settings.launch_scene)
 
 
 ## What this pilot is doing, for the list of who is online: see Online.words.
@@ -201,6 +201,8 @@ func _apply_settings() -> void:
 		world.restyle(camera.position)
 		stage.build()
 		camera.environment = stage.environment() if stage.visible else null
+		session.meet_giant()
+		world.view.show_arena(session.duel != null and not session.resting)
 		world.view.show_gates(session.duel != null and session.duel.practice)
 		world.view.highlight_gate(session.next_gate)
 		menu.take_pictures()

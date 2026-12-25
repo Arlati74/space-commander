@@ -18,7 +18,7 @@ const HEAD := preload("res://fonts/barlow-condensed-latin-700-normal.woff2")
 const BOLD := preload("res://fonts/barlow-latin-600-normal.woff2")
 const BODY := preload("res://fonts/barlow-latin-500-normal.woff2")
 
-const KEEP := ["AI", "AIS", "FPS", "FFA", "LB", "RB", "II", "III", "OK"]
+const KEEP := ["AI", "AIS", "FPS", "FFA", "LB", "RB", "LT", "RT", "LS", "RS", "HUD", "KM", "II", "III", "OK"]
 
 
 static func plate(color: Color, radius := 6, edge := Color.TRANSPARENT, wide := 0, side := 20) -> StyleBoxFlat:

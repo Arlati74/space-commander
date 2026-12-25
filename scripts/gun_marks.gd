@@ -5,11 +5,13 @@ extends Control
 var chosen := 0
 var _stage: Stage
 var _count := 0
+var _from := 0.0 ## where the panel on the left ends
 
 
-func _init(stage: Stage, count: int) -> void:
+func _init(stage: Stage, count: int, from: float) -> void:
 	_stage = stage
 	_count = count
+	_from = from
 	mouse_filter = MOUSE_FILTER_IGNORE
 
 
@@ -27,6 +29,8 @@ func _draw() -> void:
 			continue
 		var on := i == chosen or chosen == _count # the last row is for all of them
 		var gun := camera.unproject_position(at)
+		if gun.x < _from + 30.0:
+			continue
 		var tag := gun + Vector2(0, 92)
 		var color := Look.ORANGE if on else Color(Look.TEXT, 0.7)
 		draw_arc(gun, 9, 0, TAU, 24, color, 2.5, true)

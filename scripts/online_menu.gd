@@ -300,13 +300,14 @@ func show_lobby() -> void:
 	_show_code(l, hosting)
 	var watchers := _show_watchers()
 	if together:
-		_brief(Vector2(M + 2, 246), 25)
+		_pane(Rect2(M - 28, 232, 700, 178))
+		_brief(l.map, Vector2(M, 246), 25)
 	var players := _show_seats(plates, plate_tall)
 	_pane(sheet)
 	var inner := sheet.grow(-18)
 
 	# Every setting, in plain sight; only the host can change them
-	_picture(Planets.picture(l.map, settings.realistic) if racing else Maps.picture(Maps.MISSION if together else l.map, settings.realistic), Rect2(inner.position, Vector2(inner.size.x * 0.25, inner.size.y)))
+	_picture(Planets.picture(l.map, settings.realistic) if racing else Maps.picture(l.map, settings.realistic), Rect2(inner.position, Vector2(inner.size.x * 0.25, inner.size.y)))
 	var options: Array[Button] = []
 	var x := inner.position.x + inner.size.x * 0.25 + 16
 	var wide := (inner.size.x * 0.75 - 340 - 16 - 16 - 12) * 0.5
@@ -371,7 +372,8 @@ func _lobby_rows(l: Dictionary) -> Array:
 		["mode", "Mode", {"duel": "Duel", "brawl": "Free for all", "race": "Team race", "solo": "Solo race", "chase": "Chase", "mission": "Mission"}[l.mode], set_to.call("mode", net.modes())],
 		["size", "Pilots" if Net.alone(l.mode) or Net.squad(l.mode) else "Teams", "%d" % Net.seats(l) if Net.alone(l.mode) or Net.squad(l.mode) else "%d vs %d" % [l.size, l.size], set_to.call("size", [1, 2, 3, 4])]]
 	if Net.squad(l.mode):
-		rows.append(["level", "Difficulty", Look.nice(Mission.LEVELS[l.level].name), set_to.call("level", Mission.LEVELS.keys())])
+		rows.append(["map", "Mission", Look.nice(_place_title(l)), set_to.call("map", Missions.IDS)])
+		rows.append(["level", "Difficulty", Look.nice(Missions.levels(l.map)[l.level].name), set_to.call("level", Mission.LEVELS)])
 	else:
 		rows.append(["map", "Planet" if racing else "Map", Look.nice(_place_title(l)), set_to.call("map", maps)])
 	match l.mode:
@@ -613,12 +615,12 @@ func _join_groups(options: Array[Button], players: Array[Button], watchers: Arra
 
 
 static func _place_title(l: Dictionary) -> String:
-	return "THE CARRIER" if Net.squad(l.mode) else Planets.title(l.map) if Net.racing(l.mode) else Maps.title(l.map)
+	return Missions.title(l.map) if Net.squad(l.mode) else Planets.title(l.map) if Net.racing(l.mode) else Maps.title(l.map)
 
 
-## How the mission goes, step by step.
-func _brief(at: Vector2, tall: int) -> void:
-	var lines := ["Its bubble stops every shot. Fly inside.", "Destroy the 6 glowing generators.", "Then tear the hull apart.", "One railgun hit kills. Dodge, or hide behind wrecks."]
+## How a mission goes, step by step.
+func _brief(id: String, at: Vector2, tall: int) -> void:
+	var lines: Array = Missions.ALL[id].steps.map(Look.sentence)
 	for i in lines.size():
 		var y := i * tall * 1.5
 		_say("%d" % (i + 1) if i < 3 else "!", at + Vector2(0, y), tall, Look.TEXT if i < 3 else Look.BAD, Look.BOLD)

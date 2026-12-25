@@ -46,6 +46,7 @@ var decor: Array[Piece] = [] ## drawn, but ships and shots pass through
 var beacons: Array[Beacon] = [] ## glowing points of light, only for show
 var wells: Array[Well] = []
 var carrier: Carrier ## the enemy of a mission, whose sections are among the movers
+var leviathan: Leviathan ## or that of another
 var gates: Array[Transform3D] = []
 var spawn := Transform3D(Basis.IDENTITY, Vector3(0, 0, 1500))
 var duel_spawns: Array[Transform3D] = [ ## facing each other
@@ -204,6 +205,8 @@ func pull(at: Vector3) -> Vector3:
 		var to := well.position - at
 		var far := maxf(to.length(), well.radius * 0.7)
 		sum += to / far * well.strength / (far * far)
+	if leviathan:
+		sum += leviathan.breath(at, time)
 	return sum
 
 

@@ -6,7 +6,7 @@ extends SceneTree
 ## With MODE=race or MODE=solo they race in low flying, and GAP sets the points between them;
 ## with MODE=chase one flees and the others hunt, for CHASE_SECONDS;
 ## with MODE=brawl everyone fights everyone, up to KILLS;
-## with MODE=mission they fight the alien carrier, weakened so that it does not take long (DOOMED: they lose);
+## with MODE=mission they fight the Leviathan or the alien carrier, weakened so that it does not take long (DOOMED: they lose);
 ## with DIVE one team is out after five seconds, so that rounds end soon.
 ## Whoever finds every seat taken watches.
 ## tools/net_match.sh runs a set of them.
@@ -104,7 +104,7 @@ func _run() -> void:
 	print("FIGHT %s after %.1f s, seated %s" % [args[1], (Time.get_ticks_msec() - opened) / 1000.0, session.boarding == null])
 	var ai := AiPilot.new("ace", hash(args[1]))
 	var racer := AiChaser.new("pilot", session.land) if session.chase else AiRacer.new("pilot", session.land) if session.race else null
-	var wing := AiWing.new("ace", hash(args[1]))
+	var wing := Session._wing_ai(session.world.arena.map, "ace")
 	if hosting and session.mission:
 		for f in session.duel.fighters:
 			if f.kind == Fighter.PART and f.hull > 0.0:
@@ -115,7 +115,7 @@ func _run() -> void:
 			session.duel.fighters[i].flight.position += Vector3(0, 60, -1800)
 		if OS.has_environment("DOOMED"):
 			session.mission.lives = 0
-			session.mission.level = Mission.LEVELS.hard.merged({"cool": 1.0, "swarm": 9.0}, true)
+			session.mission.level = Missions.levels(session.world.arena.map).hard.merged({"cool": 1.0, "swarm": 9.0}, true)
 	if session.mission:
 		session.fly = func(duel: Duel, dt: float) -> ShipInput: return wing.think(duel, session.me, dt)
 	else:
@@ -182,9 +182,9 @@ func _run() -> void:
 	print("SHIPS %s %s after %d breaks" % [args[1], d.fighters.map(func(f: Fighter) -> String: return f.stats.id), breaks])
 	if session.mission:
 		var m := session.mission
-		print("MISSION %s won %s hull %.0f generators %d broken %s lives %d wave %d, kills %s deaths %s, biggest packet %d" % [args[1], d.score[0] == 1, m.hull, m.generators_left(),
-			range(5).filter(func(i: int) -> bool: return not m.carrier.is_whole(i)), m.lives, m.wave, d.fighters.slice(0, m.pilots).map(func(f: Fighter) -> int: return f.kills),
-			d.fighters.slice(0, m.pilots).map(func(f: Fighter) -> int: return f.deaths), net.biggest])
+		var how := "sores %d heart %.0f bends %d rocks %d" % [m.sores_left(), m.heart().hull, m.beast.bends.size(), m.arena.rocks.size()] if m is Hunt else "generators %d broken %s" % [m.generators_left(), range(5).filter(func(i: int) -> bool: return not m.carrier.is_whole(i))]
+		print("MISSION %s won %s hull %.0f %s lives %d wave %d, kills %s deaths %s, biggest packet %d" % [args[1], d.score[0] == 1, m.hull, how, m.lives, m.wave,
+			d.fighters.slice(0, m.pilots).map(func(f: Fighter) -> int: return f.kills), d.fighters.slice(0, m.pilots).map(func(f: Fighter) -> int: return f.deaths), net.biggest])
 	if session.brawl:
 		print("BRAWL %s deaths %s" % [args[1], d.fighters.map(func(f: Fighter) -> int: return f.deaths)])
 	if session.chase:

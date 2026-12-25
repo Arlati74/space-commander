@@ -1,6 +1,6 @@
 class_name AiWing
 extends AiPilot
-## A wingman in the mission. Between dogfights it flies into the bubble and goes for the
+## A wingman in the mission against the carrier. Between dogfights it flies into the bubble and goes for the
 ## generators, later for the weak spots, and it tries to be elsewhere when the railgun fires.
 
 const STAND_OFF := 150.0 ## metres above a generator from which to shoot at it
@@ -11,7 +11,7 @@ var _nerve := 0.0 ## seconds until it sees that the gun has it
 
 
 func think(duel: Duel, who: int, dt: float) -> ShipInput:
-	var mission := duel as Mission
+	var mission := duel as Siege
 	var ship := duel.fighters[who].flight
 	var away := _off_line(mission, ship)
 	_nerve = float(skill.react) + 0.1 if away == Vector3.ZERO else _nerve - dt
@@ -35,8 +35,8 @@ func think(duel: Duel, who: int, dt: float) -> ShipInput:
 
 
 ## The way out of the railgun's line of fire, or zero if it is not in it.
-func _off_line(mission: Mission, ship: FlightModel) -> Vector3:
-	if mission.rail != Mission.Rail.LOCKED:
+func _off_line(mission: Siege, ship: FlightModel) -> Vector3:
+	if mission.rail != Siege.Rail.LOCKED:
 		return Vector3.ZERO
 	var line := mission.rail_line()
 	var then := ship.position + ship.velocity * mission.rail_left
@@ -48,12 +48,12 @@ func _off_line(mission: Mission, ship: FlightModel) -> Vector3:
 
 
 ## The closest generator, or later the closest weak spot.
-func _find_goal(mission: Mission, who: int) -> int:
+func _find_goal(mission: Siege, who: int) -> int:
 	if _tick % 60 != 0 and _goal >= 0 and mission.fighters[_goal].is_alive():
 		return _goal
 	_goal = -1
 	var least := INF
-	for i in range(mission.pilots + mission.slots, mission.fighters.size()):
+	for i in range(mission.first_part(), mission.fighters.size()):
 		if mission.fighters[i].is_alive():
 			var far := mission.fighters[i].flight.position.distance_to(mission.fighters[who].flight.position)
 			for k in mission.pilots: # they share the work
@@ -65,13 +65,13 @@ func _find_goal(mission: Mission, who: int) -> int:
 	return _goal
 
 
-func _approach(mission: Mission, ship: FlightModel, part: Part, dt: float) -> ShipInput:
+func _approach(mission: Siege, ship: FlightModel, part: Part, dt: float) -> ShipInput:
 	var input := ShipInput.new()
 	input.limiter = skill.pace
 	input.target = -1
 	_time += dt
 	_tick += 1
-	var up := (Carrier.GENERATORS[part.index] - Carrier.FEET[part.index]).normalized() if part.generator else (part.place() - Vector3(part.place().x, 0, part.place().z)).normalized()
+	var up := (Carrier.GENERATORS[part.index] - Carrier.FEET[part.index]).normalized() if not part.weak else Vector3(0, part.place.y, 0).normalized()
 	var spot := part.flight.position + part.flight.rotation * up * STAND_OFF
 	if _tick % THINK_EVERY == 0:
 		_avoid = _find_danger(mission.arena, ship)

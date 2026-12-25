@@ -38,7 +38,7 @@ var run := 0.0 ## metres flown low since the last crash
 var race: Race ## the same as `duel` while racing low, else null
 var chase: Chase ## the same as `race` when one is on the run, else null
 var brawl: Brawl ## the same as `duel` in a free for all, else null
-var mission: Mission ## the same as `duel` in the mission against the alien carrier, else null
+var mission: Mission ## the same as `duel` in the mission against a giant, else null
 var stranded := false ## in the mission: shot down, and no ship is left to come back in
 var low := LowRun.new() ## points for daring, while flying low
 var turrets := Turrets.new() ## what shoots at whoever flies low over the battle station
@@ -145,10 +145,10 @@ func begin(ship: String, guns: Array[String], foe_ship := "", skill := "", map :
 		_hud.toast(Planets.title(land.planet), Ui.WHITE, 3.0)
 
 
-## The mission alone, with this many wingmen flown by AIs.
-func begin_mission(ship: String, guns: Array[String], level: String, wingmen: int, scene := false) -> void:
+## A mission alone, with this many wingmen flown by AIs.
+func begin_mission(id: String, ship: String, guns: Array[String], level: String, wingmen: int, scene := false) -> void:
 	end()
-	world.use(Maps.MISSION)
+	world.use(id)
 	var everyone: Array[Fighter] = [Fighter.new(ship, guns, 0, settings.username)]
 	everyone[0].skin = settings.skins[ship]
 	everyone[0].colors = settings.colors[ship].duplicate()
@@ -158,8 +158,8 @@ func begin_mission(ship: String, guns: Array[String], level: String, wingmen: in
 		everyone.append(Fighter.new(hull, Mission.WING_GUNS, 0, Mission.WINGMEN[n]))
 		everyone[-1].skin = Skins.BY_SHIP[hull][0].id
 		everyone[-1].number = n + 2
-		_ais[n + 1] = AiWing.new(Mission.WING_SKILL, randi() % 100000)
-	mission = Mission.new(world.arena, everyone, [0] as Array[int], level, randi())
+		_ais[n + 1] = _wing_ai(id, Mission.WING_SKILL)
+	mission = Missions.make(id, world.arena, everyone, [0] as Array[int], level, randi())
 	_start(mission, 0, scene)
 
 
@@ -186,7 +186,7 @@ func begin_online(spec: Dictionary) -> void:
 		if who.id == net.my_id:
 			seat = i
 		elif who.id == 0 and net.is_host():
-			_ais[i] = AiWing.new(spec.fill, randi() % 100000) if spec.mode == "mission" else AiChaser.new(spec.fill, land) if spec.mode == "chase" else AiRacer.new(spec.fill, land) if racing else AiPilot.new(spec.fill, randi() % 100000)
+			_ais[i] = _wing_ai(spec.map, spec.fill) if spec.mode == "mission" else AiChaser.new(spec.fill, land) if spec.mode == "chase" else AiRacer.new(spec.fill, land) if racing else AiPilot.new(spec.fill, randi() % 100000)
 		if racing:
 			everyone[i].retune(Surface.tuned(who.ship))
 	var match_up: Duel
@@ -215,9 +215,9 @@ func begin_online(spec: Dictionary) -> void:
 		for i in _ids.size():
 			if _ids[i] > 0:
 				players.append(i)
-		mission = Mission.new(world.arena, everyone, players, spec.level, spec.seed)
+		mission = Missions.make(spec.map, world.arena, everyone, players, spec.level, spec.seed)
 		match_up = mission
-		while _ids.size() < mission.fighters.size(): # nobody flies the aliens and the parts of the carrier
+		while _ids.size() < mission.fighters.size(): # nobody flies the aliens and the parts of the giant
 			_ids.append(0)
 	else:
 		match_up = Duel.new(world.arena, everyone, spec.seed)
@@ -266,8 +266,8 @@ func _start(match_up: Duel, seat: int, scene: bool) -> void:
 	_rearm()
 	stranded = false
 	if mission:
-		_carrier().mission = mission
-		_carrier().reset()
+		meet_giant()
+		_giant().reset()
 	pilot.coupled = true
 	pilot.limiter = 1.0
 	_new_round()
@@ -283,7 +283,7 @@ func _start(match_up: Duel, seat: int, scene: bool) -> void:
 
 static func _skin_of(f: Fighter) -> Dictionary:
 	if f.kind == Fighter.ALIEN:
-		return Skins.HIVE
+		return Skins.MITE if f.stats.id == "mite" else Skins.HIVE
 	return Skins.look(Skins.RIVAL if f.skin == "rival" else Skins.find(f.stats.id, f.skin), f.colors, f.number)
 
 
@@ -300,7 +300,7 @@ func end() -> void:
 		_keep_run()
 	brawl = null
 	if mission:
-		_carrier().mission = null
+		_giant().mission = null
 		mission = null
 	land = null
 	running = false
@@ -510,7 +510,7 @@ func _step_match(dt: float) -> void:
 			restart_flight()
 			return
 	_feel_pull()
-	_burn_carrier(dt)
+	_burn_giant(dt)
 
 
 ## Every alien that launches gets a pilot, good or bad.
@@ -520,13 +520,26 @@ func _man_aliens() -> void:
 			_ais[e.who] = AiPilot.new(mission.skill_of_alien(), randi() % 100000)
 
 
-func _carrier() -> CarrierView:
-	return (world.view as SpaceView).carrier
+## An AI that knows what to do in this mission.
+static func _wing_ai(id: String, skill: String) -> AiPilot:
+	return AiHunter.new(skill, randi() % 100000) if id == "leviathan" else AiWing.new(skill, randi() % 100000)
 
 
-func _burn_carrier(dt: float) -> void:
+## Tells what draws the giant about the mission. Again when the look of the game has changed.
+func meet_giant() -> void:
 	if mission:
-		_carrier().burn(_effects, duel.arena.time, dt, func(id: String, at: Vector3, pitch: float) -> void:
+		_giant().mission = mission
+
+
+## What draws the alien carrier or the Leviathan: a CarrierView or a LeviathanView.
+func _giant() -> Node3D:
+	var view := world.view as SpaceView
+	return view.leviathan if view.leviathan else view.carrier
+
+
+func _burn_giant(dt: float) -> void:
+	if mission:
+		_giant().burn(_effects, duel.arena.time, dt, func(id: String, at: Vector3, pitch: float) -> void:
 			var far := camera.position.distance_to(at)
 			_shake = maxf(_shake, 0.7 * (1.0 - smoothstep(150.0, 700.0, far)))
 			sounds.play(id, minf(far * 0.35, 700.0), pitch))
@@ -652,7 +665,7 @@ func _step_copy(dt: float) -> void:
 		net.send_input(input)
 	duel.predict(dt)
 	_feel_pull()
-	_burn_carrier(dt)
+	_burn_giant(dt)
 	for event in duel.events:
 		_show_event(event)
 
@@ -700,6 +713,8 @@ func _hear_news(events: Array) -> void:
 			if not running:
 				return
 			continue
+		if mission:
+			mission.hear(e)
 		if e.type == "round":
 			duel.follow_round(e.index)
 		elif e.type == "respawn":
@@ -884,6 +899,8 @@ func _show_event(e: Dictionary) -> void:
 					sounds.play("impact")
 		"ripple", "hull", "generator", "shield_down", "section", "carrier_lost", "wave", "rail_charge", "rail_lock", "rail_fire":
 			_show_mission(e)
+		"hunt", "lunge", "bite", "burst", "thrash", "gasp", "gape", "clamp", "shut", "slain", "crush", "hide", "veil":
+			_show_hunt(e)
 		"destroyed" when duel.fighters[e.who].kind == Fighter.ALIEN:
 			_show_alien_lost(e)
 		"destroyed":
@@ -1027,7 +1044,7 @@ func _show_mission(e: Dictionary) -> void:
 	var ear := camera.position
 	match e.type:
 		"ripple":
-			_carrier().ripple(e.at, duel.arena.time)
+			_giant().ripple(e.at, duel.arena.time)
 			if e.by == me:
 				sounds.play("bubble", minf(ear.distance_to(e.at) * 0.3, 500.0), randf_range(0.92, 1.1))
 				_hud.blocked()
@@ -1077,7 +1094,7 @@ func _show_mission(e: Dictionary) -> void:
 			controls.rumble(1.0, 1.0, 1.6)
 			_shake = 1.5
 		"wave":
-			_hud.feed("THEY LAUNCH MORE FIGHTERS" if e.extra else "WAVE %d" % e.index, Ui.RED)
+			_hud.feed(("MORE PARASITES CRAWL OUT" if mission is Hunt else "THEY LAUNCH MORE FIGHTERS") if e.extra else "WAVE %d" % e.index, Ui.RED)
 			if e.extra or e.index == 1:
 				sounds.play("alarm", 0.0, 0.85)
 		"rail_charge":
@@ -1090,13 +1107,101 @@ func _show_mission(e: Dictionary) -> void:
 				sounds.play("locked")
 				controls.rumble(0.7, 0.4, 0.4)
 		"rail_fire":
-			_carrier().fire_beam(e.from, e.to)
+			_giant().fire_beam(e.from, e.to)
 			var near := Geometry3D.get_closest_point_to_segment(ear, e.from, e.to).distance_to(ear)
 			sounds.play("rail_fire", minf(near * 0.4, 360.0))
 			_shake = maxf(_shake, 1.1 * (1.0 - smoothstep(20.0, 500.0, near)))
 			controls.rumble(0.8 * (1.0 - smoothstep(20.0, 600.0, near)), 0.4 * (1.0 - smoothstep(20.0, 600.0, near)), 0.4)
-			if e.from.distance_to(e.to) < Mission.RANGE - 1.0: # it hit something that stands still
+			if e.from.distance_to(e.to) < Siege.RANGE - 1.0: # it hit something that stands still
 				_effects.blast(e.to, Vector3.ZERO, 22.0)
+
+
+func _show_hunt(e: Dictionary) -> void:
+	var ear := camera.position
+	var beast := duel.arena.leviathan
+	var time := duel.arena.time
+	var mouth := beast.frame(Leviathan.NECK, time) * Vector3(0, -10, -130)
+	match e.type:
+		"hide":
+			_effects.sparks(e.at, Vector3.ZERO, Color(0.45, 0.80, 0.78), 4, 35.0, 0.8, 0.4)
+			if e.by == me:
+				_hud.blocked()
+		"veil":
+			_effects.sparks(e.at, Vector3.ZERO, LeviathanView.HEART, 5, 30.0, 0.9, 0.5)
+			if e.by == me:
+				_hud.blocked()
+		"hunt":
+			sounds.play("call", 0.0 if e.who == me else minf(ear.distance_to(mouth) * 0.25, 320.0))
+			if e.who == me:
+				controls.rumble(0.5, 0.2, 0.9)
+				_shake = maxf(_shake, 0.4)
+			else:
+				_hud.feed("IT IS AFTER %s" % duel.fighters[e.who].title.to_upper(), Ui.RED)
+		"lunge":
+			sounds.play("roar", minf(ear.distance_to(mouth) * 0.25, 400.0), 0.55)
+			if e.who == me:
+				sounds.play("locked")
+				controls.rumble(0.8, 0.5, 0.8)
+		"bite":
+			var far := ear.distance_to(mouth)
+			sounds.play("bite", minf(far * 0.35, 500.0))
+			_shake = maxf(_shake, 1.2 * (1.0 - smoothstep(120.0, 650.0, far)))
+			controls.rumble(1.0 - smoothstep(120.0, 650.0, far), 0.5 * (1.0 - smoothstep(120.0, 650.0, far)), 0.4)
+		"burst":
+			var part := duel.fighters[e.who]
+			part.hull = 0.0
+			var at := part.flight.position
+			_effects.blast(at, part.flight.velocity, 16.0)
+			_effects.sparks(at, part.flight.velocity, LeviathanView.BLOOD, 70, 120.0, 3.4, 2.2)
+			_effects.sparks(at, part.flight.velocity, LeviathanView.SORE, 40, 170.0, 2.2, 1.3)
+			sounds.play("explosion", minf(ear.distance_to(at) * 0.3, 500.0), 0.7)
+			if e.by == me:
+				_hud.hit_marker(true)
+				controls.rumble(0.5, 0.4, 0.4)
+			if e.by >= 0:
+				_hud.feed("%s  >  SORE" % duel.fighters[e.by].title.to_upper(), Ui.ORANGE)
+			if e.left > 0:
+				_hud.toast("SORE BURST  -  %d LEFT" % e.left if e.left != 4 else "HALF ARE GONE, AND NOW IT IS FURIOUS", Ui.ORANGE, 2.6)
+				sounds.play("combo", 0.0, 1.0 + (8 - e.left) * 0.09)
+		"thrash":
+			sounds.play("roar", minf(ear.distance_to(mission.giant_place()) * 0.15, 320.0), 0.42)
+		"gasp":
+			_hud.shout("IT CAN'T HOLD ITS BREATH", Ui.ORANGE, 2.4)
+			_hud.toast("GET AHEAD OF IT. SOON ITS MOUTH FALLS OPEN", Ui.WHITE, 5.0)
+			sounds.play("call", 60.0, 0.8)
+			controls.rumble(0.6, 0.6, 0.7)
+			_shake = maxf(_shake, 0.6)
+		"gape":
+			_hud.shout("FLY INTO ITS MOUTH", Ui.ORANGE, 2.4)
+			_hud.toast("ITS HEART IS DEEP INSIDE. GET OUT BEFORE THE JAWS SHUT", Ui.WHITE, 5.0)
+			sounds.play("roar", 200.0, 0.4)
+			sounds.play("shield_down", 100.0, 0.7)
+		"clamp":
+			sounds.play("alarm", 0.0, 0.85)
+			if flying() and me >= 0 and (mission as Hunt).is_inside(me):
+				controls.rumble(0.8, 0.5, 0.8)
+		"shut":
+			sounds.play("bite", minf(ear.distance_to(mouth) * 0.2, 400.0), 0.8)
+			_shake = maxf(_shake, 1.0 - smoothstep(200.0, 900.0, ear.distance_to(mouth)))
+			_hud.toast("IT CATCHES ITS BREATH. ITS MOUTH WILL OPEN AGAIN", Ui.WHITE, 4.0)
+		"crush":
+			var rock := beast.boulders[e.index]
+			var tint := Color(0.55, 0.55, 0.58)
+			_effects.blast(rock.position, Vector3.ZERO, minf(rock.radius * 0.35, 30.0))
+			for n in 3:
+				_effects.sparks(rock.position + Vector3(randfn(0, 1), randfn(0, 1), randfn(0, 1)) * rock.radius * 0.5, Vector3.ZERO, tint, 16, rock.radius * 0.9, rock.radius * 0.10, 2.4)
+			sounds.play("impact", minf(ear.distance_to(rock.position) * 0.35, 800.0), 0.5)
+		"slain":
+			_hud.shout("LEVIATHAN SLAIN", Ui.ORANGE, 4.5)
+			_hud.toast("MISSION COMPLETE", Ui.WHITE, 8.0)
+			var heart := beast.frame(Leviathan.HEART, time)
+			_effects.blast(heart.origin, Vector3.ZERO, 30.0)
+			_effects.sparks(heart.origin, Vector3.ZERO, LeviathanView.HEART, 80, 90.0, 3.6, 2.4)
+			sounds.play("call", 0.0, 0.62)
+			sounds.play("explosion", 60.0, 0.45)
+			sounds.play("rumble", 0.0, 0.8)
+			controls.rumble(1.0, 1.0, 1.6)
+			_shake = 1.5
 
 
 ## Aliens go up in a ball of fire, without a wreck to follow: there are so many of them.
@@ -1106,21 +1211,22 @@ func _show_alien_lost(e: Dictionary) -> void:
 	lost.fallen = true
 	var at := lost.flight.position
 	_effects.blast(at, lost.flight.velocity * 0.4, lost.stats.collision_radius * 1.1)
-	_effects.sparks(at, lost.flight.velocity * 0.6, Carrier.EDGE, 16, 50.0, 1.7, 1.6)
+	_effects.sparks(at, lost.flight.velocity * 0.6, LeviathanView.BLOOD if mission is Hunt else Carrier.EDGE, 16, 50.0, 1.7, 1.6)
 	sounds.play("explosion", minf(camera.position.distance_to(at), 700.0), randf_range(1.0, 1.25))
 	if e.by == me and me >= 0:
 		_hud.hit_marker(true)
 	if e.by >= 0:
-		_hud.feed("%s  >  ALIEN" % duel.fighters[e.by].title.to_upper(), Ui.ORANGE if e.by == me else Ui.ICE)
+		_hud.feed("%s  >  %s" % [duel.fighters[e.by].title.to_upper(), lost.title], Ui.ORANGE if e.by == me else Ui.ICE)
 
 
 func _tell_loss_in_mission(e: Dictionary) -> void:
 	var lost := duel.fighters[e.who].title.to_upper()
 	var by_gun: bool = e.get("rail") == true
+	var eaten: bool = e.get("eaten") == true
 	if e.who == me:
 		stranded = e.get("last") == true
-		_hud.toast("HIT BY THE RAILGUN" if by_gun else "YOU CRASHED" if e.by < 0 else "SHOT DOWN", Ui.RED, WRECK_WATCH)
-	_hud.feed(("RAILGUN  >  %s" if by_gun else "%s CRASHED" if e.by < 0 else "ALIEN  >  %s") % lost, Ui.RED)
+		_hud.toast("HIT BY THE RAILGUN" if by_gun else "EATEN BY THE LEVIATHAN" if eaten else "YOU CRASHED" if e.by < 0 else "SHOT DOWN", Ui.RED, WRECK_WATCH)
+	_hud.feed(("RAILGUN  >  %s" if by_gun else "LEVIATHAN  >  %s" if eaten else "%s CRASHED" if e.by < 0 else "PARASITE  >  %s" if mission is Hunt else "ALIEN  >  %s") % lost, Ui.RED)
 
 
 func _show_asteroid(what: String) -> void:
@@ -1377,7 +1483,7 @@ func _watch(dt: float) -> void:
 	if me < 0:
 		return
 	if mission:
-		var there := camera.transform.looking_at(Carrier.PLACE, camera.basis.y)
+		var there := camera.transform.looking_at(mission.giant_place(), camera.basis.y)
 		camera.transform = camera.transform.interpolate_with(there, 1.0 - exp(-3.0 * dt)).orthonormalized()
 		return
 	for i in duel.fighters.size():

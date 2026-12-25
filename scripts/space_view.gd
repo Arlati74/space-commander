@@ -21,6 +21,9 @@ var _arena: Arena
 var _holes: Array[HoleView] = []
 var _debris: DebrisView
 var carrier: CarrierView ## the alien one of the mission, on its map
+var leviathan: LeviathanView ## and the beast of the other
+var _boulders := {} ## rock -> [MultiMesh, number in it]
+var _boulders_left := 0
 var _shown_at := 0.0
 var _bent: Array[ShaderMaterial] = [] ## backdrops whose light bends around black holes
 
@@ -82,6 +85,12 @@ func show_time(time: float) -> void:
 		var now := Time.get_ticks_msec() / 1000.0
 		carrier.show_time(time, clampf(now - _shown_at, 0.0, 0.1))
 		_shown_at = now
+	if leviathan:
+		var now := Time.get_ticks_msec() / 1000.0
+		leviathan.show_time(time, clampf(now - _shown_at, 0.0, 0.1))
+		_shown_at = now
+		if _arena.rocks.size() != _boulders_left:
+			_show_boulders()
 
 
 func _add_movers(arena: Arena) -> void:
@@ -107,6 +116,9 @@ func _add_movers(arena: Arena) -> void:
 			sections.append(node)
 		carrier = CarrierView.new(arena.carrier, sections)
 		_solids.add_child(carrier)
+	if arena.leviathan:
+		leviathan = LeviathanView.new(arena.leviathan)
+		_solids.add_child(leviathan)
 	show_time(arena.time)
 
 
@@ -295,11 +307,24 @@ func _add_rocks(rocks: Array[Arena.Rock], parent: Node3D) -> void:
 		multi.mesh = _rock_mesh(variant)
 		multi.instance_count = group.size()
 		for i in group.size():
-			multi.set_instance_transform(i, Transform3D(group[i].basis.scaled(Vector3.ONE * group[i].radius), group[i].position))
+			multi.set_instance_transform(i, _rock_place(group[i]))
+			if _arena.leviathan:
+				_boulders[group[i]] = [multi, i]
 		var node := MultiMeshInstance3D.new()
 		node.multimesh = multi
 		node.material_override = material
 		parent.add_child(node)
+
+
+static func _rock_place(rock: Arena.Rock) -> Transform3D:
+	return Transform3D(rock.basis.scaled(Vector3.ONE * rock.radius), rock.position)
+
+
+## Leaves out the rocks that the Leviathan swam through.
+func _show_boulders() -> void:
+	_boulders_left = _arena.rocks.size()
+	for rock: Arena.Rock in _boulders:
+		_boulders[rock][0].set_instance_transform(_boulders[rock][1], _rock_place(rock) if rock in _arena.rocks else Transform3D(Basis.from_scale(Vector3.ONE * 0.0001), rock.position))
 
 
 func _rock_mesh(variant: int) -> ArrayMesh:
