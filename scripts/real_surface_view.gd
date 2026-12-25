@@ -181,6 +181,8 @@ func _build(job: Job) -> void:
 		if o.kind:
 			_hang_lamp(job, o, from)
 			for part in o.parts:
+				if job.step > 1 and _land.trims and part.motion == null and part.size() < 5.0 * job.step:
+					continue # too small to see from there
 				_real_part(job, part, o.at - Vector3(from.x, 0, from.y), from)
 		elif o.radius > 0.0:
 			_real_spire(job, o, from)

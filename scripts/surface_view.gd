@@ -116,7 +116,7 @@ static func make(land: Surface) -> SurfaceView:
 
 ## How far each fineness reaches, in chunks, and its ground cells per drawn cell.
 func _rings() -> Array[Vector2]:
-	return [Vector2(FINE, 1), Vector2(MIDDLE, 2), Vector2(EDGE, 4)]
+	return [Vector2(3.3 if _land.trims else FINE, 1), Vector2(MIDDLE, 2), Vector2(EDGE, 4)]
 
 
 func _dress_up() -> void:
@@ -458,6 +458,8 @@ func _build(job: Job) -> void:
 		if o.kind:
 			_hang_lamp(job, o, from)
 			for part in o.parts:
+				if job.step > 1 and _land.trims and part.motion == null and part.size() < 5.0 * job.step:
+					continue # too small to see from there
 				_part(job, part, o.at - Vector3(from.x, 0, from.y), from)
 		elif o.radius > 0.0:
 			_spire(job, o, from)

@@ -41,6 +41,7 @@ var dice := 1
 var detailed := false ## finer ground, for the realistic style
 var spacing := CELL ## metres between the points the ground is made of
 var planet: String
+var trims := false ## are small parts left out far away?
 var shape: Dictionary ## from Planets
 var _floor: float
 var _wall: float

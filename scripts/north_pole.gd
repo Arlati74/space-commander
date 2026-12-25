@@ -5,7 +5,7 @@ extends Surface
 ## built from wall to wall, with belts along both sides and machines that mind nobody.
 ## Santa comes by as well, see Yule.
 
-const HALL := 0.34 ## noise above this is built over
+const HALL := 0.21 ## noise above this is built over
 const EAVES := 126.0 ## metres from the floor of the hall to the top of its walls
 const RIDGE := 172.0 ## and to the ridge of its roof
 const DOOR := 118.0 ## and to the top of its doors
@@ -24,6 +24,7 @@ func _init(seed_value := 1, on := "northpole") -> void:
 		pair[0].noise_type = FastNoiseLite.TYPE_SIMPLEX_SMOOTH
 		pair[0].fractal_type = FastNoiseLite.FRACTAL_NONE
 	super(seed_value, on)
+	trims = true
 
 
 ## The canyons wind a little more than elsewhere.

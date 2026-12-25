@@ -18,7 +18,8 @@ const AHEAD_SECONDS := 3.3 ## seconds of its flight, so that there is as much ti
 const HIGH := 212.0 ## metres above the canyon floor: clear of the workshop's roof
 const GIFTS := 6 ## on each visit
 const GIFT_EVERY := 1.15 ## seconds: far enough apart to go round one after the other
-const VISIT := 16.0 ## seconds before he gives up on dropping the rest
+const CLEAR := 190.0 ## metres from anything else there is to dodge
+const VISIT := 18.0 ## seconds before he gives up on dropping the rest
 const GIFT_POINTS := 750 ## for shooting one open; any one hit is enough
 const AIM_HELP := 7.0 ## metres a shot may miss it by
 const GIFT_NEAR := 42.0 ## metres from one that count as daring
@@ -177,6 +178,9 @@ func _drop(land: NorthPole, out: Array[Dictionary]) -> void:
 	foot.y = land.height(foot.x, foot.z)
 	for up: float in [35.0, 85.0, 135.0]:
 		if land.room_around(foot + Vector3(0, up, 0) - land.shift(), 70.0) < 45.0:
+			return
+	for o in land.near(foot - land.shift()): # one thing to dodge at a time
+		if o.kind in NorthPoleWorks.KINDS and Vector2(o.at.x, o.at.z).distance_to(spot) < CLEAR:
 			return
 	var gift := Gift.new()
 	gift.half = _rng.randf_range(13.0, 17.0)

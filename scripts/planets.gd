@@ -130,7 +130,7 @@ const ALL := {
 		"floor": 98.0, "wall": 92.0, "peaks": 620.0, "ranges": 0.55, "sharp": 1.1, "spires": 0.0, "bridges": 0.0,
 		"gullies": 0.6, "river": true, "lone": "lake", "lone_cell": 2000.0, "dunes": 16.0,
 		"water": {"tone": "b4e4f4", "deep": "5aa6cc", "glow": 0.0, "shine": 0.55},
-		"scenery": {"boulder": 14, "fir": 210, "little_cane": 34, "gift": 26, "lantern": 20}, "mix": ["bccbe6", "cad9ee"], "plant": "4f8a68", "fir": "2f6f52", "snowy": true, "aurora": 1.0, "snowfall": true,
+		"scenery": {"boulder": 10, "fir": 150, "little_cane": 18, "gift": 16, "lantern": 11}, "mix": ["bccbe6", "cad9ee"], "plant": "4f8a68", "fir": "2f6f52", "snowy": true, "aurora": 1.0, "snowfall": true,
 		"busy": 0.9, "apart": 420.0, "canyon": {"train": 1.6, "cannons": 1.5, "canes": 1.4, "candy_arches": 1.0, "wreaths": 1.2, "baubles": 1.3, "nutcrackers": 1.1, "bulbs": 1.0, "bear": 0.5},
 		"gorge": {"bear": 1.9, "walruses": 1.9, "canes": 0.8, "baubles": 0.9, "ice_gate": 0.8, "cannons": 0.6, "divide": 0.4},
 		"hall": {"presses": 1.2, "cranes": 1.2, "hoops": 1.0},

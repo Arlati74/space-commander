@@ -37,6 +37,7 @@ var land: Surface ## when flying low over a planet, else null
 var run := 0.0 ## metres flown low since the last crash
 var race: Race ## the same as `duel` while racing low, else null
 var chase: Chase ## the same as `race` when one is on the run, else null
+var brawl: Brawl ## the same as `duel` in a free for all, else null
 var low := LowRun.new() ## points for daring, while flying low
 var turrets := Turrets.new() ## what shoots at whoever flies low over the battle station
 var wilds := Wilds.new() ## what the Cretaceous does to whoever flies there
@@ -186,6 +187,9 @@ func begin_online(spec: Dictionary) -> void:
 			wilds = race.wilds
 			perils = race.perils
 			yule = race.yule
+	elif spec.mode == "brawl":
+		brawl = Brawl.new(world.arena, everyone, spec.seed)
+		match_up = brawl
 	else:
 		match_up = Duel.new(world.arena, everyone, spec.seed)
 	match_up.wins = spec.wins
@@ -253,6 +257,7 @@ func end() -> void:
 		yule = Yule.new()
 	else:
 		_keep_run()
+	brawl = null
 	land = null
 	running = false
 	online = false
@@ -626,6 +631,11 @@ func _hear_news(events: Array) -> void:
 			continue
 		if e.type == "round":
 			duel.follow_round(e.index)
+		elif e.type == "respawn":
+			if brawl == null or not e.get("who") is int or not e.get("at") is Vector3 or not e.at.is_finite() or not e.get("turn") is Quaternion or not e.turn.is_finite() \
+					or not e.turn.is_normalized() or not e.get("life") is int:
+				continue
+			brawl.bring_back(e.who, e.at, e.turn, posmod(e.life, 256))
 		elif e.type == "break":
 			duel.phase = Duel.Phase.BREAK
 		elif e.type == "finished":
@@ -802,6 +812,7 @@ func _show_event(e: Dictionary) -> void:
 		"destroyed":
 			var lost := duel.fighters[e.who]
 			lost.hull = 0.0
+			lost.fallen = true
 			var left := _effects.wreck(lost, _skin_of(lost), duel.arena, func(id: String, at: Vector3, pitch: float) -> void:
 				sounds.play(id, camera.position.distance_to(at), pitch * lerpf(0.7, 1.0, _pace())))
 			sounds.play("explosion", 0.0 if e.who == me else minf(ear.distance_to(lost.flight.position), 500.0))
@@ -815,8 +826,11 @@ func _show_event(e: Dictionary) -> void:
 				_wreck = left
 				_place_wreck_camera()
 				_watch_next()
-			_tell_loss(e.who, e.by, e.get("swallowed") == true)
-			if e.get("swallowed") and e.who == me:
+			if brawl:
+				_tell_kill(e.who, e.by, e.get("accident") == true, e.get("swallowed") == true)
+			else:
+				_tell_loss(e.who, e.by, e.get("swallowed") == true)
+			if e.get("swallowed") and e.who == me and not brawl:
 				_hud.toast("SWALLOWED BY THE BLACK HOLE", Ui.RED, WRECK_WATCH)
 			if chase:
 				_tell_fate_in_chase(e.who, e.by)
@@ -907,8 +921,11 @@ func _show_event(e: Dictionary) -> void:
 				_hud.shout(("DEAD HEAT" if race else "DOUBLE KILL") if e.winner < 0 else "%s WINS" % side_name(e.winner), Ui.WHITE if e.winner < 0 else Ui.ORANGE, 2.6)
 				return
 			var won: bool = e.winner == mine().team
+			if brawl:
+				_hud.shout("YOU WIN" if won else "%s WINS" % side_name(e.winner), Ui.ORANGE if won else Ui.RED, 2.6)
+				return
 			_hud.shout(("DEAD HEAT" if race else "DOUBLE KILL") if e.winner < 0 else ("CHASE WON" if won else "CHASE OVER") if chase else "ROUND WON" if won else "ROUND LOST", Ui.WHITE if e.winner < 0 else Ui.ORANGE if won else Ui.RED, 2.6)
-			if race and race.solo and e.winner >= 0 and not won:
+			if race and duel.solo and e.winner >= 0 and not won:
 				_hud.feed("%s WINS%s" % [duel.fighters[e.winner].title.to_upper(), "" if chase else " THE ROUND"], Ui.ORANGE)
 		"finished":
 			running = false
@@ -966,8 +983,26 @@ func _show_return(who: int) -> void:
 	_chase_rotation = mine().flight.rotation
 	_free_look = Vector2.ZERO
 	pilot.reset()
-	if chase.runner != me:
+	if brawl:
+		_hud.shout("FIGHT", Ui.ORANGE, 0.8)
+		sounds.play("go")
+	elif chase.runner != me:
 		_hud.toast("BACK IN THE HUNT", Ui.ICE, 1.6)
+
+
+## Who shot whom in a free for all.
+func _tell_kill(who: int, by: int, accident: bool, swallowed: bool) -> void:
+	var lost := duel.fighters[who].title.to_upper()
+	var killer := duel.fighters[by].title.to_upper() if by >= 0 else ""
+	if who == me:
+		var why := "SWALLOWED BY THE BLACK HOLE" if swallowed else "YOU CRASHED" if accident else "SHOT DOWN BY %s" % killer
+		_hud.toast(why + ("  -  KILL FOR %s" % killer if accident and by >= 0 else ""), Ui.RED, WRECK_WATCH)
+	elif by == me:
+		_hud.toast("YOU TOOK DOWN %s" % lost, Ui.ORANGE, 1.8)
+	if by >= 0:
+		_hud.feed("%s  >  %s" % [killer, lost], Ui.ORANGE if by == me else Ui.RED if who == me else Ui.ICE)
+	else:
+		_hud.feed(("%s FELL INTO A BLACK HOLE" if swallowed else "%s CRASHED") % lost, Ui.ICE)
 
 
 func _tell_fate_in_chase(who: int, by: int) -> void:
@@ -986,7 +1021,7 @@ func _tell_fate_in_chase(who: int, by: int) -> void:
 func _tell_fate(who: int) -> void:
 	var why := race.fate[who]
 	if who == me:
-		_hud.toast({"crash": "YOU CRASHED", "shot": "SHOT DOWN", "eaten": "THE MAW ATE YOU", "gap": "LEFT BEHIND BY MORE THAN %d POINTS" % (race.limit[who] if race.solo else float(race.gap))}.get(why, "OUT"), Ui.RED, WRECK_WATCH)
+		_hud.toast({"crash": "YOU CRASHED", "shot": "SHOT DOWN", "eaten": "THE MAW ATE YOU", "gap": "LEFT BEHIND BY MORE THAN %d POINTS" % (race.limit[who] if duel.solo else float(race.gap))}.get(why, "OUT"), Ui.RED, WRECK_WATCH)
 	else:
 		var text: String = {"crash": "%s CRASHED", "shot": "%s WAS SHOT DOWN", "eaten": "%s WAS EATEN", "gap": "%s WAS LEFT BEHIND"}.get(why, "%s IS OUT") % duel.fighters[who].title.to_upper()
 		if duel.fighters.size() > 2:
@@ -1117,7 +1152,7 @@ func _watch_next() -> void:
 
 ## Is the camera on one's own wreck?
 func filming() -> bool:
-	return crash_age >= 0.0 and (crash_age < WRECK_WATCH or land != null and race == null)
+	return crash_age >= 0.0 and (crash_age < (Brawl.AWAY + 0.5 if brawl else WRECK_WATCH) or land != null and race == null)
 
 
 ## After being shot down: behind a team mate if one is left, else look at an enemy.

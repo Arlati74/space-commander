@@ -23,9 +23,9 @@ const KINDS := {
 	"fern": {"size": [1.0, 2.4], "steep": 0.8, "on": "any", "clumps": 0.0, "seen": 900.0},
 	"stump": {"size": [0.6, 1.3], "steep": 0.6, "on": "top", "clumps": 0.5, "seen": 1500.0},
 	"ore": {"size": [0.7, 2.4], "steep": 0.8, "on": "any", "clumps": 0.4, "seen": 1400.0},
-	"pitlamp": {"size": [1.0, 1.5], "steep": 0.5, "on": "bed", "clumps": 0.0, "seen": 1800.0},
-	"little_cane": {"size": [0.8, 1.5], "steep": 0.6, "on": "any", "clumps": 0.25, "seen": 1500.0},
-	"gift": {"size": [0.7, 1.6], "steep": 0.5, "on": "bed", "clumps": 0.25, "seen": 1300.0},
+	"pitlamp": {"size": [1.0, 1.5], "steep": 0.5, "on": "bed", "clumps": 0.0, "seen": 1200.0},
+	"little_cane": {"size": [0.8, 1.5], "steep": 0.6, "on": "any", "clumps": 0.25, "seen": 1000.0},
+	"gift": {"size": [0.7, 1.6], "steep": 0.5, "on": "bed", "clumps": 0.25, "seen": 950.0},
 	"lantern": {"size": [1.0, 1.3], "steep": 0.5, "on": "bed", "clumps": 0.0, "seen": 1800.0},
 	"ember": {"size": [0.7, 3.0], "steep": 0.9, "on": "bed", "clumps": 0.0, "seen": 1500.0},
 }

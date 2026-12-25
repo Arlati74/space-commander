@@ -310,6 +310,11 @@ func _drum_gap(p: Vector3) -> Vector4:
 	return Vector4(out.x, out.y, out.z, d)
 
 
+## Half its length at rest.
+func size() -> float:
+	return box.length() if box != Vector3.ZERO else a.distance_to(b) * 0.5 + maxf(ra, rb)
+
+
 ## Radius around the foot that holds all of it.
 func reach() -> float:
 	if motion == null:
