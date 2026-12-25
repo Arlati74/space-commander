@@ -5,7 +5,7 @@ extends RefCounted
 
 ## How a moving part goes. Parts that move as one share it.
 class Motion:
-	const FALL_SECONDS := 1.1
+	const FALL_SECONDS := 0.55 ## quick, so that it is seen to be dead before the ship has gone by
 	var drift := Vector3.ZERO ## it slides this far to both sides of its place
 	var pace := 1.0 ## how fast: a full turn there and back takes TAU / pace seconds
 	var phase := 0.0
@@ -15,6 +15,8 @@ class Motion:
 	var swing := 0.0 ## or it swings about that line, so many radians to both sides
 	var course := Vector3.ZERO ## or it goes from one side of its place to the other, over and over,
 	var sink := 0.0 ## coming up from this far below and going down again at the end
+	var path := PackedVector3Array() ## or its hub goes from place to place along this, then starts over
+	var faces := Vector3.ZERO ## which way it looks at rest, if it is to look where the path goes
 	var beat := 0.0 ## seconds from one flash of light to the next; it is hot for a `share` of them
 	var share := 0.3
 	var charge := false ## not the flash itself, but the light that swells before it
@@ -28,6 +30,8 @@ class Motion:
 	var release := 1.0 ## and to go back
 	var topple := Vector3.ZERO ## the line it falls over about, through `hub`, once shot dead
 	var lift := 0.0 ## metres it comes to lie above its feet
+	var dies: Alarm ## what it belongs to: once that is shot dead it hangs still and folds by `droop` more
+	var droop := 0.0 ## radians
 	var tremble := 0.0 ## radians it shakes by meanwhile
 	var lively := false ## too small to be seen moving from far away
 	var _time := NAN ## when `_pose` was
@@ -40,7 +44,7 @@ class Motion:
 	## The other way: from a place to where it would be on the part at rest. Asked many
 	## times over for the same moment, by one thread for each land.
 	func _undo(time: float) -> void:
-		if time != _time or alarm or glide != Vector3.ZERO:
+		if time != _time or alarm or dies or glide != Vector3.ZERO:
 			_pose = pose(time)
 			_back = _pose.affine_inverse()
 			_time = time
@@ -70,13 +74,27 @@ class Motion:
 			var turned := Basis(axle, fposmod(time * spin + phase, TAU))
 			return Transform3D(turned, hub - turned * hub)
 		if swing != 0.0:
-			var turned := Basis(axle, swing * sin(time * pace + phase))
+			var turn := swing * sin(time * pace + phase)
+			if dies and time > dies.fell:
+				turn = lerpf(swing * sin(dies.fell * pace + phase), droop, smoothstep(0.0, FALL_SECONDS, time - dies.fell))
+			var turned := Basis(axle, turn)
 			return Transform3D(turned, hub - turned * hub)
+		if path:
+			return _on_path(fposmod((time * pace + phase) / TAU, 1.0) * (path.size() - 1))
 		if course != Vector3.ZERO:
 			var t := fposmod((time * pace + phase) / TAU, 1.0)
 			var up := smoothstep(0.0, 0.16, t) * (1.0 - smoothstep(0.84, 1.0, t))
 			return Transform3D(Basis.IDENTITY, course * (t * 2.0 - 1.0) + Vector3(0, -sink * (1.0 - up), 0))
 		return Transform3D(Basis.IDENTITY, drift * clampf(sin(time * pace + phase) * 1.4, -1.0, 1.0))
+
+	func _on_path(along: float) -> Transform3D:
+		var n := mini(int(along), path.size() - 2)
+		var turned := Basis.IDENTITY
+		if faces != Vector3.ZERO: # bends are shared out between the places on both sides
+			var before := path[n + 1] - path[maxi(n - 1, 0)]
+			var after := path[mini(n + 2, path.size() - 1)] - path[n]
+			turned = Basis(Quaternion(faces, before.lerp(after, along - n).normalized()))
+		return Transform3D(turned, path[n].lerp(path[n + 1], along - n) - turned * hub)
 
 	## Does a flash burn right now?
 	func hot(time: float) -> bool:
@@ -107,6 +125,12 @@ class Motion:
 		var middle := Vector3(ball.x, ball.y, ball.z)
 		if spin != 0.0 or swing != 0.0:
 			ball = Vector4(hub.x, hub.y, hub.z, ball.w + middle.distance_to(hub))
+		elif path:
+			var box := AABB(path[0], Vector3.ZERO)
+			for p in path:
+				box = box.expand(p)
+			var centre := box.get_center()
+			ball = Vector4(centre.x, centre.y, centre.z, ball.w + middle.distance_to(hub) + box.size.length() * 0.5)
 		else:
 			ball.w += drift.length() + Vector2(course.length(), sink).length()
 		return rides.widened(ball) if rides else ball
@@ -226,7 +250,7 @@ func gap(p: Vector3) -> Vector4:
 
 ## Shot dead: nothing to run into any more.
 func dead() -> bool:
-	return motion != null and motion.alarm != null and motion.alarm.fell <= clock
+	return motion != null and (motion.alarm != null and motion.alarm.fell <= clock or motion.dies != null and motion.dies.fell <= clock)
 
 
 ## The same at another time, for who has to plan ahead.
@@ -291,6 +315,11 @@ func _drum_gap(p: Vector3) -> Vector4:
 	return Vector4(out.x, out.y, out.z, d)
 
 
+## Half its length at rest.
+func size() -> float:
+	return box.length() if box != Vector3.ZERO else a.distance_to(b) * 0.5 + maxf(ra, rb)
+
+
 ## Radius around the foot that holds all of it.
 func reach() -> float:
 	if motion == null:
@@ -307,6 +336,11 @@ func reach() -> float:
 			var turned := Basis(motion.axle, (absf(motion.swing) + motion.tremble) * (n / 4.0 - 1.0))
 			far = maxf(far, _reach(motion.hub - turned.inverse() * motion.hub))
 		return minf(far + _reach(motion.hub) * motion.swing / 8.0, motion.hub.length() + _reach(motion.hub))
+	if motion.path:
+		var far := 0.0
+		for p in motion.path:
+			far = maxf(far, p.length())
+		return far + _reach(motion.hub)
 	if motion.course != Vector3.ZERO:
 		return minf(maxf(_reach(motion.course), _reach(-motion.course)) + motion.sink, _reach(Vector3.ZERO) + Vector2(motion.course.length(), motion.sink).length())
 	return maxf(_reach(motion.drift), _reach(-motion.drift))

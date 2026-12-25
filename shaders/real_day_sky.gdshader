@@ -1,6 +1,8 @@
 shader_type spatial;
 render_mode unshaded, cull_disabled, fog_disabled, depth_draw_never;
 // Air that darkens upward, with drifting clouds lit from the sun's side.
+#include "aurora.gdshaderinc"
+uniform float aurora = 0.0; // how strong the northern lights are
 uniform vec3 horizon : source_color;
 uniform vec3 zenith : source_color;
 uniform vec3 sun_light : source_color;
@@ -37,6 +39,9 @@ void fragment() {
 		vec3 dark = mix(zenith, horizon, 0.55) * 0.75;
 		vec3 color = mix(lit, dark, clamp(toward * 0.85, 0.0, 1.0));
 		sky = mix(sky, mix(horizon, color, smoothstep(0.0, 0.30, w.y)), c * smoothstep(0.02, 0.22, w.y) * 0.92);
+	}
+	if (aurora > 0.0 && w.y > 0.03) {
+		sky += northern_lights(w, TIME) * aurora;
 	}
 	ALBEDO = mix(sky, ash * mix(1.0, 0.35, smoothstep(0.0, 0.8, w.y)), gloom);
 }

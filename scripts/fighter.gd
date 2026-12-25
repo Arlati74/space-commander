@@ -13,6 +13,10 @@ var skin := "arctic"
 var colors: Array = Paint.NONE ## of its decal
 var number := 0 ## on its hull; 0 is none
 var gone := false ## its player left the match
+var life := 0 ## in a free for all: how often it came back, modulo 256
+var born := Transform3D.IDENTITY ## and where it did last
+var guard := 0.0 ## seconds it still cannot be hurt after that
+var fallen := false ## in a copy of a match: the host said it is lost
 var target := -1 ## index of the fighter its guns follow
 var stats: ShipStats
 var flight: FlightModel
@@ -76,6 +80,8 @@ func reset(at: Transform3D) -> void:
 	flight.boost_level = 1.0
 	flight.boost_locked = false
 	flight.boosting = false
+	guard = 0.0
+	fallen = false
 	target = -1
 	hull = stats.hull
 	shield = stats.shield

@@ -32,7 +32,7 @@ func _init(settings: GameSettings) -> void:
 
 ## What someone is doing, in words. Newer games may do things this one does not know.
 static func words(doing: String, place: String) -> String:
-	var what: String = {"menu": "IN THE MENU", "lobby": "IN A LOBBY", "open": "IN AN OPEN LOBBY", "ai": "DUEL VS AI", "duel": "DUEL", "race": "RACE", "chase": "CHASE",
+	var what: String = {"menu": "IN THE MENU", "lobby": "IN A LOBBY", "open": "IN AN OPEN LOBBY", "ai": "DUEL VS AI", "duel": "DUEL", "brawl": "FREE FOR ALL", "race": "RACE", "chase": "CHASE",
 		"low": "LOW FLYING", "free": "FREE FLIGHT", "watch": "WATCHING A MATCH"}.get(doing, "PLAYING")
 	return "%s: %s" % [what, place] if place else what
 

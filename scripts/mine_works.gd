@@ -578,7 +578,7 @@ static func _geode(out: Array[Solid], site: Features.Site, rng: RandomNumberGene
 ## for whatever flies past. Perils has the rules.
 static func _maw(out: Array[Solid], site: Features.Site, rng: RandomNumberGenerator) -> void:
 	var cut := RockFeatures.Cut.new(site)
-	var mouth := cut.foot(rng.randf_range(-0.72, 0.72) * site.room, 9.0)
+	var mouth := cut.foot(_side(rng) * rng.randf_range(0.6, 0.95) * site.room, 9.0) # so that one side is free
 	var alarm := Solid.alarm(hash([site.land.dice, site.at.snapped(Vector3.ONE), "maw"]), "maw", mouth, 0.0)
 	const ROUND := 36.0
 	for n in 12: # lips
@@ -612,42 +612,44 @@ static func _maw(out: Array[Solid], site: Features.Site, rng: RandomNumberGenera
 			var tooth := Solid.bar(base, base - way * (13.0 - ring * 4.0) + Vector3(0, 15.0 - ring * 4.0, 0), 3.4 - ring * 0.8, 0.3).painted(TOOTH, 0.1).soft()
 			tooth.sides = 5
 			out.append(tooth.moving(chew if n % 3 == 0 else null))
-	for n in 8: # arms, each of four joints that follow one another
-		var a := TAU * (n + rng.randf_range(-0.2, 0.2)) / 8.0
+	for n in 9: # arms, each of joints that follow one another. Six reach up out of the canyon, three feel about below
+		var tall := n % 3 != 2
+		var a := TAU * (n + rng.randf_range(-0.2, 0.2)) / 9.0
 		var way := cut.across * cos(a) + cut.along * sin(a)
 		var p := mouth + way * 43.0
-		p.y = site.ground(p) - 3.0
+		p.y = minf(site.ground(p), mouth.y + 30.0) - 3.0
 		var axle := way.cross(Vector3.UP).normalized().rotated(Vector3.UP, rng.randf_range(-0.7, 0.7))
-		var lean := rng.randf_range(0.2, 0.38)
-		var long := rng.randf_range(25, 31) * (1.0 if n % 2 else 0.8)
-		var rise := clampf((p.y - mouth.y) / 90.0, 0.0, 0.65) # those that grow out of the canyon's wall are short, to reach no further
-		long *= 1.0 - rise
-		lean *= 1.0 - rise * 1.5
+		var lean := rng.randf_range(0.02, 0.12) if tall else rng.randf_range(0.25, 0.4)
+		var long := rng.randf_range(47, 55) if tall else 24.0
 		var phase := rng.randf() * TAU
 		var pace := rng.randf_range(0.9, 1.4)
-		var thick := 7.6
+		var thick := 9.0 if tall else 6.6
 		var on: Solid.Motion = null
-		for k in 4:
+		var count := 6 if tall else 3
+		for k in count:
 			var bend := Solid.Motion.new()
 			bend.hub = p
 			bend.axle = axle
-			bend.swing = 0.09 + k * 0.03
+			bend.swing = 0.03 + k * 0.016 if tall else 0.09 + k * 0.03
 			bend.pace = pace
 			bend.phase = phase - k * 0.85
 			bend.rides = on
-			bend.lively = true
+			bend.dies = alarm
+			bend.droop = -0.55 if k else -0.75
+			bend.lively = not tall
 			var up := (Vector3.UP * cos(lean) + way * sin(lean)).normalized()
 			var next := p + up * long
-			var joint := Solid.bar(p, next, thick, thick * 0.68).painted(FLESH if k % 2 else SKIN, 0.3, 0.16).moving(bend)
+			var slim := 0.8 if tall else 0.68
+			var joint := Solid.bar(p, next, thick, thick * slim).painted(FLESH if k % 2 else SKIN, 0.3, 0.16).moving(bend)
 			joint.sides = 7
 			out.append(joint)
-			if k < 3:
+			if k < count - 1:
 				_light(out, p.lerp(next, 0.6) - way * thick * 0.75, thick * 0.34, Color("ffb0c8"), bend)
 			else:
-				_light(out, next, 3.0, Color("ff5a9a"), bend)
-			thick *= 0.68
-			long *= 0.88
-			lean += rng.randf_range(-0.62, -0.18) # they curl back in over the mouth
+				_light(out, next, 4.0, Color("ff5a9a"), bend)
+			thick *= slim
+			long *= 0.95 if tall else 0.88
+			lean += rng.randf_range(-0.12, 0.0) if tall else rng.randf_range(-0.62, -0.18) # they curl back in over the mouth
 			p = next
 			on = bend
 	snap.alarm = alarm

@@ -49,6 +49,24 @@ func _run() -> void:
 			stand.y = land.height(stand.x, stand.z) + 65.0
 			to.y = land.height(to.x, to.z) + 88.0
 			from = Transform3D(Basis.looking_at(to - stand), stand)
+		if land is NorthPole: # Santa over the front of his workshop
+			var stand := land.spawn.origin
+			var way := Vector3.FORWARD
+			for n in 1500:
+				var next := land.canyon_ahead(stand, way, 30.0)
+				way = next - stand
+				if land._indoors_around(Vector2(next.x, next.z) + Vector2(land.shift().x, land.shift().z), 10.0) > 0:
+					break
+				stand = next
+			var door := stand
+			stand = land.canyon_ahead(door, -way, 330.0)
+			stand.y = land.height(stand.x, stand.z) + 120.0
+			door.y = stand.y + 12.0
+			from = Transform3D(Basis.looking_at(door - stand), stand)
+			var yule := Yule.new()
+			yule.visiting = true
+			yule.sleigh = from * Transform3D(Basis(Vector3.UP, -1.0) * Basis(Vector3.RIGHT, 0.12), Vector3(-42, 52, -185))
+			view.show_yule(yule)
 		view.fill(from.origin)
 		view.show_arena(false)
 		camera.transform = from * Transform3D(Basis(Vector3.RIGHT, -0.06), Vector3.ZERO)

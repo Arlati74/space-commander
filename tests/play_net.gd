@@ -5,6 +5,7 @@ extends SceneTree
 ## With CODE_FILE set, the host writes its join code there and guests use it.
 ## With MODE=race or MODE=solo they race in low flying, and GAP sets the points between them;
 ## with MODE=chase one flees and the others hunt, for CHASE_SECONDS;
+## with MODE=brawl everyone fights everyone, up to KILLS;
 ## with DIVE one team is out after five seconds, so that rounds end soon.
 ## Whoever finds every seat taken watches.
 ## tools/net_match.sh runs a set of them.
@@ -38,6 +39,8 @@ func _run() -> void:
 		if OS.has_environment("MODE"):
 			net.configure("mode", OS.get_environment("MODE"))
 			net.configure("size", int(args[2])) # a solo race has twice as many seats
+		if OS.has_environment("KILLS"):
+			net.configure("kills", int(OS.get_environment("KILLS")))
 		if OS.has_environment("GAP"):
 			net.configure("gap", int(OS.get_environment("GAP")))
 		if OS.has_environment("MAP"):
@@ -159,6 +162,8 @@ func _run() -> void:
 	if session.spectating():
 		print("WATCHED %s, %.0f m from %s" % [args[1], session.camera.position.distance_to(session.places[session.eye()].origin), session.mine().title])
 	print("SHIPS %s %s after %d breaks" % [args[1], d.fighters.map(func(f: Fighter) -> String: return f.stats.id), breaks])
+	if session.brawl:
+		print("BRAWL %s deaths %s" % [args[1], d.fighters.map(func(f: Fighter) -> int: return f.deaths)])
 	if session.chase:
 		print("CHASE %s time %s longest %s takedowns %s lost %s" % [args[1], session.chase.total, session.chase.best, d.fighters.map(func(f: Fighter) -> int: return f.kills), session.chase.crashes])
 		racer.stop()
