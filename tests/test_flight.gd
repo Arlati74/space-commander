@@ -7,7 +7,7 @@ var checks := 0
 
 
 func _initialize() -> void:
-	_coupled(); _decoupled(); _brake(); _turning(); _boost(); _limiter()
+	_coupled(); _decoupled(); _brake(); _turning(); _boost(); _limiter(); _gravity()
 	_collisions(); _boundary(); _gates(); _maps(); _pieces(); _repeatable()
 	print("%d checks, %d failed" % [checks, failures])
 	quit(1 if failures else 0)
@@ -82,6 +82,47 @@ func _brake() -> void:
 		i.brake = true
 		run(s, i, 5.0)
 		check(s.velocity.length() < 0.01, "brake stops the ship, coupled=%s" % coupled)
+
+
+## Low flying has gravity. Coupled, or braking, the flight computer makes up for all of it.
+func _gravity() -> void:
+	for id in ShipStats.IDS:
+		var tuned := Surface.tuned(id)
+		check(tuned.gravity > 0.0 and ShipStats.by_id(id).gravity == 0.0, "%s: gravity in low flying only" % id)
+		var weightless := Surface.tuned(id)
+		weightless.gravity = 0.0
+		var a := FlightModel.new(tuned)
+		var b := FlightModel.new(weightless)
+		var i := ShipInput.new()
+		for t in 600: # every kind of command, half of it upside down
+			i.thrust = Vector3(sin(t * 0.03), sin(t * 0.05), cos(t * 0.01))
+			i.turn = Vector3(sin(t * 0.02), cos(t * 0.013), 0.5)
+			i.boost = t % 200 > 120
+			i.brake = t % 300 > 250
+			i.coupled = t % 300 <= 250
+			a.step(i, DT)
+			b.step(i, DT)
+		check(a.position == b.position and a.velocity == b.velocity, "%s: coupled flies as if there were no gravity" % id)
+
+		i = ShipInput.new()
+		i.coupled = false
+		a = FlightModel.new(tuned)
+		a.velocity = Vector3(0, 0, -200)
+		run(a, i, 2.0)
+		check(absf(a.velocity.y + 2.0 * tuned.gravity) < 0.1 and is_equal_approx(a.velocity.z, -200.0), "%s: decoupled falls, and keeps its way: %s" % [id, a.velocity])
+		check(absf(a.position.y + 2.0 * tuned.gravity) < 1.0, "%s: by %.0f m in 2 s" % [id, -a.position.y])
+		i.brake = true
+		run(a, i, 6.0)
+		check(a.velocity.length() < 0.01, "%s: braking stops the fall" % id)
+		i.brake = false
+		i.thrust.y = tuned.gravity / tuned.accel_up
+		a = FlightModel.new(tuned)
+		run(a, i, 3.0)
+		check(a.velocity.length() < 0.01, "%s: a little thrust up holds it by hand" % id)
+		i.thrust = Vector3(0, 0, 1)
+		run(a, i, 20.0)
+		var level := a.velocity.length()
+		check(level < sqrt(pow(tuned.cruise_speed, 2.0) - 2.0 * tuned.gravity * a.position.y) + 5.0, "%s: thrust adds no speed beyond what the fall gives: %.0f" % [id, level])
 
 
 func _turning() -> void:

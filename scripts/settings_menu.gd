@@ -13,7 +13,7 @@ const GROUPS := [ ## the bindings in the order they are listed
 	["OTHER", ["view", "reset", "help", "modifier"]],
 ]
 const ABOUT := { ## what is not clear from the name alone
-	"couple": "Coupled, the ship brakes by itself when you let go. Decoupled, it keeps drifting.",
+	"couple": "Coupled, the ship brakes by itself when you let go. Decoupled, it keeps drifting, and falls in low flying.",
 	"limit_up": "Raises the top speed the ship holds itself to.", "limit_down": "Lowers the top speed the ship holds itself to.",
 	"target": "Goes to the next enemy when there are several.",
 	"look": "Hold this to look around without turning the ship.",

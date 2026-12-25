@@ -20,6 +20,7 @@ enum {TABLE, TOWER, CONE, LAKE} ## what `lone` can be
 const CEILING := 1700.0 ## above the plain; the air gets too thin beyond
 const SPEED_UP := 2.1 ## how much faster ships are here than in space
 const PUSH_UP := 4.6 ## and how much stronger their thrusters
+const GRAVITY := 30.0 ## m/s^2; well above Earth's 9.8, or nobody would notice at these speeds
 const APART := 330.0 ## from one of the Features in a canyon to the next, at least
 
 class Obstacle:
@@ -124,6 +125,7 @@ static func tuned(ship_id: String) -> ShipStats:
 	var s := ShipStats.by_id(ship_id)
 	s.cruise_speed *= SPEED_UP
 	s.boost_speed *= SPEED_UP
+	s.gravity = GRAVITY
 	for key: String in ["accel_forward", "accel_retro", "accel_strafe", "accel_up", "accel_down"]:
 		s.set(key, s.get(key) * PUSH_UP)
 	return s
