@@ -318,6 +318,27 @@ func _flight() -> void:
 	check(main.session.pilot.sample(0.016).turn.y == 0.0, "a 5% deadzone ignores it")
 	await save("q_hud_keys")
 
+	# How strictly the view from behind follows
+	main.settings.cockpit_view = false
+	var swings := []
+	for follow: float in [0.0, 0.5, 1.0]:
+		main.settings.chase_follow = follow
+		var most := 0.0
+		push(JOY_AXIS_RIGHT_X, 1.0)
+		push(JOY_AXIS_RIGHT_Y, 0.7)
+		for n in 90:
+			await process_frame
+			var seen_ship: Transform3D = main.camera.transform.affine_inverse() * main.session.places[0]
+			most = maxf(most, seen_ship.basis.get_rotation_quaternion().get_angle())
+			if n == 60:
+				await save("v_follow_%d" % roundi(follow * 100))
+		swings.append(rad_to_deg(most))
+		push(JOY_AXIS_RIGHT_X, 0.0)
+		push(JOY_AXIS_RIGHT_Y, 0.0)
+		await ticks(60)
+	check(swings[0] > swings[1] * 1.4 and swings[1] > 3.0 and swings[2] < 0.1, "a stricter view from behind lets the ship swing less, and not at all at the most: %s" % [swings])
+	main.settings.restore(["cockpit_view", "chase_follow"])
+
 	# The next three gates
 	await ticks(60)
 	var shown: int = main.world.view._gate_nodes.filter(func(n: Node3D) -> bool: return n.visible).size()
@@ -345,6 +366,21 @@ func _menus() -> void:
 	push(JOY_AXIS_LEFT_X, 0.8); push(JOY_AXIS_LEFT_X, 0.9); push(JOY_AXIS_LEFT_X, 1.0); push(JOY_AXIS_LEFT_X, 0.0)
 	await frames(3)
 	check(main.settings.pip == "lag", "one push of the stick is one step")
+	find_button("THIRD PERSON FOLLOW").grab_focus()
+	button(JOY_BUTTON_DPAD_RIGHT, true)
+	await until(func() -> bool: return main.settings.chase_follow >= 1.0)
+	button(JOY_BUTTON_DPAD_RIGHT, false)
+	await frames(3)
+	check(main.settings.chase_follow == 1.0, "the view from behind can be set to follow exactly")
+	await save("r_follow")
+	main.settings.save_file()
+	var reread := GameSettings.new()
+	reread.path = main.settings.path
+	reread.load_file()
+	check(reread.chase_follow == 1.0, "and that is saved")
+	main.settings.restore(["chase_follow"])
+	find_button("AIMING MARK").grab_focus()
+	await frames(3)
 	# Moving around with the controller
 	await press(JOY_BUTTON_DPAD_UP)
 	check(focused() == "TABS", "up from the top reaches the tabs: %s" % focused())

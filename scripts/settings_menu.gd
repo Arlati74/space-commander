@@ -84,6 +84,7 @@ func _gameplay(back: Callable) -> void:
 	_option("AIMING MARK", "The lag pip shows where your shots are going: put it on the enemy. The lead pip shows where to aim: put your nose on it.",
 		func() -> String: return "LAG PIP" if settings.pip == "lag" else "LEAD PIP", func(_w: int) -> void: settings.pip = "lead" if settings.pip == "lag" else "lag")
 	_option("VIEW", ABOUT.view, func() -> String: return "COCKPIT" if settings.cockpit_view else "CHASE", func(_w: int) -> void: settings.cockpit_view = not settings.cockpit_view)
+	_number("THIRD PERSON FOLLOW", "How strictly the view from behind turns with your ship. Low lets the ship swing on screen before the view catches up. At 100% there is no delay: the ship always stays in the same place.", "chase_follow", 0.05, 0.0, 1.0, _percent)
 	_number("FIELD OF VIEW", "How much you see at once. Higher feels faster, lower makes far ships larger.", "fov", 5.0, 60.0, 110.0, func(v: float) -> String: return "%d" % v)
 	_switch("SHOW CONTROLS", "The list of controls on screen during a flight.", "show_help")
 	_switch("LAUNCH SCENE", "Your pilot climbs aboard before a match.", "launch_scene")
@@ -95,7 +96,7 @@ func _gameplay(back: Callable) -> void:
 	_list.heading("PILOT")
 	_option("PILOT NAME", "The name other players see.", func() -> String: return settings.username.to_upper(), func(_w: int) -> void:
 		show_name.call_deferred(show_settings.bind(back, 0, "PILOT NAME")))
-	_reset("RESET GAMEPLAY", ["pip", "cockpit_view", "fov", "show_help", "launch_scene", "realistic", "render_scale", "antialias", "bloom", "volume"])
+	_reset("RESET GAMEPLAY", ["pip", "cockpit_view", "chase_follow", "fov", "show_help", "launch_scene", "realistic", "render_scale", "antialias", "bloom", "volume"])
 
 
 func _display() -> void:

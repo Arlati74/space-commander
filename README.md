@@ -9,6 +9,7 @@ Space duels with six degrees of freedom. Godot 4.8, no plugins.
 - Atlantis, also for low flying: canals through a marble city full of moving machines, and glass tunnels along the bottom of the sea
 - Your pilot walks up and climbs aboard before a match (skip it with any button, or switch it off in settings)
 - Nine decals for each ship, in any three colors you like, and your own number on the hull
+- Shield, target, speed, radar and energy are on real screens in the cockpit
 - Two looks: low poly (the default) or realistic, switched on the title page or in settings
 
 **Just want to play?** [Download the launcher for Windows](https://github.com/Arlati74/space-commander/raw/download/SpaceCommanderLauncher.exe) and run it. It installs the game, updates it and starts it. The game alone is also there as a [zip](https://github.com/Arlati74/space-commander/raw/download/SpaceCommander.zip).
@@ -35,6 +36,7 @@ Picture and sound:
 - `station.gd` the Death Star's trenches, walls and turret zones; `station_works.gd` what is built there; `turrets.gd` who shoots; `station_view.gd` draws it
 - `atlantis.gd` the drowned city, built on the Death Star's grid, and its passages under the sea; `atlantis_works.gd` its machines; `atlantis_view.gd` draws it
 - `surface_view.gd` draws the land for low flying in chunks, built on other threads
+- `cockpit_screens.gd` the five screens in the cockpit; `screen_page.gd` what each shows; `instruments.gd` drawing shared with `hud.gd`
 - `boarding.gd` the opening scene; `pilot_figure.gd` the pilot, posed in code
 - `wreck.gd` what is left of a destroyed ship: its hull cut into burning pieces; `blaze.gd` fire and smoke
 - `style.gd` switches between the two looks; `real_surface_view.gd` and `shaders/real_*` draw the realistic one
@@ -49,6 +51,7 @@ Balance: `-s tests/balance.gd -- ships 1` (or `guns`, `skill`) lets the AI fight
 LAN match between several copies: `tools/net_match.sh GODOT FOLDER` (add `MODE=race` in front for a race). Internet match between two pretend homes: `tools/home_routers.sh`.
 Menu pictures come from `tools/make_map_pictures.gd` and `tools/make_planet_pictures.gd` (add `-- real` for the realistic ones, and names of maps to redo only those).
 See all paint jobs side by side: `tools/make_skin_pictures.gd` (its first lines explain how).
+See the cockpit of every ship: `tools/make_cockpit_pictures.gd`.
 Textures come from `tools/make_textures.py`.
 Sounds come from `tools/make_sounds.py`.
 Build: `godot --headless --path . --export-release Windows build/SpaceCommander.exe`
