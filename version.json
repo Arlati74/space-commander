@@ -1,10 +1,11 @@
 {
-  "version": "0.30.1",
-  "url": "https://raw.githubusercontent.com/Arlati74/space-commander/e8a602772c4ee05cdd758d2ab1f7ac17e2caeb57/SpaceCommander.zip",
-  "size": 90325308,
-  "sha256": "7872cac073adbf14b8f231f089678638545e6071dd85393de501e3e925dfe6b1",
+  "version": "0.30.2",
+  "url": "https://raw.githubusercontent.com/Arlati74/space-commander/091a32373c4ccb12eac7a08316f7d58d97aedb96/SpaceCommander.zip",
+  "size": 90325313,
+  "sha256": "5afa8942e1dec872fb873f92f65942e6fa17caf1060e6d9832fae00be975a4e8",
   "notes": [
-    "The scatter gun does twice the damage again"
+    "Standard controller preset: RT now flies forward and RB shoots",
+    "Custom controls and the other presets are unchanged"
   ],
   "launcher": {
     "version": "2.0.1",
@@ -13,6 +14,12 @@
     "sha256": "941161a891ee4dd6f0c2132bec65927f12e4d48e3850dfaf69e69101203ae899"
   },
   "history": [
+    {
+      "version": "0.30.1",
+      "notes": [
+        "The scatter gun does twice the damage again"
+      ]
+    },
     {
       "version": "0.30",
       "notes": [
@@ -234,14 +241,6 @@
       "notes": [
         "Crashes in Low Flying are over in 2 seconds, and fire skips them almost at once",
         "New in 0.14: your ship tears into burning pieces when it is destroyed"
-      ]
-    },
-    {
-      "version": "0.14",
-      "notes": [
-        "Crashes are now a real show: your ship tears into burning pieces that tumble on, in slow motion",
-        "The engine core goes up in a second blast. Press fire to skip and fly again",
-        "Ships shot down in duels break apart the same way"
       ]
     }
   ]
