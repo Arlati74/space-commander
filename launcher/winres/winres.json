@@ -1,0 +1,31 @@
+{
+  "RT_GROUP_ICON": { "#1": { "0000": "../art/icon.png" } },
+  "RT_MANIFEST": {
+    "#1": {
+      "0409": {
+        "identity": { "name": "Arlati74.SpaceCommander.Launcher", "version": "" },
+        "description": "Installs, updates and starts the game Space Commander",
+        "minimum-os": "win7",
+        "execution-level": "as invoker",
+        "dpi-awareness": "per monitor v2",
+        "use-common-controls-v6": true
+      }
+    }
+  },
+  "RT_VERSION": {
+    "#1": {
+      "0000": {
+        "info": {
+          "0409": {
+            "CompanyName": "Arlati74",
+            "FileDescription": "Space Commander Launcher",
+            "InternalName": "SpaceCommanderLauncher",
+            "OriginalFilename": "SpaceCommanderLauncher.exe",
+            "ProductName": "Space Commander",
+            "Comments": "Installs, updates and starts the game. Source: https://github.com/Arlati74/space-commander"
+          }
+        }
+      }
+    }
+  }
+}

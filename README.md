@@ -59,6 +59,8 @@ Launcher (`launcher/`, in Go, no other tools needed):
 - Build: `launcher/build.sh`. Tests: `go test .` in that folder
 - `PICTURES=FOLDER go test .` saves pictures of every state. Its scenes come from `tools/make_launcher_scenes.gd` and `tools/pack_launcher_scenes.py`
 
+What the launcher does on a computer: it reads `version.json` from this repository, downloads the game (and newer launchers) from here over HTTPS, checks each file's SHA-256, and unpacks the game into `%LocalAppData%\\SpaceCommander`. It needs no administrator rights, adds nothing to Windows' startup, and sends nothing about the player. The published file can be checked: `launcher/build.sh` gives the same bytes from the commit named by `go version -m SpaceCommanderLauncher.exe`.
+
 Publish a build: `tools/publish.py` (its first lines explain how). Launchers read `version.json` on the `download` branch.
 
 Font: Barlow Condensed, SIL Open Font License (`fonts/LICENSE`).
