@@ -1,13 +1,13 @@
 {
-  "version": "0.27",
-  "url": "https://raw.githubusercontent.com/Arlati74/space-commander/56cfab0f17aa9f6fa295ad0560ab46d3a4e4bb9d/SpaceCommander.zip",
-  "size": 89767238,
-  "sha256": "edd7cc473f99017bb46fb1e8574ca7ad288e97963037e8fa5d65e6b50d0155f8",
+  "version": "0.28",
+  "url": "https://raw.githubusercontent.com/Arlati74/space-commander/0d213b2214a14061cfffd0c6c16a2c8f7c4c8a6d/SpaceCommander.zip",
+  "size": 90317468,
+  "sha256": "54ab4a1f2ee84d133950beacb6baf4d741ee30d0f4446fe78b86a0a33e92aa02",
   "notes": [
-    "New Low Flying map, Neon Megacity: a retro-future city at night",
-    "Weave through flying traffic, crossing trains and back alleys",
-    "New tricks: RUSH HOUR, BACK ALLEY, and getaway cars to shoot",
-    "Everyone in an online match needs this version"
+    "New low flying map: Cretaceous, with dinosaurs, redwoods, jungle canyons, volcanoes and a sea",
+    "An asteroid comes down every few minutes: boost to outrun the blast for 5000 points",
+    "It never ends your run: if the blast catches you, you lose your combo and fly on through the dust",
+    "Watch the shaking trees: a T. rex lunges at ships that fly low"
   ],
   "launcher": {
     "version": "2.0.1",
@@ -16,6 +16,15 @@
     "sha256": "941161a891ee4dd6f0c2132bec65927f12e4d48e3850dfaf69e69101203ae899"
   },
   "history": [
+    {
+      "version": "0.27",
+      "notes": [
+        "New Low Flying map, Neon Megacity: a retro-future city at night",
+        "Weave through flying traffic, crossing trains and back alleys",
+        "New tricks: RUSH HOUR, BACK ALLEY, and getaway cars to shoot",
+        "Everyone in an online match needs this version"
+      ]
+    },
     {
       "version": "0.26",
       "notes": [
@@ -235,13 +244,6 @@
       "notes": [
         "Low Flying: the faster you boost, the more each trick pays",
         "Tricks at top boost speed are SUPER and pay 30% more on top"
-      ]
-    },
-    {
-      "version": "0.11.1",
-      "notes": [
-        "Low Flying: tricks at boosted speed earn 50% more points",
-        "Boosted means at least 50 m/s above your ship's normal top speed"
       ]
     }
   ]
