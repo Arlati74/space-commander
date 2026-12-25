@@ -4,7 +4,7 @@ extends RefCounted
 ## the realistic style: textures for plain, river bed and summits, and [dark, light] colours.
 
 const RANDOM := "random planet"
-const IDS: Array[String] = ["mesa", "frost", "highland", "dusk", "ash", "station", "atlantis"]
+const IDS: Array[String] = ["mesa", "frost", "highland", "dusk", "ash", "station", "atlantis", "megacity"]
 ## Shape: `floor` is half a canyon's width and `wall` the width of its slope, in
 ## metres; `peaks` how high mountains rise above the plain; `ranges` how much of the
 ## land they cover, 0 to 1; `sharp` 1 for rounded and more for pointed mountains;
@@ -86,6 +86,17 @@ const ALL := {
 		"top": "efe9dc", "bed": "c9f0ee", "peak": "ffffff", "rock": ["efe9dc", "e2d9c8", "f5f0e6"], "zenith": "2b86cf", "horizon": "d8f0ee", "light": "fff0cf", "shade": "8fb0cc", "moon": "f2e6cf",
 		"real": {"surfaces": ["ground", "sand", "ground"], "stone": ["b8ae9c", "efe8da"], "plain": ["b9ae9b", "efe8da"], "river": ["a8dcdc", "e8fbfa"], "summit": ["d8d0c0", "ffffff"],
 			"layers": 0.0, "cover": 0.42, "air": ["2f7cc0", "cfe6ea"], "sun": "fff0d4", "ambient": "9fbcd2", "boulders": 0, "trees": 0}},
+	# Also on that grid: see Megacity. `open` is what stands on its squares.
+	"megacity": {"name": "NEON MEGACITY", "blurb": "Skyscrapers at night. Mind the traffic, and the trains.",
+		"floor": 144.0, "wall": 20.0, "peaks": 430.0, "ranges": 0.0, "sharp": 1.0, "spires": 0.0, "bridges": 0.0,
+		"gullies": 0.0, "river": false, "lone": "table", "lone_cell": 1500.0,
+		"scenery": {}, "mix": ["8a7f78", "4a5568"], "plant": "3f6f55",
+		"busy": 0.88, "canyon": {"sunburst": 1.0, "clock": 1.1, "hoops": 1.0, "rotary": 1.0, "blades": 1.2, "skyways": 1.0, "airships": 1.1, "wheel": 1.0, "cranes": 1.1, "robot": 1.1, "rockets": 1.1, "atoms": 1.0,
+			"lifts": 0.9, "saucers": 1.0, "galleria": 0.9, "wreckers": 1.0, "screens": 1.0, "revolver": 1.0, "expresses": 1.3},
+		"open": {"needle": 1.0, "rocketport": 1.0, "globe": 1.0, "biodome": 0.8, "carport": 0.8, "carousel": 1.0, "cocktail": 0.8},
+		"top": "8a8078", "bed": "232836", "peak": "c9bda6", "rock": ["8f8375", "5d6b78", "a07a5e"], "zenith": "0c1030", "horizon": "7a3a63", "light": "b9c8f2", "shade": "6f74a8", "moon": "f4e6c8",
+		"real": {"surfaces": ["ground", "ground", "ground"], "stone": ["3a3e44", "8c929a"], "plain": ["5a5f66", "8d939b"], "river": ["3a3e44", "6d737b"], "summit": ["5a5f66", "9aa0a8"],
+			"layers": 0.0, "cover": 0.4, "air": ["0a0e2a", "6a3458"], "sun": "b9c8f2", "ambient": "6a70a4", "boulders": 0, "trees": 0}},
 }
 
 

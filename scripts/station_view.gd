@@ -344,6 +344,8 @@ func _place_extras(job: Job, piece: MeshInstance3D) -> void:
 
 
 static func _deck_mesh(deck: Deck) -> ArrayMesh:
+	if deck.points.is_empty():
+		return ArrayMesh.new()
 	var arrays := []
 	arrays.resize(Mesh.ARRAY_MAX)
 	arrays[Mesh.ARRAY_VERTEX] = deck.points

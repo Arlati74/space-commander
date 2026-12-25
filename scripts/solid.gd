@@ -17,9 +17,13 @@ class Motion:
 	var beat := 0.0 ## seconds from one flash of light to the next; it is hot for a `share` of them
 	var share := 0.3
 	var charge := false ## not the flash itself, but the light that swells before it
+	var glide := Vector3.ZERO ## or it goes straight on, so many metres per second,
+	var since := 0.0 ## from where it was at this time
 
 	## Where it has got to, waiting a little at both ends of a slide.
 	func pose(time: float) -> Transform3D:
+		if glide != Vector3.ZERO:
+			return Transform3D(Basis.IDENTITY, glide * (time - since))
 		if spin != 0.0:
 			var turned := Basis(axle, fposmod(time * spin + phase, TAU))
 			return Transform3D(turned, hub - turned * hub)

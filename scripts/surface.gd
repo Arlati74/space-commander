@@ -32,6 +32,7 @@ class Obstacle:
 	var kind := "" ## what Features made; empty for a plain spire or bridge
 	var parts: Array[Solid] = [] ## what is solid, relative to `at`
 	var reach := 0.0 ## radius around `at` that holds all parts
+	var id := Vector3i.ZERO ## of something that travels, and so has no foot to know it by
 
 var origin := Vector2i.ZERO
 var dice := 1
@@ -106,11 +107,12 @@ func _init(seed_value := 1, on := "mesa") -> void:
 	spawn = start_near(Vector3.ZERO)
 
 
-## The land of a planet, the battle station, or the drowned city.
+## The land of a planet, the battle station, the drowned city or the megacity.
 static func make(seed_value: int, on := "mesa") -> Surface:
 	match on:
 		"station": return Station.new(seed_value, on)
 		"atlantis": return Atlantis.new(seed_value, on)
+		"megacity": return Megacity.new(seed_value, on)
 	return Surface.new(seed_value, on)
 
 
@@ -540,6 +542,11 @@ func ground_below(at: Vector3) -> Vector4:
 ## height of the ground there.
 func free_at(at: Vector3, rock: float) -> float:
 	return at.y - rock
+
+
+## Between walls so close that flying there pays.
+func in_alley(_at: Vector3) -> bool:
+	return false
 
 
 ## In a tunnel below the ground.
