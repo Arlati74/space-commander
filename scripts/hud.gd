@@ -71,7 +71,8 @@ func trick(kind: String, points: int, times: int, rush := 0) -> void:
 		"rex": "JAWS DODGED", "rex_down": "T. REX DOWN", "flock": "FLOCK SCATTERED", "geyser": "GEYSER RIDE", "outrun": "BLAST OUTRUN",
 		"roll": "BARREL ROLL", "trick_roll": "TRICK ROLL", "traffic": "RUSH HOUR", "alley": "BACK ALLEY", "getaway": "GETAWAY CAR STOPPED",
 		"drill": "UNDER THE DRILL", "digger": "THROUGH THE DIGGER", "breach": "BLASTED THROUGH", "maw": "TENTACLES DODGED"}[kind]
-	_tricks.push_front({"text": "%s%s  +%d" % [RUSH[rush], name, points], "big": kind in ["thread", "trick_roll", "turret", "port", "crystal", "dive", "alley", "getaway", "rex", "rex_down", "outrun", "drill", "digger", "breach", "maw"] or rush == 2, "times": times, "age": 0.0})
+	var worth := "+%d" % points if session.chase == null else "+BOOST"
+	_tricks.push_front({"text": "%s%s  %s" % [RUSH[rush], name, worth], "big": kind in ["thread", "trick_roll", "turret", "port", "crystal", "dive", "alley", "getaway", "rex", "rex_down", "outrun", "drill", "digger", "breach", "maw"] or rush == 2, "times": times, "age": 0.0})
 	if _tricks.size() > 3:
 		_tricks.pop_back()
 	_score_bump = 1.0
@@ -130,6 +131,8 @@ func _draw() -> void:
 		if session.land:
 			if session.race:
 				_others()
+			if session.chase and session.chase.phase == Duel.Phase.FIGHT:
+				_target(mid)
 			_height(mid)
 			_turret_warning(mid)
 			if session.land is Cretaceous:
@@ -525,7 +528,10 @@ func _height(mid: Vector2) -> void:
 	_text(Vector2(mid.x, mid.y + 292), "%d M" % roundi(above), 40, Ui.ORANGE if low else Ui.WHITE, 0.5, Ui.TITLE)
 	_text(Vector2(mid.x, mid.y + 318), "ABOVE GROUND", 22, Ui.DIM, 0.5)
 	var speed := ship.velocity.length()
-	if speed > 80.0 and session.land.ray(ship.position, ship.velocity / speed, speed * 0.75) < speed * 0.74 and fmod(Time.get_ticks_msec() / 1000.0, 0.24) < 0.15:
+	var free := session.land.ray(ship.position, ship.velocity / speed, speed * 0.75) if speed > 80.0 else INF
+	if free < speed * 0.74 and session.land is Mine and session.perils.opens(ship.position + ship.velocity / speed * free, session.land as Mine):
+		free = INF
+	if free < speed * 0.74 and fmod(Time.get_ticks_msec() / 1000.0, 0.24) < 0.15:
 		_text(Vector2(mid.x, mid.y - 190), "TURN AWAY", 44, Ui.RED, 0.5, Ui.STRONG)
 
 
@@ -757,6 +763,8 @@ func _damage_arcs(mid: Vector2) -> void:
 
 ## Everyone for themselves: the one to catch stands out.
 func _racer_color(who: int) -> Color:
+	if session.chase: # the one on the run, those after you, and those who hunt with you
+		return Ui.ORANGE if who == session.chase.runner else Ui.RED if session.eye() == session.chase.runner else FRIEND
 	return Ui.ORANGE if session.race.ahead[session.eye()] == who else Ui.ICE
 
 
@@ -793,6 +801,65 @@ func _chase(mid: Vector2) -> void:
 		_text(Vector2(mid.x + HALF + 18, y + 16), "OUT AT %d" % race.limit[who], 22, Ui.DIM)
 
 
+## Who is on the run and for how long, and how long there is to go.
+func _hunt(mid: Vector2) -> void:
+	var chase := session.chase
+	var flight := chase.phase == Duel.Phase.FIGHT
+	var soon := flight and chase.left < 10.5
+	_text(Vector2(mid.x, 74), short_time(ceili(chase.left)), 60, Ui.RED if soon else Ui.WHITE, 0.5, Ui.TITLE)
+	var order := chase.standings()
+	for n in order.size():
+		var i: int = order[n]
+		var f := chase.fighters[i]
+		if f.gone:
+			continue
+		var y := 70.0 + n * 38.0
+		var mine := i == session.me
+		var running := i == chase.runner
+		if mine:
+			_slab(52, y - 28, 372, 36, Color(0.03, 0.06, 0.13, 0.6))
+		var color := Ui.ORANGE if running else Ui.WHITE if mine else Ui.ICE if f.is_alive() else Ui.DIM
+		_text(Vector2(64, y), "%d" % (n + 1), 28, color, 0.0, Ui.TITLE)
+		_text(Vector2(96, y), f.title.to_upper(), 30, color)
+		_text(Vector2(410, y), short_time(floori(chase.points[i])), 30, color, 1.0, Ui.TITLE)
+		if running:
+			draw_colored_polygon(PackedVector2Array([Vector2(434, y - 21), Vector2(450, y - 11), Vector2(434, y - 1)]), Ui.ORANGE)
+	if not flight or session.spectating() and chase.runner < 0:
+		return
+	var on_run := session.eye() == chase.runner and not session.spectating()
+	var at := Vector2(mid.x, 116)
+	if chase.runner < 0:
+		_text(at, "NOBODY IS ON THE RUN", 34, Ui.WHITE, 0.5, Ui.TITLE)
+	elif on_run and session.flying():
+		var blink := fmod(Time.get_ticks_msec() / 1000.0, 0.5) < 0.3
+		if not chase.on_the_clock():
+			_text(at, "TOO HIGH - YOUR TIME HAS STOPPED", 38, Ui.RED if blink else Ui.WHITE, 0.5, Ui.TITLE)
+		else:
+			_text(at, "YOU ARE ON THE RUN  %s" % short_time(floori(chase.stint)), 38, Ui.ORANGE, 0.5, Ui.TITLE)
+		var least := INF
+		for i in chase.fighters.size():
+			if i != chase.runner and chase.fighters[i].is_alive():
+				least = minf(least, session.places[i].origin.distance_to(session.places[session.eye()].origin))
+		if chase.guard > 0.0:
+			_text(at + Vector2(0, 40), "THEY CANNOT HIT YOU YET  %d" % ceili(chase.guard), 28, Ui.ICE, 0.5)
+		elif chase.held(0 if chase.runner != 0 else 1):
+			_text(at + Vector2(0, 40), "THEY START IN %d" % ceili(Chase.HOLD - chase.clock), 28, Ui.ICE, 0.5)
+		elif least < INF:
+			_text(at + Vector2(0, 40), "NEAREST HUNTER  %d M" % roundi(least), 28, Ui.RED if least < 500.0 and blink else Ui.WHITE, 0.5)
+	else:
+		var name := chase.fighters[chase.runner].title.to_upper()
+		_text(at, "%s %s" % ["ON THE RUN:" if session.spectating() else "HUNT", name], 38, Ui.ORANGE, 0.5, Ui.TITLE)
+		if chase.held(session.eye()) and not session.spectating():
+			_text(at + Vector2(0, 40), "YOU START IN %d" % ceili(Chase.HOLD - chase.clock), 28, Ui.ICE, 0.5)
+		elif chase.guard > 0.0:
+			_text(at + Vector2(0, 40), "CANNOT BE HIT YET  %d" % ceili(chase.guard), 28, Ui.ICE, 0.5)
+
+
+## Minutes and seconds.
+static func short_time(seconds: int) -> String:
+	return "%d:%02d" % [seconds / 60, seconds % 60]
+
+
 ## Who is ahead in a race, as a bar between both sides. Full to one end, and that side is out.
 func _tug(mid: Vector2) -> void:
 	var race := session.race
@@ -823,6 +890,9 @@ func _tug(mid: Vector2) -> void:
 
 
 func _scoreboard(mid: Vector2) -> void:
+	if session.chase:
+		_hunt(mid)
+		return
 	if session.race:
 		_score()
 		if session.race.solo:

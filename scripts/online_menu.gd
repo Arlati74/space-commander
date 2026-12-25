@@ -166,7 +166,7 @@ func show_lobbies(problem := "") -> void:
 		var b := _button("", Vector2(620 - i * 16, 250 + i * 104), Vector2(1180, 92), func() -> void: _enter(l))
 		_keyed(b, "lobby %d" % l.uid)
 		var state := "OTHER GAME VERSION" if not same else "IN A MATCH" if l.playing else "WATCH ONLY" if l.players >= l.size * 2 else ""
-		for part: Array in [[l.name.to_upper(), 40, 28, Ui.WHITE], ["SOLO" if l.mode == "solo" else "%dV%d" % [l.size, l.size], 36, 560, Ui.ICE], [_place_title(l), 30, 650, Ui.ICE],
+		for part: Array in [[l.name.to_upper(), 40, 28, Ui.WHITE], [{"solo": "SOLO", "chase": "CHASE"}[l.mode] if Net.alone(l.mode) else "%dV%d" % [l.size, l.size], 36, 560, Ui.ICE], [_place_title(l), 30, 650, Ui.ICE],
 				["%d / %d" % [l.players, l.size * 2], 36, 860, Ui.WHITE], ["PASSWORD" if l.locked else "OPEN", 30, 960, Ui.ORANGE if l.locked else Ui.ICE]]:
 			var text := Ui.label(part[0], part[1], part[3], Ui.STRONG)
 			_put(text, Vector2(part[2], 46 - part[1] * 0.62), b)
@@ -176,7 +176,7 @@ func show_lobbies(problem := "") -> void:
 			_put(far, Vector2(28, 62), b)
 			_tint_on_focus(b, far, Hud.FRIEND)
 		if Net.racing(l.mode):
-			var what := Ui.label("LOW FLYING RACE", 20, Ui.ORANGE, Ui.STRONG)
+			var what := Ui.label("LOW FLYING CHASE" if l.mode == "chase" else "LOW FLYING RACE", 20, Ui.ORANGE, Ui.STRONG)
 			_put(what, Vector2(640, 60), b)
 			_tint_on_focus(b, what, Ui.ORANGE)
 		if state:
@@ -287,7 +287,8 @@ func show_lobby() -> void:
 	# Settings, which only the host can change
 	var picture := TextureRect.new()
 	var racing := Net.racing(l.mode)
-	var solo: bool = l.mode == "solo"
+	var solo := Net.alone(l.mode)
+	var chase: bool = l.mode == "chase"
 	picture.texture = Planets.picture(l.map, settings.realistic) if racing else Maps.picture(l.map, settings.realistic)
 	picture.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	picture.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
@@ -297,14 +298,16 @@ func show_lobby() -> void:
 	maps.append_array(Planets.IDS if racing else Maps.IDS)
 	var fills := {"empty": "LEFT EMPTY", "cadet": "CADET AI", "rookie": "ROOKIE AI", "pilot": "PILOT AI", "ace": "ACE AI"}
 	var rows := [
-		["mode", "MODE", {"duel": "DUEL", "race": "TEAM RACE", "solo": "FREE FOR ALL RACE"}[l.mode], func(w: int) -> void: net.configure("mode", step.call(Net.MODES, l.mode, w))],
-		["size", "RACERS" if solo else "TEAMS", "%d" % (l.size * 2) if solo else "%dV%d" % [l.size, l.size], func(w: int) -> void: net.configure("size", step.call([1, 2, 3, 4], l.size, w))],
+		["mode", "MODE", {"duel": "DUEL", "race": "TEAM RACE", "solo": "FREE FOR ALL RACE", "chase": "CHASE"}[l.mode], func(w: int) -> void: net.configure("mode", step.call(Net.MODES, l.mode, w))],
+		["size", "PILOTS" if chase else "RACERS" if solo else "TEAMS", "%d" % (l.size * 2) if solo else "%dV%d" % [l.size, l.size], func(w: int) -> void: net.configure("size", step.call([1, 2, 3, 4], l.size, w))],
 		["map", "PLANET" if racing else "MAP", _place_title(l), func(w: int) -> void: net.configure("map", step.call(maps, l.map, w))],
 		["wins", "ROUNDS TO WIN", "%d" % l.wins, func(w: int) -> void: net.configure("wins", step.call(MATCH_WINS, l.wins, w))],
 		["fill", "EMPTY SEATS", fills[l.fill], func(w: int) -> void: net.configure("fill", step.call(Net.FILLS, l.fill, w))],
 		["password", "PASSWORD", "SET" if l.locked else "NONE", func(_w: int) -> void: _set_password.call_deferred()],
 	]
-	if racing:
+	if chase: # one round, by the clock
+		rows[3] = ["minutes", "LENGTH", "%d MINUTES" % l.minutes, func(w: int) -> void: net.configure("minutes", step.call(Chase.MINUTES, l.minutes, w))]
+	elif racing:
 		rows.insert(3, ["gap", "OUT WHEN BEHIND BY", "%d" % l.gap, func(w: int) -> void: net.configure("gap", step.call(Race.GAPS, l.gap, w))])
 	if Internet.available():
 		var code: String = l.get("code", "") if l.get("code") is String else ""
@@ -383,7 +386,9 @@ func show_lobby() -> void:
 		if card.focus_mode != FOCUS_NONE:
 			cards[2].append(card)
 
-	if racing:
+	if chase:
+		_put(Ui.label("ONE PILOT FLEES, THE OTHERS HUNT. SHOOT THE RUNNER DOWN AND YOU ARE NEXT. LONGEST TIME ON THE RUN WINS", 24, Ui.ICE, Ui.STRONG), Vector2(768, 804))
+	elif racing:
 		_put(Ui.label("SCORE FOR DARING FLYING. CRASH, OR FALL TOO FAR BEHIND %s, AND YOU ARE OUT" % ("THE RACER AHEAD" if solo else "THE OTHERS"), 24, Ui.ICE, Ui.STRONG), Vector2(768, 804))
 	var why := net.not_ready()
 	var first: Button
@@ -401,7 +406,7 @@ func show_lobby() -> void:
 	if not solo and not net.watching():
 		choices.append(["SWITCH TEAM", "switch", net.switch_team])
 	if not l.playing:
-		choices.append(["JOIN A TEAM" if net.watching() and not solo else "JOIN THE RACE" if net.watching() else "SPECTATE", "watch", net.watch.bind(not net.watching())])
+		choices.append(["JOIN A TEAM" if net.watching() and not solo else "JOIN THE CHASE" if net.watching() and chase else "JOIN THE RACE" if net.watching() else "SPECTATE", "watch", net.watch.bind(not net.watching())])
 	choices.append(["LEAVE", "leave", _ask_leave])
 	var actions: Array[Button] = []
 	for i in choices.size():
@@ -448,7 +453,8 @@ func show_player() -> void:
 	var had := _focused_key() if page == "player" else ""
 	var m: Dictionary = found[0]
 	var mine: bool = m.id == net.my_id
-	var solo: bool = net.lobby.mode == "solo"
+	var solo := Net.alone(net.lobby.mode)
+	var chase: bool = net.lobby.mode == "chase"
 	_back_to = "player %d" % m.id
 	_open("player", true, show_lobby)
 	_heading(m.name.to_upper(), "THIS IS YOU" if mine else "WHAT SHOULD HAPPEN WITH THIS PLAYER?")
@@ -469,7 +475,7 @@ func show_player() -> void:
 		return net.move.bind(m.id, side) if net.is_host() else net.watch.bind(side == Net.WATCHER) if side == Net.WATCHER or m.team == Net.WATCHER else net.switch_team
 	if m.team == Net.WATCHER:
 		var side := 0 if net.team(0).size() <= net.team(1).size() else 1
-		add.call("LET THEM RACE" if solo and not mine else "JOIN THE RACE" if solo else "MOVE TO A TEAM" if not mine else "JOIN A TEAM", "seat", to.call(side), "" if net.team(side).size() < net.lobby.size else "NO SEAT IS FREE")
+		add.call("LET THEM PLAY" if solo and not mine else "JOIN THE CHASE" if chase else "JOIN THE RACE" if solo else "MOVE TO A TEAM" if not mine else "JOIN A TEAM", "seat", to.call(side), "" if net.team(side).size() < net.lobby.size else "NO SEAT IS FREE")
 	else:
 		if not solo:
 			var room: bool = net.team(1 - m.team).size() < net.lobby.size or net.is_host() and net.lobby.size == 1

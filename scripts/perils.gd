@@ -145,6 +145,14 @@ func _blast(o: Surface.Obstacle, flight: FlightModel, whole: Vector3, out: Array
 	out.append({"type": "siren", "at": flight.position + to})
 
 
+## Is what a ship would hit here about to be blown out of its way?
+func opens(at: Vector3, land: Mine) -> bool:
+	for charge: Array in _charges.values():
+		if at.distance_to(charge[0] - land.shift()) < MineWorks.BREACH + 6.0:
+			return true
+	return false
+
+
 ## Charges that were set off, and who flies through the hole they make.
 func _go_off(whole: Vector3, land: Mine, run: LowRun, out: Array[Dictionary]) -> void:
 	for alarm: Solid.Alarm in _charges.keys():

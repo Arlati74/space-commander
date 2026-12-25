@@ -257,7 +257,7 @@ func _two_copies() -> void:
 	guest.news.connect(func(events: Array) -> void:
 		for e: Dictionary in events:
 			b.hear(e))
-	host.pilot_lost.connect(func(_id: int, n: int, why: String, points: float) -> void: a.report(1, n, why, points))
+	host.pilot_lost.connect(func(_id: int, n: int, why: String, points: float, _by: int) -> void: a.report(1, n, why, points))
 	var tick := func() -> void:
 		await process_frame
 		host.place_flights(a, ids)

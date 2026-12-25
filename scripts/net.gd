@@ -18,18 +18,19 @@ signal closed(reason: String) ## was in a lobby and no longer is
 signal match_started(spec: Dictionary)
 signal news(events: Array) ## what happened in the host's match
 signal player_left(id: int)
-signal pilot_lost(id: int, round_number: int, why: String, points: float) ## host: a guest's ship is gone, in a race
+signal pilot_lost(id: int, round_number: int, why: String, points: float, by: int) ## host: a guest's ship is gone, in a race
+signal shots_hit(id: int, hits: Variant) ## host: what a guest says they have hit, in a chase
 
 enum Role { NONE, JOINING, GUEST, HOST }
 
-const VERSION := 19 ## raise when older games can no longer play along
+const VERSION := 20 ## raise when older games can no longer play along
 const ASK_PORTS: Array[int] = [47801, 47802, 47803, 47804]
 const GAME_PORTS: Array[int] = [47820, 47821, 47822, 47823]
 const ASK := "SPACE COMMANDER?"
 const MAX_TEAM := 4
 const MAX_WATCHERS := 4
 const WATCHER := -1 ## the team of those who only watch
-const MODES: Array[String] = ["duel", "race", "solo"] ## solo is a race of everyone for themselves, with twice `size` seats
+const MODES: Array[String] = ["duel", "race", "solo", "chase"] ## solo is a race of everyone for themselves, and chase a Chase: both have twice `size` seats
 const FILLS: Array[String] = ["empty", "cadet", "rookie", "pilot", "ace"]
 const JOIN_SECONDS := 6.0
 const CODE_SECONDS := 24.0 ## with a code there is more to try
@@ -52,7 +53,7 @@ const DIRECT_SECONDS := 4.0 ## for a direct connection, before turning to the re
 const QUIET_SECONDS := 8.0 ## a relayed player not heard from for this long is gone
 
 var role := Role.NONE
-var lobby := {} ## name, mode, size, wins, gap (in points, for races), map, fill, locked, open (listed for everyone), picking (choosing ships before a match or a round), playing, members
+var lobby := {} ## name, mode, size, wins, gap (in points, for races), minutes (of a chase), map, fill, locked, open (listed for everyone), picking (choosing ships before a match or a round), playing, members
 var my_id := 0
 var opening := 0.0 ## host: seconds before the first countdown, for the opening scene
 var found: Array[Dictionary] = [] ## lobbies seen lately on the local network
@@ -309,7 +310,7 @@ func host(player: Dictionary) -> bool:
 	_password = ""
 	_announced = false
 	_news_left = 0.0
-	lobby = {"name": "%s's lobby" % player.name, "port": port, "mode": "duel", "size": 1, "wins": 3, "gap": Race.GAP, "map": "random", "fill": "empty", "locked": false, "playing": false, "picking": false, "code": "", "open": false,
+	lobby = {"name": "%s's lobby" % player.name, "port": port, "mode": "duel", "size": 1, "wins": 3, "gap": Race.GAP, "minutes": Chase.LENGTH, "map": "random", "fill": "empty", "locked": false, "playing": false, "picking": false, "code": "", "open": false,
 		"members": [_member(1, player, 0)]}
 	_answer = PacketPeerUDP.new()
 	for p in ASK_PORTS:
@@ -404,7 +405,7 @@ func _fail(reason: String) -> void:
 
 # In the lobby -------------------------------------------------------------------------
 
-## Host only: changes one of mode, size, wins, gap, map or fill.
+## Host only: changes one of mode, size, wins, gap, minutes, map or fill.
 func configure(key: String, value: Variant) -> void:
 	if role != Role.HOST or lobby.playing or lobby.picking:
 		return
@@ -415,10 +416,10 @@ func configure(key: String, value: Variant) -> void:
 	if key == "mode":
 		if racing(value) != racing(before):
 			lobby.map = Planets.RANDOM if racing(value) else "random"
-		if value == "solo" and before != "solo":
+		if alone(value) and not alone(before):
 			_team_size = lobby.size
 			lobby.size = MAX_TEAM
-		elif before == "solo" and value != "solo":
+		elif alone(before) and not alone(value):
 			lobby.size = maxi(_team_size, ceili(players().size() / 2.0))
 	_even_out()
 	_share_lobby()
@@ -505,7 +506,12 @@ func kick(id: int) -> void:
 
 
 static func racing(mode: String) -> bool:
-	return mode in ["race", "solo"]
+	return mode in ["race", "solo", "chase"]
+
+
+## Is it everyone for themselves?
+static func alone(mode: String) -> bool:
+	return mode in ["solo", "chase"]
 
 
 ## Why the match cannot start yet, or "" if it can.
@@ -515,14 +521,14 @@ func not_ready() -> String:
 	if lobby.get("picking") == true:
 		return "PLAYERS ARE CHOOSING"
 	if _too_few():
-		return "A RACE NEEDS TWO PLAYERS" if lobby.mode == "solo" else "BOTH TEAMS NEED A PLAYER"
+		return "A CHASE NEEDS TWO PILOTS" if lobby.mode == "chase" else "A RACE NEEDS TWO PLAYERS" if lobby.mode == "solo" else "BOTH TEAMS NEED A PLAYER"
 	return ""
 
 
 func _too_few() -> bool:
 	if lobby.fill != "empty":
 		return false
-	return players().size() < 2 if lobby.mode == "solo" else team(0).is_empty() or team(1).is_empty()
+	return players().size() < 2 if alone(lobby.mode) else team(0).is_empty() or team(1).is_empty()
 
 
 ## Host: gives everyone some time to choose a ship. The match begins when it is
@@ -600,7 +606,7 @@ func begin_match() -> void:
 		_share_lobby()
 		return
 	var fighters := []
-	var solo: bool = lobby.mode == "solo"
+	var solo := alone(lobby.mode)
 	for side in 1 if solo else 2:
 		var seats: Array = players() if solo else team(side)
 		for m: Dictionary in seats:
@@ -620,6 +626,10 @@ func begin_match() -> void:
 	var spec := {"seed": randi(), "mode": lobby.mode, "map": Planets.resolve(lobby.map) if low else Maps.resolve(lobby.map), "wins": lobby.wins, "fill": lobby.fill, "fighters": fighters, "opening": opening}
 	if low:
 		spec.gap = lobby.gap
+		if lobby.mode == "chase":
+			spec.wins = 1
+			spec.minutes = lobby.minutes
+			spec.first = randi() % fighters.size()
 		spec.start = Race.find_start(Surface.make(spec.seed, spec.map), Vector3.ZERO)
 	lobby.playing = true
 	_be_patient(true)
@@ -669,7 +679,7 @@ func _apply_player(id: int, player: Dictionary) -> void:
 
 
 func _switch(id: int) -> void:
-	if lobby.picking or lobby.mode == "solo":
+	if lobby.picking or alone(lobby.mode):
 		return
 	for m: Dictionary in lobby.members:
 		if m.id == id and m.team != WATCHER and team(1 - m.team).size() < lobby.size:
@@ -869,7 +879,9 @@ func _hear_guest(id: int, said: Dictionary) -> void:
 			_ready_ids[id] = true
 		"lost":
 			if said.get("round") is int and said.get("why") is String and said.get("points") is float and is_finite(said.points):
-				pilot_lost.emit(id, said.round, said.why, said.points)
+				pilot_lost.emit(id, said.round, said.why, said.points, said.by if said.get("by") is int else -1)
+		"hits":
+			shots_hit.emit(id, said.get("hits"))
 		"player":
 			var player: Variant = check_player(said.get("player"))
 			if player != null:
@@ -953,7 +965,7 @@ static func check_number(n: Variant) -> int:
 
 
 static func check_lobby(l: Dictionary) -> bool:
-	if not _fits(l, {"name": TYPE_STRING, "mode": TYPE_STRING, "size": TYPE_INT, "wins": TYPE_INT, "gap": TYPE_INT, "map": TYPE_STRING, "fill": TYPE_STRING, "locked": TYPE_BOOL, "playing": TYPE_BOOL, "members": TYPE_ARRAY}):
+	if not _fits(l, {"name": TYPE_STRING, "mode": TYPE_STRING, "size": TYPE_INT, "wins": TYPE_INT, "gap": TYPE_INT, "minutes": TYPE_INT, "map": TYPE_STRING, "fill": TYPE_STRING, "locked": TYPE_BOOL, "playing": TYPE_BOOL, "members": TYPE_ARRAY}):
 		return false
 	return l.mode in MODES and l.size in range(1, MAX_TEAM + 1) and l.fill in FILLS and l.members.size() <= MAX_TEAM * 2 + MAX_WATCHERS \
 		and l.members.all(func(m: Variant) -> bool: return m is Dictionary and m.get("id") is int and m.get("team") in [0, 1, WATCHER] and check_player(m) != null)
@@ -971,10 +983,12 @@ static func check_spec(s: Dictionary) -> bool:
 			return false
 	elif not s.map in Maps.IDS:
 		return false
-	if s.mode == "solo" and not range(s.fighters.size()).all(func(i: int) -> bool: return s.fighters[i] is Dictionary and s.fighters[i].get("team") is int and s.fighters[i].team == i):
+	if s.mode == "chase" and (not s.get("minutes") in Chase.MINUTES or not s.get("first") is int or not s.first in range(s.fighters.size())):
+		return false
+	if alone(s.mode) and not range(s.fighters.size()).all(func(i: int) -> bool: return s.fighters[i] is Dictionary and s.fighters[i].get("team") is int and s.fighters[i].team == i):
 		return false
 	return s.fighters.size() in range(2, MAX_TEAM * 2 + 1) \
-		and s.fighters.all(func(f: Variant) -> bool: return f is Dictionary and f.get("id") is int and (s.mode == "solo" or f.get("team") in [0, 1]) and check_player(f) != null)
+		and s.fighters.all(func(f: Variant) -> bool: return f is Dictionary and f.get("id") is int and (alone(s.mode) or f.get("team") in [0, 1]) and check_player(f) != null)
 
 
 # During a match: guest ------------------------------------------------------------------------
@@ -1071,13 +1085,19 @@ func tell_flight(race: Race) -> void:
 
 ## Guest: one's own ship is gone.
 func tell_lost(race: Race) -> void:
-	_say(1, {"say": "lost", "round": race.round_index, "why": race.fate[race.seat], "points": race.points[race.seat]})
+	_say(1, {"say": "lost", "round": race.round_index, "why": race.fate[race.seat], "points": race.points[race.seat], "by": race.killer[race.seat]})
+
+
+## Guest: what one's own shots hit in this step of a chase.
+func tell_hits(chase: Chase) -> void:
+	if chase.claims:
+		_say(1, {"say": "hits", "hits": chase.claims})
 
 
 ## Host: what was decided, and how everyone flies.
 func share_race(race: Race) -> void:
 	_tick += 1
-	var told := race.events.filter(func(e: Dictionary) -> bool: return e.type in ["round", "break", "count", "go", "destroyed", "round_over", "finished"])
+	var told := race.events.filter(func(e: Dictionary) -> bool: return e.type in ["round", "break", "count", "go", "destroyed", "round_over", "finished", "struck", "runner", "loose", "respawn", "tally"])
 	if told:
 		for id: int in _queues:
 			_say(id, {"say": "news", "events": told})
