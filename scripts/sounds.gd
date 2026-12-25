@@ -1,6 +1,7 @@
 class_name Sounds
 extends Node
-## Plays effects from a small pool of voices, plus the two engine loops.
+## Plays effects from a small pool of voices, plus the two engine loops and the music
+## of the menus, which gains a layer as a match comes closer.
 
 const VOICES := 16
 const LEVEL := { ## decibels, on top of the master volume
@@ -13,6 +14,13 @@ const LEVEL := { ## decibels, on top of the master volume
 	"step": -13.0, "canopy": -12.0, "latch": -7.0, "power": -10.0,
 }
 
+## Which layers of the music play where. They are one piece, so they always run together.
+const MOODS := {"": [], "menu": ["hall", "calm"], "lobby": ["hall", "calm", "pulse"], "pick": ["hall", "calm", "pulse", "drums"]}
+const MUSIC := {"hall": -13.0, "calm": -9.0, "pulse": -11.0, "drums": -8.0}
+
+var music := 0.6
+var _layers := {}
+var _loud := {} ## 0 to 1 for each layer
 var _streams := {}
 var _voices: Array[AudioStreamPlayer] = []
 var _next := 0
@@ -35,6 +43,29 @@ func _init() -> void:
 		pair[0].stream = stream
 		pair[0].volume_db = -80.0
 		add_child(pair[0])
+
+
+## Called every frame with one of MOODS.
+func set_mood(mood: String, dt: float) -> void:
+	var wanted: Array = MOODS[mood]
+	if wanted and _layers.is_empty():
+		for id: String in MUSIC:
+			var player := AudioStreamPlayer.new()
+			var stream: AudioStreamOggVorbis = load("res://sounds/music_%s.ogg" % id)
+			stream.loop = true
+			player.stream = stream
+			add_child(player)
+			_layers[id] = player
+			_loud[id] = 0.0
+	for id: String in _layers:
+		var goal := 1.0 if id in wanted else 0.0
+		_loud[id] = move_toward(_loud[id], goal, dt / (1.6 if goal > 0.0 else 0.9))
+		_layers[id].volume_db = linear_to_db(maxf(_loud[id] * music, 0.0001)) + MUSIC[id]
+	if _layers:
+		var on: bool = music > 0.0 and _loud.values().max() > 0.0
+		for player: AudioStreamPlayer in _layers.values():
+			if on != player.playing:
+				player.playing = on
 
 
 ## `distance` in metres makes far things quieter.

@@ -17,7 +17,7 @@ func _init(id: String, text: String, pad: bool, controls: Controls) -> void:
 	_title = text
 	_pad = pad
 	_controls = controls
-	Ui.dress(self)
+	Look.dress(self)
 
 
 func binding() -> String:
@@ -31,16 +31,19 @@ func _by_mouse() -> bool:
 
 
 func _draw() -> void:
-	var color := Ui.INK if has_focus() else Ui.WHITE
-	draw_string(Ui.STRONG, Vector2(28, 38), _title, HORIZONTAL_ALIGNMENT_LEFT, -1, 32, color)
+	var on := has_focus()
+	var color := Look.INK if on else Look.TEXT
+	Look.write(self, _title, Rect2(20, 0, size.x * 0.48, size.y), 27, Look.INK if on else Look.MUTE)
 	var text := _controls.describe(binding())
 	if waiting:
-		text = "PRESS A BUTTON..." if _pad else "PRESS A KEY..."
+		text = "Press a button..." if _pad else "Press a key..."
 	elif _by_mouse():
-		text = "MOUSE"
-		color = color if has_focus() else Ui.ICE
-	elif binding() == "" and not has_focus():
-		color = Ui.RED
-	elif not has_focus():
-		color = Ui.ICE
-	draw_string(Ui.STRONG, Vector2(size.x * 0.76 - 200, 38), text, HORIZONTAL_ALIGNMENT_CENTER, 400, 32, color)
+		text = "Mouse"
+	elif binding() == "":
+		text = "Not set"
+		if not on:
+			color = Look.BAD
+	else:
+		text = Look.nice(text)
+	var room := minf(size.x * 0.52, 330.0)
+	Look.write(self, text, Rect2(size.x - room - 12, 0, room, size.y), 27, color, Look.BOLD, 1)

@@ -1,10 +1,8 @@
 class_name SettingList
 extends ScrollContainer
-## A column of rows that scrolls to keep the highlighted one in view. The rows
-## lean like the rest of the menu, wherever they are on the page.
+## A column of rows that scrolls to keep the highlighted one in view.
 
-const GAP := 58.0
-const LEAN := 0.143
+const GAP := 64.0
 
 var rows: Array[Button] = []
 var _inside := Control.new()
@@ -20,17 +18,16 @@ func _init(extent: Vector2) -> void:
 	_inside.custom_minimum_size.x = extent.x - 14
 	add_child(_inside)
 	var bar := get_v_scroll_bar()
-	bar.custom_minimum_size.x = 10
-	bar.add_theme_stylebox_override("scroll", _strip(Ui.PANEL))
-	bar.add_theme_stylebox_override("grabber", _strip(Ui.DIM))
-	bar.add_theme_stylebox_override("grabber_highlight", _strip(Ui.ICE))
-	bar.add_theme_stylebox_override("grabber_pressed", _strip(Ui.ORANGE))
-	bar.value_changed.connect(func(_v: float) -> void: _lean())
+	bar.custom_minimum_size.x = 6
+	bar.add_theme_stylebox_override("scroll", _strip(Look.PLATE))
+	bar.add_theme_stylebox_override("grabber", _strip(Color(1, 1, 1, 0.35)))
+	bar.add_theme_stylebox_override("grabber_highlight", _strip(Color(1, 1, 1, 0.55)))
+	bar.add_theme_stylebox_override("grabber_pressed", _strip(Look.TEXT))
 
 
 func heading(text: String) -> void:
-	_end += 0.0 if _end == 0.0 else 12.0
-	_add(Ui.label(text, 30, Ui.ORANGE, Ui.STRONG), 42.0)
+	_end += 0.0 if _end == 0.0 else 18.0
+	_add(Look.label(text, 30, Look.TEXT, Look.BOLD), 48.0)
 
 
 func gap() -> void:
@@ -38,8 +35,7 @@ func gap() -> void:
 
 
 func add_row(row: Button) -> void:
-	var lean := size.y * LEAN
-	row.size = Vector2(size.x - lean - 40, 54)
+	row.size = Vector2(size.x - 24, 58)
 	row.custom_minimum_size = row.size
 	rows.append(row)
 	_add(row, GAP)
@@ -67,19 +63,12 @@ func _add(node: Control, tall: float) -> void:
 	_inside.add_child(node)
 	_end += tall
 	_inside.custom_minimum_size.y = _end
-	_lean()
-
-
-func _lean() -> void:
-	for node: Control in _inside.get_children():
-		var down := clampf(node.position.y - scroll_vertical, -GAP, size.y)
-		node.position.x = 14.0 + (size.y - down) * LEAN + (0.0 if node is Button else 18.0)
 
 
 static func _strip(color: Color) -> StyleBoxFlat:
 	var b := StyleBoxFlat.new()
 	b.bg_color = color
-	b.set_corner_radius_all(5)
-	b.content_margin_left = 5
-	b.content_margin_right = 5
+	b.set_corner_radius_all(3)
+	b.content_margin_left = 3
+	b.content_margin_right = 3
 	return b

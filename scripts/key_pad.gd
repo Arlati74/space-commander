@@ -26,7 +26,7 @@ func build(wire: Callable) -> void:
 		for i in row.length():
 			keys.append(_add(row[i], i, 1, write.bind(row[i]), wire))
 		_keys.append(keys)
-	_keys.append([_add("SPACE", 0, 6, write.bind(" "), wire), _add("DELETE", 6, 4, erase, wire)])
+	_keys.append([_add("Space", 0, 6, write.bind(" "), wire), _add("Delete", 6, 4, erase, wire)])
 	for y in ROWS.size():
 		for x in _keys[y].size():
 			var b: Button = _keys[y][x]
@@ -87,14 +87,9 @@ func _add(text: String, column: int, wide: int, action: Callable, wire: Callable
 	var b := Button.new()
 	b.text = text
 	b.size = Vector2(wide * (KEY.x + GAP) - GAP, KEY.y)
-	Ui.dress(b, 36)
-	for state: String in ["normal", "hover", "focus", "pressed"]: # narrow keys need the room
-		var box: StyleBoxFlat = b.get_theme_stylebox(state).duplicate()
-		box.content_margin_left = 4
-		box.content_margin_right = 4
-		b.add_theme_stylebox_override(state, box)
+	Look.dress(b, 30)
 	var y := _keys.size() * (KEY.y + GAP)
-	b.position = Vector2(column * (KEY.x + GAP) - y * Ui.SLANT, y)
+	b.position = Vector2(column * (KEY.x + GAP), y)
 	b.pressed.connect(action)
 	wire.call(b)
 	add_child(b)

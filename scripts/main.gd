@@ -1,5 +1,5 @@
 extends Node
-## Joins the pieces: menus over a turntable, or a session with its HUD.
+## Joins the pieces: menus in the hangar, or a session with its HUD.
 
 var settings := GameSettings.new()
 var sounds := Sounds.new()
@@ -40,10 +40,12 @@ func _ready() -> void:
 	session.set_hud(hud)
 	add_child(hud)
 	menu = FrontEnd.new(settings, sounds, controls, net, scores, online)
+	menu.stage = stage
+	menu.over_match = func() -> bool: return not stage.visible
 	add_child(menu)
 
 	menu.preview.connect(stage.show_ship)
-	menu.slot_marked.connect(stage.mark_slot)
+	menu.squad.connect(stage.show_squad)
 	menu.settings_changed.connect(_apply_settings)
 	menu.start_duel.connect(_play)
 	menu.start_practice.connect(func(map: String) -> void: _play("", map))
@@ -69,12 +71,10 @@ func _ready() -> void:
 		session.begin_online(spec))
 	session.broke.connect(func() -> void:
 		hud.visible = false
-		stage.visible = true
-		world.backdrop(true)
+		_enter_hangar()
 		_free_mouse()
 		menu.show_break(session.duel, session.me))
 	session.resumed.connect(func() -> void:
-		world.backdrop(false)
 		_enter_arena())
 	net.closed.connect(func(reason: String) -> void:
 		_show_stage()
@@ -124,6 +124,8 @@ func _activity() -> Array:
 func _enter_arena() -> void:
 	menu.close()
 	stage.visible = false
+	world.visible = true
+	camera.environment = null
 	hud.visible = true
 	camera.fov = settings.fov
 	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
@@ -133,11 +135,19 @@ func _enter_arena() -> void:
 func _show_stage() -> void:
 	session.end()
 	hud.visible = false
-	stage.visible = true
-	world.use("relay")
-	world.view.show_arena(false)
+	world.use("relay") # lets go of the land of low flying
 	world.view.show_gates(false)
+	_enter_hangar()
 	_free_mouse()
+
+
+## The menus have their own place; the map of a match that goes on waits out of sight.
+func _enter_hangar() -> void:
+	if not stage.visible or camera.environment == null:
+		stage.forget()
+	stage.visible = true
+	world.visible = false
+	camera.environment = stage.environment()
 
 
 func _leave() -> void:
@@ -189,22 +199,25 @@ func _apply_settings() -> void:
 	if Style.realistic != settings.realistic:
 		Style.use(settings.realistic)
 		world.restyle(camera.position)
-		world.view.show_arena(session.duel != null and not session.resting)
+		stage.build()
+		camera.environment = stage.environment() if stage.visible else null
 		world.view.show_gates(session.duel != null and session.duel.practice)
 		world.view.highlight_gate(session.next_gate)
 		menu.take_pictures()
 	world.glow = settings.bloom
+	stage.set_quality(settings.bloom, 0.0 if settings.render_scale <= 0.5 else 0.5 * settings.render_scale)
 	net.opening = Boarding.SECONDS if settings.launch_scene else 0.0
 	Sounds.set_volume(settings.volume)
+	sounds.music = settings.music
 	if session.duel and session.boarding == null:
 		camera.fov = settings.fov
 	session.apply_view()
 
 
-func _process(_dt: float) -> void:
+func _process(dt: float) -> void:
 	if stage.visible:
-		stage.place_camera(camera, menu.page)
-		world.view.follow(camera.position, Vector3.ZERO)
+		stage.place_camera(camera, menu.page, dt)
+	sounds.set_mood("" if not stage.visible else "pick" if menu.page == "pick" else "lobby" if net.in_lobby() else "menu", dt)
 
 
 ## The arrow is only in the way when a controller runs the menus.

@@ -17,8 +17,8 @@ var _wait := 0.0
 func _init(text: String, reader: Callable) -> void:
 	title = text
 	read = reader
-	custom_minimum_size = Vector2(760, 54)
-	Ui.dress(self)
+	custom_minimum_size = Vector2(560, 60)
+	Look.dress(self)
 
 
 func _gui_input(event: InputEvent) -> void:
@@ -66,20 +66,27 @@ func _step(way: int) -> void:
 	queue_redraw()
 
 
-## Where the value is written; its arrows must fit in a narrow row too.
+## The part of the row that the value and its arrows take up.
+func _value_room() -> float:
+	return minf(size.x * 0.52, 330.0)
+
+
+## Where the value is written.
 func _middle() -> float:
-	return minf(size.x * 0.76, size.x - 180.0)
+	return size.x - _value_room() * 0.5 - 12.0
 
 
 func _draw() -> void:
-	var color := Ui.INK if has_focus() else Ui.WHITE
-	draw_string(Ui.STRONG, Vector2(28, 38), title, HORIZONTAL_ALIGNMENT_LEFT, -1, 32, color)
-	var middle := _middle()
-	draw_string(Ui.STRONG, Vector2(middle - 150, 38), read.call(), HORIZONTAL_ALIGNMENT_CENTER, 300, 32, color)
-	for side: float in [-1.0, 1.0] if arrows else []:
-		var x := middle + side * 150.0
-		draw_colored_polygon(PackedVector2Array([Vector2(x + side * 11, 27), Vector2(x, 18), Vector2(x, 36)]), color)
+	var on := has_focus()
+	var room := _value_room()
+	var tall := size.y
+	var left := size.x - room - 12.0
+	Look.write(self, title, Rect2(20, 0, left - 26, tall), 27, Look.INK if on else Look.MUTE)
+	Look.write(self, read.call(), Rect2(left + 28, 0, room - 56, tall), 27, Look.INK if on else Color(Look.TEXT, 0.7) if disabled else Look.TEXT, Look.BOLD, 1)
+	if arrows and not disabled:
+		for side: float in [-1.0, 1.0]:
+			Look.arrow(self, Vector2(_middle() + side * (room * 0.5 - 12), tall * 0.5), side, Look.INK if on else Look.FAINT)
 	if amount.is_valid():
-		var full := Rect2(middle - 120, 46, 240, 4)
-		draw_rect(full, Color(color, 0.25))
-		draw_rect(Rect2(full.position, Vector2(full.size.x * amount.call(), full.size.y)), color)
+		var full := Rect2(left + 34, tall - 11, room - 68, 4)
+		draw_rect(full, Color(Look.INK if on else Look.TEXT, 0.25))
+		draw_rect(Rect2(full.position, Vector2(full.size.x * amount.call(), full.size.y)), Look.INK if on else Look.TEXT)

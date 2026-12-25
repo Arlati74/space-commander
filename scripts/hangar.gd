@@ -1,7 +1,7 @@
 class_name Hangar
 extends Node3D
 ## The hangar the menus are in: a long hall that opens to space at its far end (-Z).
-## The floor is at y = 0. Ships stand on cradles, see `park`.
+## The floor is at y = 0. Ships stand on cradles, see `stand`.
 
 const HALF := 50.0 ## width from the middle to the walls
 const FRONT := -78.0 ## where the hall opens
@@ -20,6 +20,14 @@ const WHITE := Color(0.95, 0.97, 1.0)
 const FLOOR_LAYER := 4 ## render layer the mirror leaves out
 
 var environment := Environment.new()
+var awake := true: ## off while nobody looks: then the floor's mirror rests
+	set(value):
+		awake = value
+		_rest()
+var mirror_size := 0.5: ## of the window; 0 for none
+	set(value):
+		mirror_size = value
+		_rest()
 var _mirror := SubViewport.new()
 var _eye := Camera3D.new()
 var _floor_material := ShaderMaterial.new()
@@ -37,11 +45,20 @@ func _init() -> void:
 	_add_rig()
 	_add_lamps()
 	_add_things()
+	_eye.environment = environment.duplicate()
+	_eye.environment.glow_enabled = false
+	_rest()
+
+
+func _rest() -> void:
+	var on := awake and mirror_size > 0.0
+	_mirror.render_target_update_mode = SubViewport.UPDATE_ALWAYS if on else SubViewport.UPDATE_DISABLED
+	_floor_material.set_shader_parameter("shine", 1.0 if mirror_size > 0.0 else 0.0)
 
 
 func _process(_dt: float) -> void:
 	var camera := get_viewport().get_camera_3d()
-	if camera:
+	if camera and awake and mirror_size > 0.0:
 		reflect(camera)
 
 
@@ -49,7 +66,7 @@ func _process(_dt: float) -> void:
 ## is upside down, which the floor's shader knows.
 func reflect(camera: Camera3D) -> void:
 	var window := get_viewport().get_visible_rect().size
-	var wanted := Vector2i(get_tree().root.size) / 2
+	var wanted := Vector2i(Vector2(get_tree().root.size) * mirror_size)
 	if _mirror.size != wanted and window.x > 0:
 		_mirror.size = wanted
 	var t := camera.global_transform
@@ -63,13 +80,13 @@ func reflect(camera: Camera3D) -> void:
 
 
 ## A ship on its cradle, turned by `turn` degrees; 0 looks out of the hall.
-func park(model: ShipModel, id: String, at: Vector3, turn: float) -> Node3D:
+func stand(model: ShipModel, id: String, at: Vector3, turn: float) -> Node3D:
 	var fit: Dictionary = Boarding.FIT[id]
-	var stand := Node3D.new()
-	stand.position = at
-	stand.rotation.y = deg_to_rad(turn)
+	var holder := Node3D.new()
+	holder.position = at
+	holder.rotation.y = deg_to_rad(turn)
 	model.position.y = -fit.deck + 0.25
-	stand.add_child(model)
+	holder.add_child(model)
 	var k := MeshKit.new()
 	k.mirror = true
 	for hold: Vector3 in fit.holds:
@@ -80,9 +97,8 @@ func park(model: ShipModel, id: String, at: Vector3, turn: float) -> Node3D:
 		_box(k, top + Vector3(0, -0.05, 0), Vector3(0.8, 0.18, 1.3), Color("ff781f"))
 		_box(k, foot + Vector3(0, 0.14, 0.8), Vector3(1.4, 0.28, 3.0), NAVY)
 	k.mirror = false
-	_show(k.commit(), stand)
-	add_child(stand)
-	return stand
+	_show(k.commit(), holder)
+	return holder
 
 
 ## Someone who works here. `doing` is "stand", "point", "kneel" or "tablet".
@@ -119,25 +135,29 @@ func add_crew(at: Vector3, turn: float, doing: String, accent := Color("ffb02e")
 
 
 ## A welder's spark: a hard white point, its light, and drops of hot metal.
-func add_sparks(at: Vector3) -> void:
+func add_sparks(at: Vector3) -> Node3D:
+	var place := Node3D.new()
+	place.position = at
+	add_child(place)
 	var light := OmniLight3D.new()
-	light.position = at + Vector3(0, 0.2, 0)
+	light.position = Vector3(0, 0.2, 0)
 	light.light_color = Color(0.75, 0.88, 1.0)
 	light.light_energy = 5.0
 	light.omni_range = 9.0
-	add_child(light)
+	place.add_child(light)
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 5
 	var k := MeshKit.new()
-	_box(k, at, Vector3.ONE * 0.16, Color(1.6, 1.8, 2.0), true)
+	_box(k, Vector3.ZERO, Vector3.ONE * 0.16, Color(1.6, 1.8, 2.0), true)
 	for n in 46:
 		var way := Vector3(rng.randfn(), rng.randf_range(0.0, 2.0), rng.randfn()).normalized() * rng.randf_range(1.5, 4.0)
 		var t := rng.randf_range(0.05, 0.75)
-		var p := func(time: float) -> Vector3: return at + way * time + Vector3(0, -4.9 * time * time, 0)
+		var p := func(time: float) -> Vector3: return way * time + Vector3(0, -4.9 * time * time, 0)
 		var a: Vector3 = p.call(t)
-		if a.y > 0.03:
+		if a.y > 0.03 - at.y:
 			k.beam(a, p.call(t + 0.035), 0.025, Color(1.5, 0.95, 0.45), true)
-	_show(k.commit(), self, 3.0)
+	_show(k.commit(), place, 3.0)
+	return place
 
 
 # Building ---------------------------------------------------------------------------
@@ -306,7 +326,6 @@ func _add_floor() -> void:
 		_floor_material.set_shader_parameter("textured", true)
 		_floor_material.set_shader_parameter("surface", Style.texture("hull"))
 	_mirror.msaa_3d = Viewport.MSAA_2X
-	_mirror.render_target_update_mode = SubViewport.UPDATE_ALWAYS
 	_mirror.add_child(_eye)
 	_eye.cull_mask = 0xFFFFF & ~(1 << (FLOOR_LAYER - 1))
 	add_child(_mirror)

@@ -1,9 +1,12 @@
 #!/usr/bin/env python3
-"""Synthesise the game's sound effects into ../sounds/*.wav (mono, 16-bit, 44.1 kHz).
+"""Synthesise the game's sound effects into ../sounds/*.wav (mono, 16-bit, 44.1 kHz),
+and the music of the menus into ../sounds/music_*.ogg.
 
 Deterministic: every sound seeds its own generator from SEED and its name.
 """
 import os
+import subprocess
+import sys
 import wave
 import zlib
 
@@ -328,21 +331,33 @@ def go():
 
 
 def ui_move():
-    return finish(note(0.05, 1250, (1, 0.2), 0.002, 0.009), -10.0)
+    """A soft tick, like a well made switch."""
+    r = rng("ui_move")
+    t = times(0.06)
+    y = 0.8 * tone(sweep(t, 620, 420, 0.01), (1, 0.12)) * np.exp(-t / 0.009)
+    y += 0.25 * noise(r, len(t), 1500, 5200, 2) * np.exp(-t / 0.003)
+    return finish(y, -12.0, fout=0.02)
 
 
 def ui_accept():
-    y = np.zeros(len(times(0.2)))
-    place(y, note(0.09, 523.25, (1, 0.4, 0.15), decay=0.07, release=0.025, detune=0.003), 0.0)
-    place(y, note(0.13, 783.99, (1, 0.4, 0.15), decay=0.07, release=0.03, detune=0.003), 0.068)
-    return finish(y)
+    """A deeper press with a short warm ring."""
+    r = rng("ui_accept")
+    y = np.zeros(len(times(0.42)))
+    t = times(0.09)
+    place(y, 0.9 * tone(sweep(t, 240, 130, 0.02), (1, 0.2)) * np.exp(-t / 0.022) + 0.2 * noise(r, len(t), 900, 4200, 2) * np.exp(-t / 0.004), 0.0)
+    place(y, 0.34 * note(0.38, 587.33, (1, 0.12, 0.05), decay=0.13, release=0.08, detune=0.002), 0.012)
+    place(y, 0.24 * note(0.36, 880.0, (1, 0.1), decay=0.12, release=0.08, detune=0.002), 0.03)
+    return finish(y, fout=0.08)
 
 
 def ui_back():
-    y = np.zeros(len(times(0.16)))
-    place(y, note(0.075, 440.0, (1, 0.35, 0.1), decay=0.06, release=0.02), 0.0)
-    place(y, note(0.10, 293.66, (1, 0.35, 0.1), decay=0.06, release=0.025), 0.058)
-    return finish(y)
+    """The same press, going down."""
+    r = rng("ui_back")
+    y = np.zeros(len(times(0.34)))
+    t = times(0.09)
+    place(y, 0.8 * tone(sweep(t, 200, 110, 0.02), (1, 0.2)) * np.exp(-t / 0.022) + 0.15 * noise(r, len(t), 700, 3000, 2) * np.exp(-t / 0.004), 0.0)
+    place(y, 0.26 * note(0.30, 440.0, (1, 0.12), decay=0.10, release=0.08, detune=0.002), 0.012)
+    return finish(y, fout=0.08)
 
 
 def jingle(dur, notes):
@@ -563,8 +578,146 @@ def write(name, x):
         w.writeframes(pcm.tobytes())
 
 
+# ---------- music of the menus ----------
+# Four layers of one piece that run together: 16 bars, one chord to four bars.
+
+BEAT = 60 / 88
+BAR = 4 * BEAT
+LONG = 16 * BAR
+CHORDS = [(38, (57, 62, 65, 69, 76)), (34, (58, 62, 65, 69, 74)), (31, (58, 62, 65, 67, 74)), (33, (57, 62, 64, 69, 76))]  # D minor, B flat, G minor, A
+
+
+def hertz(key):
+    return 440.0 * 2 ** ((key - 69) / 12)
+
+
+def blank():
+    return np.zeros((2, int(round(LONG * SR))))
+
+
+def add(buf, x, at, pan=0.0, amp=1.0):
+    """Adds a mono sound that may run over the end into the start."""
+    i = np.arange(len(x)) + int(round(at * SR))
+    for side, gain in enumerate((np.sqrt(0.5 - pan / 2), np.sqrt(0.5 + pan / 2))):
+        np.add.at(buf[side], i % buf.shape[1], x * gain * amp)
+
+
+def hall(buf, name, seconds=3.2, wet=0.35, dull=3800):
+    """A large room, computed all the way round so that the loop has no seam."""
+    n = buf.shape[1]
+    out = buf.copy()
+    for side in range(2):
+        r = rng(name + str(side))
+        t = times(seconds * 1.6)
+        ir = shape(r.standard_normal(len(t)), 120, dull, 2) * np.exp(-t * 6.9 / seconds) * np.minimum(1, t / 0.02)
+        ir /= np.sqrt(np.sum(ir ** 2))
+        whole = np.zeros(n)
+        whole[:len(ir)] = ir
+        out[side] += wet * np.fft.irfft(np.fft.rfft(buf[side]) * np.fft.rfft(whole), n)
+    return out
+
+
+def swell(length, rise, fall):
+    t = times(length)
+    return np.sin(np.pi / 2 * np.clip(t / rise, 0, 1)) ** 2 * np.sin(np.pi / 2 * np.clip((length - t) / fall, 0, 1)) ** 2
+
+
+def music_calm():
+    y = blank()
+    r = rng("calm")
+    for c, (low, keys) in enumerate(CHORDS):
+        at = c * 4 * BAR - 1.2
+        length = 4 * BAR + 2.6
+        t = times(length)
+        e = swell(length, 2.4, 2.6)
+        for k, key in enumerate(keys[:4]):
+            for voice in range(3):
+                f = hertz(key) * (1 + 0.0016 * (voice - 1) + 0.0006 * np.sin(2 * np.pi * (0.13 + 0.05 * voice) * t + k))
+                bright = 0.5 + 0.35 * np.sin(2 * np.pi * t / (4 * BAR) + k)
+                x = tone(f, (1, 0.42)) + bright * tone(f, (0, 0, 0.24, 0.15, 0.10, 0.06))
+                add(y, x * e, at, (voice - 1) * 0.8, 0.055)
+        add(y, tone(hertz(low) + 0 * t, (1, 0.35, 0.10)) * e, at, 0, 0.20)
+        # A few high notes, far away
+        for n, beat in enumerate((2, 5.5, 9, 12.5)):
+            key = keys[(n * 2 + c) % len(keys)] + 12
+            ring = times(3.0)
+            x = np.sin(2 * np.pi * hertz(key) * ring) * np.exp(-ring / 0.9) + 0.25 * np.sin(2 * np.pi * hertz(key) * 2.001 * ring) * np.exp(-ring / 0.35)
+            add(y, x * np.minimum(1, ring / 0.006), c * 4 * BAR + beat * BEAT, r.uniform(-0.6, 0.6), 0.055)
+    return hall(y, "calm", 4.5, 0.55, 3200)
+
+
+def music_pulse():
+    y = blank()
+    for bar in range(16):
+        low, keys = CHORDS[bar // 4]
+        for step in range(16):
+            at = bar * BAR + step * BEAT / 4
+            if step % 2 == 0:
+                t = times(0.32)
+                hard = 1.0 if step % 8 == 0 else 0.62
+                add(y, tone(hertz(low) + 0 * t, (1, 0.6, 0.35, 0.18, 0.08)) * np.exp(-t / 0.11) * np.minimum(1, t / 0.004), at, 0, 0.26 * hard)
+            t = times(0.5)
+            key = keys[(step * 3 + bar) % 5] + 12
+            loud = (0.35 + 0.65 * abs(np.sin(np.pi * (bar * 16 + step) / 64))) * (1.0 if step % 4 == 0 else 0.6)
+            add(y, tone(hertz(key) + 0 * t, (1, 0.25, 0.1)) * np.exp(-t / 0.10) * np.minimum(1, t / 0.003), at, 0.6 * np.sin(step * 1.7), 0.05 * loud)
+    return hall(y, "pulse", 2.2, 0.28, 4200)
+
+
+def music_drums():
+    y = blank()
+    r = rng("drums")
+    def deep(power):
+        t = times(1.2)
+        return power * (tone(sweep(t, 105, 44, 0.05), (1, 0.4)) * np.exp(-t / 0.26) + 0.35 * noise(r, len(t), 60, 900, 2) * np.exp(-t / 0.05))
+    def tick(power):
+        t = times(0.07)
+        return power * noise(r, len(t), 5200, 12000, 2) * np.exp(-t / 0.012)
+    for bar in range(16):
+        for beat, power in ((0, 1.0), (1.5, 0.55), (2.75, 0.45), (3.5 if bar % 2 else 2, 0.6)):
+            add(y, deep(power), bar * BAR + beat * BEAT, 0, 0.5)
+        if bar % 4 == 3:
+            for n in range(6):
+                add(y, deep(0.25 + 0.09 * n), bar * BAR + (2.5 + n * 0.25) * BEAT, 0.3 * (-1) ** n, 0.5)
+        for step in range(16):
+            add(y, tick(0.9 if step % 4 == 2 else 0.4), bar * BAR + step * BEAT / 4, 0.35 * (-1) ** step, 0.10)
+    return hall(y, "drums", 1.8, 0.30, 5000)
+
+
+def music_hall():
+    """The hangar itself: air, a low hum, and now and then something far off."""
+    y = blank()
+    r = rng("hall")
+    n = y.shape[1]
+    t = np.arange(n) / SR
+    whole = lambda f: round(f * LONG) / LONG  # so that it fits the loop
+    for side in range(2):
+        y[side] += 0.10 * shape(r.standard_normal(n), 60, 420, 2) * (1 + 0.3 * np.sin(2 * np.pi * t * 2 / LONG + side))
+        y[side] += 0.05 * np.sin(2 * np.pi * whole(50) * t) + 0.03 * np.sin(2 * np.pi * whole(100.3) * t + side)
+    for _ in range(9):
+        x = times(1.6)
+        base = r.uniform(180, 420)
+        clank = sum(np.sin(2 * np.pi * base * m * x) * np.exp(-x / d) * a for m, d, a in ((1, 0.35, 1), (2.76, 0.2, 0.6), (5.4, 0.1, 0.4)))
+        add(y, clank * np.minimum(1, x / 0.002), r.uniform(0, LONG), r.uniform(-0.8, 0.8), r.uniform(0.015, 0.05))
+    return hall(y, "far", 5.0, 0.9, 2200)
+
+
+MUSIC = [music_calm, music_pulse, music_drums, music_hall]
+
+
+def write_music(name, x):
+    """Needs ffmpeg."""
+    x = x / np.max(np.abs(x)) * 0.8
+    pcm = np.round(x.T * 32767).astype("<i2").tobytes()
+    subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-f", "s16le", "-ar", str(SR), "-ac", "2", "-i", "-",
+                    "-c:a", "libvorbis", "-q:a", "4", os.path.join(OUT, name + ".ogg")], input=pcm, check=True)
+
+
 if __name__ == "__main__":
     os.makedirs(OUT, exist_ok=True)
+    wanted = sys.argv[1:]  # names, or nothing for all
     for fn in SOUNDS:
-        write(fn.__name__, fn())
-    print("wrote %d files to %s" % (len(SOUNDS), os.path.normpath(OUT)))
+        if not wanted or fn.__name__ in wanted:
+            write(fn.__name__, fn())
+    for fn in MUSIC:
+        if not wanted or fn.__name__ in wanted:
+            write_music(fn.__name__, fn())

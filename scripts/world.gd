@@ -11,7 +11,6 @@ var glow := true:
 		view.environment.glow_enabled = value
 
 var _built := {}
-var _aside: MapView ## the map of a match that goes on after a look at the menus
 
 
 func _init() -> void:
@@ -20,7 +19,6 @@ func _init() -> void:
 
 ## `seed_value` and `start` (in whole-world metres) make the same land for everyone in a race.
 func use(map: String, seed_value := randi() % 1000000, start: Variant = null) -> void:
-	backdrop(false)
 	if arena and arena.map == map:
 		return
 	if view:
@@ -42,30 +40,6 @@ func use(map: String, seed_value := randi() % 1000000, start: Variant = null) ->
 	glow = glow
 
 
-## Puts the empty sky of the menus in place of the map, which is kept as it is, or
-## brings the map back.
-func backdrop(on: bool) -> void:
-	if on == (_aside != null):
-		return
-	if on:
-		if not _built.has("relay"):
-			var solid := Arena.new("relay")
-			_built.relay = [solid, SpaceView.new(solid)]
-		_aside = view
-		view = _built.relay[1]
-	else:
-		view = _aside
-		_aside = null
-	var other: MapView = _aside if on else _built.relay[1]
-	if other != view:
-		remove_child(other)
-		add_child(view)
-	view.show_arena(not on)
-	if on:
-		view.show_gates(false)
-	glow = glow
-
-
 func _show_land(land: Surface, eye: Vector3) -> void:
 	land.set_detailed(Style.realistic)
 	var drawn: SurfaceView = SurfaceView.make(land)
@@ -78,11 +52,6 @@ func _show_land(land: Surface, eye: Vector3) -> void:
 
 ## Draws the same place again after the style has changed.
 func restyle(eye: Vector3) -> void:
-	if _aside:
-		backdrop(false)
-		restyle(eye)
-		backdrop(true)
-		return
 	for pair: Array in _built.values():
 		pair[1].queue_free()
 	_built.clear()
@@ -102,5 +71,3 @@ func _notification(what: int) -> void:
 		for pair: Array in _built.values():
 			if is_instance_valid(pair[1]) and not pair[1].is_inside_tree():
 				pair[1].free()
-		if is_instance_valid(_aside) and not _aside.is_queued_for_deletion() and not _aside.is_inside_tree():
-			_aside.free()

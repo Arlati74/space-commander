@@ -2,7 +2,7 @@ class_name ScoreTable
 extends Control
 ## The best ten pilots on one map, and the player's own place below them.
 
-const ROW := 52.0
+const ROW := 64.0
 
 var kind := ""
 var map := ""
@@ -13,7 +13,6 @@ var _settings: GameSettings
 func _init(scores: Scores, settings: GameSettings) -> void:
 	_scores = scores
 	_settings = settings
-	size = Vector2(1090, 740)
 	mouse_filter = MOUSE_FILTER_IGNORE
 	scores.arrived.connect(func(_board: String) -> void: queue_redraw())
 
@@ -25,58 +24,54 @@ func show_board(what: String, where: String) -> void:
 
 
 func _draw() -> void:
-	draw_style_box(Ui.box(Ui.PANEL), Rect2(Vector2.ZERO, size))
 	if kind == "":
 		return
 	var known := _scores.look_at("%s:%s" % [kind, Maps.course(map) if kind == "lap" else map])
-	draw_string(Ui.TITLE, Vector2(30 + _lean(62), 62), Maps.title(map) if kind == "lap" else Planets.title(map), HORIZONTAL_ALIGNMENT_LEFT, 600, 54, Ui.WHITE)
-	draw_string(Ui.STRONG, Vector2(660 + _lean(62), 58), Scores.KINDS[kind], HORIZONTAL_ALIGNMENT_RIGHT, 300, 32, Ui.ORANGE)
+	Look.write(self, Look.nice(Maps.title(map) if kind == "lap" else Planets.title(map)), Rect2(0, 0, size.x * 0.6, 70), 54, Look.TEXT, Look.HEAD)
+	Look.write(self, Look.sentence(Scores.KINDS[kind]), Rect2(size.x * 0.6, 8, size.x * 0.4, 60), 28, Look.MUTE, Look.BODY, 2)
 	var best := _scores.own(kind, map)
 	if known.is_empty() or known.failed:
-		_say("LOADING..." if known.is_empty() else "NO CONNECTION TO THE LEADERBOARDS RIGHT NOW")
+		_say("Loading..." if known.is_empty() else "No connection to the leaderboards right now")
 		if best > 0.0:
-			_row(10, "", "YOUR BEST", best, Ui.ORANGE)
+			_row(10, "", "Your best", best, Look.TEXT)
 		return
 	if known.top.is_empty():
-		_say("NOBODY YET. BE THE FIRST!")
+		_say("Nobody yet. Be the first!")
 	for i: int in known.top.size():
 		var row: Dictionary = known.top[i]
 		if row.me:
 			_mark(i)
-		_row(i, "%d" % row.rank, row.name.to_upper(), row.value, Ui.ORANGE if row.me else Ui.WHITE if i < 3 else Ui.ICE)
+		_row(i, "%d" % row.rank, row.name, row.value, Look.TEXT)
 	var shown: bool = known.top.any(func(row: Dictionary) -> bool: return row.me)
 	if shown:
 		return
-	draw_line(Vector2(40 + _lean(618), 618), Vector2(930 + _lean(618), 618), Color(Ui.DIM, 0.5), 2.0)
 	if known.me:
 		_mark(10)
-		_row(10, "%d" % known.me.rank, _settings.username.to_upper(), known.me.value, Ui.ORANGE)
+		_row(10, "%d" % known.me.rank, _settings.username, known.me.value, Look.TEXT)
 	elif best > 0.0:
-		_row(10, "", "YOUR BEST" if _settings.share_scores else "YOUR BEST, NOT SHARED", best, Ui.ORANGE)
+		_row(10, "", "Your best" if _settings.share_scores else "Your best, not shared", best, Look.TEXT)
 	else:
-		_row(10, "", "YOU HAVE NO %s HERE YET" % {"score": "SCORE", "run": "RUN", "lap": "LAP"}[kind], 0.0, Ui.DIM)
-
-
-## The panel's own slant.
-func _lean(y: float) -> float:
-	return (size.y - y) * 0.143
+		_row(10, "", "You have no %s here yet" % {"score": "score", "run": "run", "lap": "lap"}[kind], 0.0, Look.MUTE)
 
 
 func _say(text: String) -> void:
-	draw_string(Ui.STRONG, Vector2(40 + _lean(340), 340), text, HORIZONTAL_ALIGNMENT_CENTER, 910, 38, Ui.DIM)
+	Look.write(self, text, Rect2(0, size.y * 0.42, size.x, 60), 34, Look.MUTE, Look.BODY, 1)
 
 
 func _line(i: int) -> float:
-	return 124.0 + i * ROW + (14.0 if i == 10 else 0.0)
+	var row := minf(ROW, (size.y - 100.0) / 11.4)
+	return 88.0 + i * row + (row * 0.4 if i == 10 else 0.0)
 
 
 func _mark(i: int) -> void:
-	draw_style_box(Ui.box(Ui.PANEL_LIGHT), Rect2(26 + _lean(_line(i)), _line(i) - 37, 920, 48))
+	draw_style_box(Look.plate(Look.LIGHT), Rect2(-14, _line(i), size.x + 28, _line(1) - _line(0)))
 
 
 func _row(i: int, rank: String, title: String, value: float, color: Color) -> void:
 	var y := _line(i)
-	draw_string(Ui.TITLE, Vector2(40 + _lean(y), y), rank, HORIZONTAL_ALIGNMENT_RIGHT, 70, 36, color)
-	draw_string(Ui.STRONG, Vector2(144 + _lean(y), y), title, HORIZONTAL_ALIGNMENT_LEFT, 500, 36, color)
+	var tall := _line(1) - _line(0)
+	draw_rect(Rect2(0, y, size.x, 1), Color(1, 1, 1, 0.08))
+	Look.write(self, rank, Rect2(0, y, 44, tall), 28, color if i < 3 else Look.MUTE, Look.BOLD, 2)
+	Look.write(self, title, Rect2(76, y, size.x - 400, tall), 29, color, Look.BOLD if i < 3 else Look.BODY)
 	if value > 0.0:
-		draw_string(Ui.STRONG, Vector2(640 + _lean(y), y), Scores.text_of(kind, value), HORIZONTAL_ALIGNMENT_RIGHT, 290, 36, color)
+		Look.write(self, Scores.text_of(kind, value), Rect2(size.x - 300, y, 300, tall), 29, color, Look.BOLD, 2)

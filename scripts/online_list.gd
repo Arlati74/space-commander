@@ -3,17 +3,23 @@ extends Control
 ## Who is online and what they are doing, on the title page. Draws nothing
 ## without a connection.
 
-const ROW := 62.0
-const ROWS := 6
+const ROW := 70.0
+const ROWS := 5
 
 var _online: Online
 
 
 func _init(online: Online) -> void:
 	_online = online
-	size = Vector2(440, 92 + ROWS * ROW + 40)
+	size = Vector2(380, 92 + ROWS * ROW + 50)
 	mouse_filter = MOUSE_FILTER_IGNORE
 	online.changed.connect(queue_redraw)
+
+
+## "In an open lobby", or "Duel, Shattered Dome".
+static func _words(p: Dictionary) -> String:
+	var parts := Online.words(p.doing, p.place).split(": ")
+	return Look.sentence(parts[0]) + (", " + Look.nice(parts[1]) if parts.size() > 1 else "")
 
 
 func _draw() -> void:
@@ -24,19 +30,18 @@ func _draw() -> void:
 	var shown := _online.pilots.filter(func(p: Dictionary) -> bool: return p.id == _online.you) + others
 	shown = shown.slice(0, ROWS)
 	var more := _online.count - shown.size()
-	var note := "AND %d MORE" % more if more > 0 else "NOBODY ELSE RIGHT NOW" if seen and others.is_empty() else ""
+	var note := "and %d more" % more if more > 0 else "Nobody else right now" if seen and others.is_empty() else ""
 	if not seen:
-		note = ("%s.  " % note if note else "") + "YOU ARE HIDDEN"
-	var tall := 74 + shown.size() * ROW + (40 if note else 6)
-	draw_style_box(Ui.box(Ui.PANEL), Rect2(-tall * Ui.SLANT * 0.5, 0, size.x, tall)) # the top stays in place, however long it is
-	var lean := func(y: float) -> float: return -y * Ui.SLANT
-	draw_circle(Vector2(36 + lean.call(38), 38), 8, Hud.FRIEND)
-	draw_string(Ui.TITLE, Vector2(58 + lean.call(50), 51), "%d ONLINE" % _online.count, HORIZONTAL_ALIGNMENT_LEFT, 340, 40, Ui.WHITE)
-	var y := 74.0
+		note = ("%s.  " % note if note else "") + "You are hidden"
+	var tall := 92 + shown.size() * ROW + (44 if note else 4)
+	draw_style_box(Look.plate(Color(0.035, 0.055, 0.095, 0.78), 8, Color(1, 1, 1, 0.08), 1), Rect2(0, 0, size.x, tall))
+	draw_circle(Vector2(36, 46), 7, Look.GOOD, true, -1, true)
+	Look.write(self, "%d online" % _online.count, Rect2(58, 16, 290, 60), 30, Look.TEXT, Look.BOLD)
+	var y := 84.0
 	for p: Dictionary in shown:
 		var me: bool = p.id == _online.you
-		draw_string(Ui.STRONG, Vector2(30 + lean.call(y + 25), y + 26), p.name.to_upper(), HORIZONTAL_ALIGNMENT_LEFT, 370, 30, Ui.ORANGE if me else Ui.WHITE)
-		draw_string(Ui.STRONG, Vector2(30 + lean.call(y + 49), y + 50), "YOU" if me else Online.words(p.doing, p.place), HORIZONTAL_ALIGNMENT_LEFT, 370, 22, Ui.ICE)
+		Look.write(self, p.name, Rect2(28, y, size.x - 56, 34), 26, Look.TEXT, Look.BOLD)
+		Look.write(self, "You" if me else _words(p), Rect2(28, y + 31, size.x - 56, 28), 21, Look.MUTE)
 		y += ROW
 	if note:
-		draw_string(Ui.STRONG, Vector2(30 + lean.call(y + 22), y + 22), note, HORIZONTAL_ALIGNMENT_LEFT, 370, 22, Ui.DIM)
+		Look.write(self, note, Rect2(28, y - 2, size.x - 56, 34), 21, Look.FAINT)

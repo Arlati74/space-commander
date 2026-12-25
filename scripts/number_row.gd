@@ -8,7 +8,7 @@ var _typing := false ## the next digit joins the last one, if it fits
 
 func _init(settings: GameSettings) -> void:
 	_settings = settings
-	super("NUMBER", func() -> String: return str(_settings.number) if _settings.number > 0 else "OFF")
+	super("Number on the hull", func() -> String: return str(_settings.number) if _settings.number > 0 else "None")
 	rapid = true
 	focus_exited.connect(func() -> void: _typing = false)
 

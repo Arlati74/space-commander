@@ -9,7 +9,8 @@ var _shown := 0.0
 
 func _init(text: String) -> void:
 	title = text
-	custom_minimum_size = Vector2(440, 44)
+	custom_minimum_size = Vector2(440, 40)
+	size = custom_minimum_size
 	mouse_filter = MOUSE_FILTER_IGNORE
 
 
@@ -20,16 +21,10 @@ func _process(dt: float) -> void:
 
 
 func _draw() -> void:
-	draw_string(Ui.STRONG, Vector2(0, 30), title, HORIZONTAL_ALIGNMENT_LEFT, -1, 27, Ui.DIM)
-	var cells := 10
-	for i in cells:
-		var x := 170.0 + i * 27.0
-		var fill := clampf(_shown * cells - i, 0.0, 1.0)
-		_cell(x, 1.0, Color(1, 1, 1, 0.10))
-		if fill > 0.04:
-			_cell(x, fill, Ui.ORANGE)
-
-
-func _cell(x: float, fill: float, color: Color) -> void:
-	var w := 22.0 * fill
-	draw_colored_polygon(PackedVector2Array([Vector2(x + 5, 10), Vector2(x + 5 + w, 10), Vector2(x + w, 34), Vector2(x, 34)]), color)
+	const FROM := 170.0
+	Look.write(self, title, Rect2(0, 0, FROM - 10, size.y), 25, Look.MUTE)
+	var wide := size.x - FROM
+	var y := size.y * 0.5 - 4
+	draw_style_box(Look.plate(Color(1, 1, 1, 0.14), 4), Rect2(FROM, y, wide, 8))
+	if _shown > 0.02:
+		draw_style_box(Look.plate(Look.TEXT, 4), Rect2(FROM, y, wide * _shown, 8))

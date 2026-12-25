@@ -5,7 +5,7 @@ extends RefCounted
 const PATH := "user://settings.cfg"
 const SAVED: Array[String] = ["sensitivity", "invert_y", "fov", "cockpit_view", "chase_follow", "show_fps", "fullscreen",
 	"volume", "render_scale", "antialias", "bloom", "pip", "mouse_deadzone", "stick_deadzone",
-	"stick_sensitivity", "look_sensitivity", "frame_rate", "skins", "won_skins", "colors", "invert_stick", "set_throttle", "key_throttle", "mouse_rolls", "rumble", "pad_layout", "show_help", "ship", "guns", "skill", "level", "wingmen", "username", "best_run", "best_score", "number", "realistic", "launch_scene", "share_scores", "show_online", "pilot_key"]
+	"stick_sensitivity", "look_sensitivity", "frame_rate", "skins", "won_skins", "colors", "invert_stick", "set_throttle", "key_throttle", "mouse_rolls", "rumble", "pad_layout", "show_help", "ship", "guns", "skill", "level", "wingmen", "last_mode", "last_map", "foe", "music", "username", "best_run", "best_score", "number", "realistic", "launch_scene", "share_scores", "show_online", "pilot_key"]
 
 const FRAME_RATES: Array[int] = [60, 120, 144, 165, 240, 0]
 
@@ -20,6 +20,7 @@ var chase_follow := 0.5 ## how strictly the view from behind turns with the ship
 var show_fps := false
 var fullscreen := true
 var volume := 0.8
+var music := 0.6 ## in the menus
 var render_scale := 1.0 ## 3D resolution as a share of the window
 var antialias := 2 ## Viewport.MSAA value
 var bloom := true
@@ -62,6 +63,9 @@ var guns: Array[String] = ["pulse", "pulse", "pulse", "pulse"]
 var skill := "rookie"
 var level := Mission.LEVEL ## of the last mission flown alone, and how many wingmen came along
 var wingmen := 2
+var foe := "random" ## the ship the AI flies in a duel
+var last_mode := "duel" ## what was flown last, for the quick play button: duel, mission, low or free
+var last_map := "random"
 var won_skins: Array[String] = [] ## decals won from the best opponents
 var trying := "" ## a decal still to be won that is being looked at on the paint page; not saved
 var path := PATH
@@ -152,6 +156,13 @@ func load_file() -> void:
 	render_scale = clampf(render_scale, 0.5, 1.0)
 	antialias = clampi(antialias, 0, 2)
 	volume = clampf(volume, 0.0, 1.0)
+	music = clampf(music, 0.0, 1.0)
+	if foe not in ShipStats.IDS:
+		foe = "random"
+	if last_mode not in ["duel", "mission", "low", "free"]:
+		last_mode = "duel"
+	if last_map not in (Planets.IDS if last_mode == "low" else Maps.IDS):
+		last_map = Planets.RANDOM if last_mode == "low" else "random"
 
 
 ## The game was once called Winter Game, and its settings were kept under that name.
@@ -316,6 +327,11 @@ func skin(ship_id: String) -> Dictionary:
 ## As on the paint page, where decals that are not won yet can be looked at.
 func shown_skin(ship_id: String) -> Dictionary:
 	return Skins.look(Skins.find(ship_id, trying if trying else skins[ship_id]), colors[ship_id], number)
+
+
+## The three colours that decal has by itself.
+func shown_own(ship_id: String) -> Array:
+	return Skins.find(ship_id, trying if trying else skins[ship_id]).swatch
 
 
 func owns_skin(ship_id: String, id: String) -> bool:

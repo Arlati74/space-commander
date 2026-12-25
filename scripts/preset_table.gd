@@ -9,25 +9,25 @@ var _controls: Controls
 
 func _init(controls: Controls) -> void:
 	_controls = controls
-	size = Vector2(1090, 640)
+	size = Vector2(1010, 600)
 	mouse_filter = MOUSE_FILTER_IGNORE
 
 
 func _draw() -> void:
-	draw_style_box(Ui.box(Ui.PANEL), Rect2(Vector2.ZERO, size))
 	var c := _controls
-	_row(0, "", ["CONTROLLER", "KEYBOARD AND MOUSE"], Ui.ORANGE)
-	var rows := [["TURN", "turn_hint"], ["ROLL", "roll_hint"], ["FORWARD / BACK", "pair_hint", "forward", "back"],
-		["STRAFE", "pair_hint", "left", "right"], ["UP / DOWN", "pair_hint", "up", "down"], ["FIRE", "hint", "fire"],
-		["BOOST", "hint", "boost"], ["BRAKE", "hint", "brake"], ["COUPLED ON / OFF", "hint", "couple"], ["LOOK AROUND", "look_hint"]]
+	_row(0, "", ["Controller", "Keyboard and mouse"], Look.BOLD)
+	var rows := [["Turn", "turn_hint"], ["Roll", "roll_hint"], ["Forward, back", "pair_hint", "forward", "back"],
+		["Strafe", "pair_hint", "left", "right"], ["Up, down", "pair_hint", "up", "down"], ["Fire", "hint", "fire"],
+		["Boost", "hint", "boost"], ["Brake", "hint", "brake"], ["Coupled on, off", "hint", "couple"], ["Look around", "look_hint"]]
 	for i in rows.size():
-		var hints := [true, false].map(func(pad: bool) -> String: return c.callv(rows[i][1], rows[i].slice(2) + [pad]))
-		_row(i + 1, rows[i][0], hints, Ui.WHITE)
+		var hints := [true, false].map(func(pad: bool) -> String: return Look.nice(c.callv(rows[i][1], rows[i].slice(2) + [pad])))
+		_row(i + 1, rows[i][0], hints, Look.BODY)
 
 
-func _row(i: int, title: String, values: Array, color: Color) -> void:
-	var y := 58.0 + i * ROW
-	var lean := (size.y - y) * 0.143 # the panel's own slant
-	draw_string(Ui.STRONG, Vector2(20 + lean, y), title, HORIZONTAL_ALIGNMENT_LEFT, 230, 28, Ui.DIM)
-	draw_string(Ui.STRONG, Vector2(260 + lean, y), values[0], HORIZONTAL_ALIGNMENT_LEFT, 370, 28, color)
-	draw_string(Ui.STRONG, Vector2(640 + lean, y), values[1], HORIZONTAL_ALIGNMENT_LEFT, 350, 28, color)
+func _row(i: int, title: String, values: Array, font: Font) -> void:
+	var y := 14.0 + i * ROW
+	if i > 0:
+		draw_rect(Rect2(0, y, size.x, 1), Color(1, 1, 1, 0.10))
+	Look.write(self, title, Rect2(0, y, 220, ROW), 25, Look.MUTE)
+	Look.write(self, values[0], Rect2(240, y, 370, ROW), 25, Look.TEXT, font)
+	Look.write(self, values[1], Rect2(640, y, size.x - 640, ROW), 25, Look.TEXT, font)
