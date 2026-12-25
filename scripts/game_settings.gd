@@ -5,7 +5,7 @@ extends RefCounted
 const PATH := "user://settings.cfg"
 const SAVED: Array[String] = ["sensitivity", "invert_y", "fov", "cockpit_view", "chase_follow", "show_fps", "fullscreen",
 	"volume", "render_scale", "antialias", "bloom", "pip", "mouse_deadzone", "stick_deadzone",
-	"stick_sensitivity", "look_sensitivity", "frame_rate", "skins", "won_skins", "colors", "invert_stick", "set_throttle", "key_throttle", "mouse_rolls", "vibration", "pad_layout", "show_help", "ship", "guns", "skill", "username", "best_run", "best_score", "number", "realistic", "launch_scene", "share_scores", "show_online", "pilot_key"]
+	"stick_sensitivity", "look_sensitivity", "frame_rate", "skins", "won_skins", "colors", "invert_stick", "set_throttle", "key_throttle", "mouse_rolls", "rumble", "pad_layout", "show_help", "ship", "guns", "skill", "username", "best_run", "best_score", "number", "realistic", "launch_scene", "share_scores", "show_online", "pilot_key"]
 
 const FRAME_RATES: Array[int] = [60, 120, 144, 165, 240, 0]
 
@@ -35,7 +35,7 @@ var invert_stick := true ## pull back to climb, as Star Citizen does on a contro
 var set_throttle := false ## controller throttle stays where it is put
 var key_throttle := false ## the same on the keyboard
 var mouse_rolls := false ## moving the mouse sideways rolls the ship instead of turning it
-var vibration := true
+var rumble := 1.0 ## how hard the controller shakes; 0 is off
 var pad_layout := "standard"
 var pad_binds: Dictionary = Controls.LAYOUTS["standard"].duplicate()
 var key_binds: Dictionary = Controls.KEYBOARD.duplicate()
@@ -90,6 +90,9 @@ func load_file() -> void:
 	if saved_colors is Dictionary:
 		for id: String in colors:
 			colors[id] = Paint.check(saved_colors.get(id))
+	# Until 0.44 rumble was only on or off.
+	if not file.has_section_key("game", "rumble") and file.get_value("game", "vibration", true) is bool and not file.get_value("game", "vibration", true):
+		rumble = 0.0
 	# Until 0.8.1 the left stick turned the ship.
 	var old_sticks: bool = not file.has_section_key("game", "right_stick_turns")
 	if old_sticks:
@@ -131,6 +134,7 @@ func load_file() -> void:
 	stick_deadzone = clampf(stick_deadzone, 0.0, 0.4)
 	stick_sensitivity = clampf(stick_sensitivity, 0.3, 1.5)
 	look_sensitivity = clampf(look_sensitivity, 0.3, 2.0)
+	rumble = clampf(rumble, 0.0, 1.0)
 	if frame_rate not in FRAME_RATES:
 		frame_rate = 120
 	if ship not in ShipStats.IDS:

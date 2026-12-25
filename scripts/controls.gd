@@ -172,8 +172,8 @@ func release_all() -> void:
 
 
 func rumble(weak: float, strong: float, seconds: float) -> void:
-	if using_pad and settings.vibration:
-		Input.start_joy_vibration(_device, weak, strong, seconds)
+	if using_pad and settings.rumble > 0.0:
+		Input.start_joy_vibration(_device, weak * settings.rumble, strong * settings.rumble, seconds)
 
 
 ## Two opposite actions on the keyboard alone, as -1..1.
