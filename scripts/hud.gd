@@ -207,7 +207,7 @@ func _pull_warning(mid: Vector2) -> void:
 	var late := strain >= 1.0
 	if late and fmod(Time.get_ticks_msec() / 1000.0, 0.5) > 0.36:
 		return
-	_text(Vector2(mid.x, 230), "TOO CLOSE - BOOST AWAY" if late else "STRONG GRAVITY  %d%%" % roundi(strain * 100.0), 44 if late else 34, Ui.RED if late else Ui.ORANGE, 0.5, Ui.STRONG)
+	_text(Vector2(mid.x, 230), "IT IS SUCKING YOU IN" if session.mission else "TOO CLOSE - BOOST AWAY" if late else "STRONG GRAVITY  %d%%" % roundi(strain * 100.0), 44 if late else 34, Ui.RED if late else Ui.ORANGE, 0.5, Ui.STRONG)
 
 
 ## Black bars, and how to skip.
@@ -1090,7 +1090,10 @@ func _hunger_warning(mid: Vector2) -> void:
 		_text(at, "BREAK AWAY TO THE SIDE" if lunging else "IT IS COMING FOR YOU" if at_me else "YOU ARE IN ITS WAY", 50 if lunging else 40, color, 0.5, Ui.STRONG)
 	var share := 1.0 if lunging else clampf(1.0 - m.mood_left / float(m.level.stalk), 0.0, 1.0)
 	_bar(mid.x - 190, at.y + 14, 380, 13, share, color)
-	_pointer(mid, mouth.origin, color, "JAWS")
+	var there := mouth * Vector3(0, 0, 170) # the middle of its head
+	var spot: Variant = _on_screen(there)
+	if spot == null or not Rect2(Vector2.ZERO, size).has_point(spot):
+		_pointer(mid, there, color, "JAWS")
 
 
 ## Someone is about to be shot at with the one gun that needs a single hit.
