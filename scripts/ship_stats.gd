@@ -98,4 +98,22 @@ static func by_id(ship_id: String) -> ShipStats:
 			]
 			s.eye = Vector3(0, 2.02, -6.6)
 			s.chase = Vector3(0, 8.6, 35.0)
+		"stinger": # what the alien carrier launches. Nobody can choose it
+			s.id = "stinger"
+			s.display_name = "ALIEN"
+			s.role = ""
+			s.blurb = ""
+			s.collision_radius = 6.0
+			s.cruise_speed = 142.0
+			s.boost_speed = 250.0
+			s.accel_forward = 52.0
+			s.turn_rate = Vector3(62.0, 46.0, 130.0)
+			s.turn_accel = Vector3(200.0, 160.0, 400.0)
+			s.hull = 46.0
+			s.shield = 0.0
+			s.gun_slots = [Vector3(-4.6, -0.2, -5.4), Vector3(4.6, -0.2, -5.4)]
+			s.bulk = [
+				AABB(Vector3(-1.4, -1.1, -4.5), Vector3(2.8, 2.4, 9.5)),
+				AABB(Vector3(-6.4, -0.8, -5.0), Vector3(12.8, 2.2, 8.0)),
+			]
 	return s

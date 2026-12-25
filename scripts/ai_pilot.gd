@@ -93,7 +93,7 @@ func think(duel: Duel, who: int, dt: float) -> ShipInput:
 		_dodge_left = rng.randf_range(0.6, 1.7)
 		_dodge = Vector3(rng.randf_range(-1, 1), rng.randf_range(-1, 1), 0).normalized()
 	var threatened := foe.flight.forward().dot(-to / distance) > 0.97 or me.since_hit < 1.0
-	var best := 220.0 if me.guns[0] == "scatter" else 380.0
+	var best := _best_range(me, foe)
 	input.thrust = Vector3(0, 0, clampf((distance - best) / 120.0, -0.7, 1.0))
 	input.thrust += _dodge * (1.0 if threatened else 0.45) * float(skill.dodge)
 	if _extend_left > 0.0:
@@ -124,6 +124,11 @@ func think(duel: Duel, who: int, dt: float) -> ShipInput:
 			_fired_for = 0.0
 			_rest_left = skill.rest
 	return input
+
+
+## Metres from which it likes to shoot.
+func _best_range(me: Fighter, _foe: Fighter) -> float:
+	return 220.0 if me.guns[0] == "scatter" else 380.0
 
 
 ## Looks for a place that can be reached in a straight line and sees the target. It tries

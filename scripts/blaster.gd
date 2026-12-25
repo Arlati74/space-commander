@@ -32,6 +32,12 @@ const ALL := {
 		"damage": 30.0, "rate": 3.0, "speed": 1500.0, "range": 2400.0, "spread": 0.0, "pellets": 1, "drain": 1.0,
 		"color": Color(0.35, 1.0, 0.30), "size": Vector3(1.3, 1.3, 26.0),
 	},
+	# What the alien fighters shoot with: slow enough to dodge.
+	"sting": {
+		"name": "STING", "blurb": "",
+		"damage": 4.0, "rate": 3.4, "speed": 430.0, "range": 1000.0, "spread": 0.3, "pellets": 1, "drain": 6.0,
+		"color": Color(0.35, 1.0, 0.62), "size": Vector3(0.6, 0.6, 5.0),
+	},
 }
 
 

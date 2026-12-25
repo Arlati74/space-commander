@@ -20,6 +20,8 @@ var _sky: Dictionary ## colours from Maps
 var _arena: Arena
 var _holes: Array[HoleView] = []
 var _debris: DebrisView
+var carrier: CarrierView ## the alien one of the mission, on its map
+var _shown_at := 0.0
 var _bent: Array[ShaderMaterial] = [] ## backdrops whose light bends around black holes
 
 
@@ -76,6 +78,10 @@ func show_time(time: float) -> void:
 		hole.show_time(time)
 	if _debris:
 		_debris.show_time(time)
+	if carrier:
+		var now := Time.get_ticks_msec() / 1000.0
+		carrier.show_time(time, clampf(now - _shown_at, 0.0, 0.1))
+		_shown_at = now
 
 
 func _add_movers(arena: Arena) -> void:
@@ -93,6 +99,14 @@ func _add_movers(arena: Arena) -> void:
 	if arena.movers.any(func(m: MapMover) -> bool: return m is Horizon.Fall):
 		_debris = DebrisView.new(arena.movers, _debris_mesh, [Style.rock(0.5, _sky.rock), Style.hull(0.4, _sky.hull, 40.0)] as Array[Material])
 		_solids.add_child(_debris)
+	if arena.carrier:
+		var sections: Array[Node3D] = []
+		for section in arena.carrier.sections:
+			var node := Node3D.new()
+			_add_pieces(section.solids.pieces, section.decor, node)
+			sections.append(node)
+		carrier = CarrierView.new(arena.carrier, sections)
+		_solids.add_child(carrier)
 	show_time(arena.time)
 
 

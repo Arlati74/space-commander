@@ -99,6 +99,9 @@ const LIVING := {"": 0, "pulse": 1, "fire": 2, "lightning": 3, "nebula": 4, "wav
 ## The AI's paint, not offered to players.
 const RIVAL := {"id": "rival", "name": "RIVAL", "swatch": [Color("3a3c47"), Color("22232b"), Color("e6293d")], "hull": Color("3a3c47"), "shade": Color("2a2b34"), "accent": Color("e6293d"), "glass": Color("5a0f18"), "fire": Color("ff6a5a"),
 	"covered": ["band", "tip", "strip"], "finish": "satin", "number": [Color("f2f2f4"), Color("8a1420")]}
+## And that of the alien fighters.
+const HIVE := {"id": "hive", "name": "HIVE", "swatch": [Color("4a2f6c"), Color("2c1c44"), Color("9a86b8")], "hull": Color("5a3a80"), "shade": Color("38244f"), "accent": Color("a792c4"), "glass": Color("2c1c44"), "fire": Color("40ffcc"),
+	"finish": "pearl", "sheen": Color("40ffcc"), "number": [Color("f2f2f4"), Color("2c1c44")]}
 const HIGHEST := 99 ## of the players' own numbers
 
 ## metal, gloss and sheen of the paint, 0 to 1. The realistic look shows them best.

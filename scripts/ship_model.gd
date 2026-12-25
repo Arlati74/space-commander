@@ -299,6 +299,7 @@ static func _build_hull(kit: MeshKit, id: String, open := false) -> ArrayMesh:
 	match id:
 		"kestrel": return _build_kestrel(kit, open)
 		"condor": return _build_condor(kit, open)
+		"stinger": return _build_stinger(kit)
 	return _build_skua(kit, open)
 
 
@@ -346,6 +347,7 @@ func _add_thrusters() -> void:
 		"skua": [[Vector3(2.5, 0, 6.5), 0.55, 7.0], [Vector3(-2.5, 0, 6.5), 0.55, 7.0]],
 		"kestrel": [[Vector3(0, 0.3, 8.1), 0.95, 10.0], [Vector3(3.6, -0.2, 7.0), 0.5, 6.0], [Vector3(-3.6, -0.2, 7.0), 0.5, 6.0]],
 		"condor": [[Vector3(4.6, 1.3, 9.7), 0.8, 9.0], [Vector3(-4.6, 1.3, 9.7), 0.8, 9.0], [Vector3(4.6, -1.3, 9.7), 0.8, 9.0], [Vector3(-4.6, -1.3, 9.7), 0.8, 9.0]],
+		"stinger": [[Vector3(0, 0.1, 5.2), 0.75, 8.0]],
 	}[_stats.id]
 	var jets := []
 	for j: Array in main_jets:
@@ -419,6 +421,8 @@ static func build_gun(id: String, k := MeshKit.new()) -> ArrayMesh:
 			k.loft([R.call(0.9, 0, 0, 1.15, 0.6), R.call(2.0, 0, 0, 0.6, 0.5)], METAL)
 			k.loft([R.call(0.88, 0, 0, 0.9, 0.36), R.call(0.92, 0, 0, 0.9, 0.36)], tint, true, true, true)
 			k.loft([R.call(2.0, 0, 0, 0.8, 0.7), R.call(4.8, 0, 0.05, 0.85, 0.75)], SHADE)
+		"sting":
+			k.loft([R.call(-0.3, 0, 0, 0.18, 0.18), R.call(0.6, 0, 0, 0.42, 0.42), R.call(1.8, 0, 0.1, 0.3, 0.3)], tint, true, true, true)
 	return k.commit()
 
 
@@ -703,6 +707,31 @@ static func _build_condor(k: MeshKit, open := false) -> ArrayMesh:
 	k.zone = "tail"
 	k.slab(_quad(Vector3(4.6, 2.3, 4.0), Vector3(5.6, 4.3, 7.4), Vector3(5.6, 4.3, 9.2), Vector3(4.6, 2.3, 8.2)), Vector3(0.89, -0.45, 0), 0.3, HULL)
 	k.slab(_quad(Vector3(5.3, 3.7, 6.4), Vector3(5.65, 4.4, 7.5), Vector3(5.65, 4.4, 9.3), Vector3(5.3, 3.7, 8.9)), Vector3(0.89, -0.45, 0), 0.36, accent)
+	return k.commit()
+
+
+## What the alien carrier launches: a beetle's body with one eye, between two claws that
+## reach forward.
+static func _build_stinger(k: MeshKit) -> ArrayMesh:
+	var R := MeshKit.ring
+	k.zone = "body"
+	k.loft([R.call(-4.6, 0, -0.1, 0.9, 0.8), R.call(-3.4, 0, 0.05, 2.0, 1.7), R.call(-0.6, 0, 0.2, 2.7, 2.3)], HULL)
+	k.loft([R.call(-0.6, 0, 0.2, 2.7, 2.3), R.call(2.2, 0, 0.2, 2.2, 1.9), R.call(4.6, 0, 0.1, 1.2, 1.2)], SHADE)
+	k.loft([R.call(4.5, 0, 0.1, 1.3, 1.3), R.call(5.1, 0, 0.1, 1.5, 1.5)], DARK)
+	k.loft([R.call(5.11, 0, 0.1, 1.1, 1.1), R.call(5.16, 0, 0.1, 1.1, 1.1)], FIRE, true, true, true)
+	k.loft([R.call(-4.9, 0, 0.0, 0.5, 0.45), R.call(-4.5, 0, 0.0, 0.95, 0.85), R.call(-3.9, 0, 0.1, 0.9, 1.0)], FIRE, true, true, true) # the eye
+	k.zone = "spine"
+	for n in 3:
+		k.loft([R.call(-1.8 + n * 1.7, 0, 1.15 - n * 0.12, 0.5, 0.5), R.call(-0.3 + n * 1.8, 0, 2.2 - n * 0.3, 0.12, 0.12)], ORANGE)
+	k.mirror = true
+	k.zone = "wing"
+	k.slab(_quad(Vector3(1.0, 0.1, -1.6), Vector3(4.4, 1.0, -0.6), Vector3(4.2, 1.0, 1.9), Vector3(1.0, 0.1, 2.6)), Vector3(-0.25, 0.97, 0), 0.5, HULL)
+	k.slab(_quad(Vector3(4.4, 1.0, -0.6), Vector3(6.2, 0.2, -3.0), Vector3(6.4, 0.2, -0.4), Vector3(4.2, 1.0, 1.9)), Vector3(0.4, 0.9, 0), 0.46, SHADE)
+	k.slab(_quad(Vector3(6.2, 0.2, -3.0), Vector3(4.7, -0.35, -6.4), Vector3(5.1, -0.35, -5.4), Vector3(6.4, 0.2, -0.4)), Vector3(0.35, 0.93, 0), 0.4, HULL)
+	k.beam(Vector3(1.6, 0.52, -0.9), Vector3(4.2, 1.24, -0.2), 0.16, FIRE, true)
+	k.beam(Vector3(6.32, 0.46, -2.4), Vector3(5.0, -0.1, -5.4), 0.16, FIRE, true)
+	k.zone = "tail"
+	k.slab(_quad(Vector3(0.7, -0.4, 1.6), Vector3(2.6, -1.7, 4.8), Vector3(2.5, -1.7, 5.5), Vector3(0.7, -0.4, 3.6)), Vector3(0.55, 0.83, 0), 0.24, ORANGE)
 	return k.commit()
 
 

@@ -30,6 +30,7 @@ class Shot:
 	var life: float ## seconds left before it fades or meets something solid
 	var solid: bool ## ends on a rock instead of fading
 	var movers: Array[MapMover] = [] ## moving parts of the map that may get in its way
+	var met: MapMover ## the one it ends on, if any
 
 var arena: Arena
 var fighters: Array[Fighter] = []
@@ -391,6 +392,7 @@ func _step_shots(dt: float) -> void:
 				span *= free
 				shot.life = span
 				shot.solid = true
+				shot.met = mover
 		var struck := -1
 		for i: int in foes[fighters[shot.owner].team]:
 			if shot.position.distance_squared_to(fighters[i].flight.position) < reach * reach and fighters[i].is_alive() \
@@ -406,8 +408,13 @@ func _step_shots(dt: float) -> void:
 		if shot.life > 0.0:
 			kept.append(shot)
 		elif shot.solid:
-			events.append({"type": "spark", "at": shot.position})
+			_hit_solid(shot)
 	shots = kept
+
+
+## A shot has ended on something that is no ship.
+func _hit_solid(shot: Shot) -> void:
+	events.append({"type": "spark", "at": shot.position})
 
 
 func _strikes(shot: Shot, target: Fighter, span: float, dt: float) -> bool:
@@ -534,6 +541,15 @@ func _touch(i: int, k: int, dt: float) -> void:
 		if not _silent:
 			events.append({"type": "impact", "who": who, "speed": closing})
 		_crash(who, closing * 0.7)
+
+
+## What else a kind of match has to tell those who joined it, many times a second.
+func put_extra(_b: StreamPeerBuffer) -> void:
+	pass
+
+
+func get_extra(_b: StreamPeerBuffer) -> void:
+	pass
 
 
 func _check_round() -> void:
