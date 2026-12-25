@@ -95,7 +95,7 @@ func _process(dt: float) -> void:
 	_toast_left -= dt
 	_big_left -= dt
 	_hit_left -= dt
-	var holding := session.duel != null and session.mine().has_lock()
+	var holding := session.duel != null and session.flying() and session.mine().has_lock()
 	_lock = move_toward(_lock, 1.0 if holding else 0.0, dt * 7.0)
 	for h: Dictionary in _hurt.duplicate():
 		h.left -= dt
@@ -123,7 +123,9 @@ func _draw() -> void:
 		_film(scene)
 		if scene.power <= 0.0 or not _start_up(mid, me, scene.power):
 			return
-	if me.is_alive():
+	if session.spectating():
+		_spectate(mid)
+	elif me.is_alive():
 		if session.land:
 			if session.race:
 				_others()
@@ -167,7 +169,7 @@ func _draw() -> void:
 	if session.settings.show_fps:
 		var lag := "   %d MS" % roundi(session.net.ping * 1000.0) if session.online and not session.net.is_host() else ""
 		_text(Vector2(size.x - 24, 40), "%d FPS%s" % [Engine.get_frames_per_second(), lag], 26, Ui.DIM, 1.0)
-	if session.settings.show_help and not (session.land and session.filming()):
+	if session.settings.show_help and not session.spectating() and not (session.land and session.filming()):
 		_help()
 
 
@@ -273,7 +275,7 @@ func _on_screen(world: Vector3) -> Variant:
 
 ## Where the ship's nose points, or null if that is out of view.
 func _nose() -> Variant:
-	var place := session.places[session.me]
+	var place := session.places[session.eye()]
 	var eye := session.camera.position if session.settings.cockpit_view else place.origin
 	return _on_screen(eye - place.basis.z * 700.0)
 
@@ -358,10 +360,32 @@ func _health(at: Vector2, me: Fighter) -> void:
 
 
 ## Small tags on everyone but the target.
+## For someone who only watches: names over all ships, and how the one they follow is doing.
+func _spectate(mid: Vector2) -> void:
+	for i in session.duel.fighters.size():
+		var f := session.duel.fighters[i]
+		var spot: Variant = _on_screen(session.places[i].origin) if f.is_alive() and i != session.watching else null
+		if spot == null or not Rect2(Vector2.ZERO, size).has_point(spot):
+			continue
+		var color := Color(Ui.ICE if session.race and session.race.solo or f.team == 0 else Ui.RED, 0.9)
+		var p: Vector2 = spot + Vector2(0, -26)
+		draw_colored_polygon(PackedVector2Array([p, p + Vector2(-8, -11), p + Vector2(8, -11)]), color)
+		_text(p + Vector2(0, -18), f.title.to_upper(), 24, color, 0.5)
+	_text(Vector2(size.x - 40, 56), "SPECTATING", 30, Ui.DIM, 1.0)
+	if session.watching < 0:
+		return
+	var seen := session.mine()
+	if seen.is_alive():
+		_health(Vector2(64, size.y - 150), seen)
+	_text(Vector2(mid.x, size.y - 90), "WATCHING " + seen.title.to_upper(), 40, Ui.WHITE, 0.5, Ui.TITLE)
+	if session.duel.fighters.size() > 1:
+		_text(Vector2(mid.x, size.y - 54), "%s  NEXT" % session.controls.hint("target"), 26, Ui.DIM, 0.5)
+
+
 func _others() -> void:
 	for i in session.duel.fighters.size():
 		var f := session.duel.fighters[i]
-		if i == session.me or i == session.mine().target or not f.is_alive():
+		if i == session.eye() or i == session.mine().target or not f.is_alive():
 			continue
 		var spot: Variant = _on_screen(session.places[i].origin)
 		if spot == null or not Rect2(Vector2.ZERO, size).has_point(spot):
@@ -370,16 +394,16 @@ func _others() -> void:
 		var color := Color(_racer_color(i) if session.race and session.race.solo else FRIEND if friendly else Ui.RED, 0.85)
 		var p: Vector2 = spot + Vector2(0, -26)
 		draw_colored_polygon(PackedVector2Array([p, p + Vector2(-8, -11), p + Vector2(8, -11)]), color)
-		var away := "  %d M" % roundi(session.places[i].origin.distance_to(session.places[session.me].origin)) if session.race else ""
+		var away := "  %d M" % roundi(session.places[i].origin.distance_to(session.places[session.eye()].origin)) if session.race else ""
 		_text(p + Vector2(0, -18), f.title.to_upper() + away, 22, color, 0.5)
 
 
 func _target(mid: Vector2) -> void:
-	var foe := session.duel.foe_of(session.me)
+	var foe := session.duel.foe_of(session.eye())
 	if foe == null:
 		return
 	var place := session.places[session.mine().target].origin
-	var distance := place.distance_to(session.places[session.me].origin)
+	var distance := place.distance_to(session.places[session.eye()].origin)
 	var spot: Variant = _on_screen(place)
 	if spot == null or not Rect2(Vector2.ZERO, size).grow(-40).has_point(spot):
 		_pointer(mid, place, Ui.RED, "%d M" % roundi(distance))
@@ -480,7 +504,7 @@ func _pointer(mid: Vector2, world: Vector3, color: Color, note: String) -> void:
 
 func _gate_marker(mid: Vector2) -> void:
 	var at := session.gate_position()
-	var note := "%d M" % roundi(at.distance_to(session.places[session.me].origin))
+	var note := "%d M" % roundi(at.distance_to(session.places[session.eye()].origin))
 	var spot: Variant = _on_screen(at)
 	if spot == null or not Rect2(Vector2.ZERO, size).grow(-40).has_point(spot):
 		_pointer(mid, at, Ui.ORANGE, note)
@@ -594,6 +618,9 @@ func _callouts(mid: Vector2) -> void:
 
 ## Score, best score, and the combo with its time running out.
 func _score() -> void:
+	if session.spectating(): # only the points are known of someone else
+		_text(Vector2(64, 76), "SCORE  %d" % roundi(session.race.points[session.eye()]), 44, Ui.WHITE, 0.0, Ui.TITLE)
+		return
 	var low := session.low
 	var x := 64.0 if session.race else 390.0
 	var points := roundi(low.score)
@@ -611,7 +638,7 @@ func _score() -> void:
 func _canyon_map(at: Vector2, w: float, tilt: float) -> void:
 	const ACROSS := 10
 	var land := session.land
-	var place := session.places[session.me]
+	var place := session.places[session.eye()]
 	var ahead := Vector2(-place.basis.z.x, -place.basis.z.z).normalized()
 	var right := Vector2(-ahead.y, ahead.x)
 	var cell := w / (ACROSS + 0.5)
@@ -629,7 +656,7 @@ func _canyon_map(at: Vector2, w: float, tilt: float) -> void:
 	if session.race: # the others, at the edge if they are farther off
 		for i in session.places.size():
 			var f := session.duel.fighters[i]
-			if i != session.me and f.is_alive():
+			if i != session.eye() and f.is_alive():
 				var off := session.places[i].origin - place.origin
 				var spot := (Vector2(off.x, off.z) / MAP_RANGE).limit_length(0.94)
 				var p := at + Vector2(spot.dot(right), -spot.dot(ahead) * tilt) * w
@@ -693,13 +720,13 @@ func _radar(at: Vector2) -> void:
 	if session.land:
 		_canyon_map(at, w, tilt)
 		return
-	var inverse := session.places[session.me].affine_inverse()
+	var inverse := session.places[session.eye()].affine_inverse()
 	if session.duel.practice:
 		_blip(at, w, tilt, inverse * session.gate_position(), Ui.ORANGE)
 		return
 	for i in session.duel.fighters.size():
 		var f := session.duel.fighters[i]
-		if i != session.me and f.is_alive():
+		if i != session.eye() and f.is_alive():
 			var color := FRIEND if f.team == session.mine().team else Ui.RED
 			_blip(at, w, tilt, inverse * session.places[i].origin, color, 6.0 if f.team == session.mine().team or i == session.mine().target or session.duel.fighters.size() < 3 else 4.5)
 
@@ -728,7 +755,7 @@ func _damage_arcs(mid: Vector2) -> void:
 
 ## Everyone for themselves: the one to catch stands out.
 func _racer_color(who: int) -> Color:
-	return Ui.ORANGE if session.race.ahead[session.me] == who else Ui.ICE
+	return Ui.ORANGE if session.race.ahead[session.eye()] == who else Ui.ICE
 
 
 static func nth(n: int) -> String:
@@ -739,7 +766,7 @@ static func nth(n: int) -> String:
 ## ahead. A full bar means out. After that, those of whoever is being watched.
 func _chase(mid: Vector2) -> void:
 	var race := session.race
-	var who := session.me if session.mine().is_alive() else session.watching
+	var who := session.eye() if session.flying() else session.watching
 	if who < 0 or race.flying() < 2:
 		return
 	var late := race.behind(who)
@@ -772,8 +799,8 @@ func _tug(mid: Vector2) -> void:
 		if race.fighters[i].is_alive():
 			var side := int(race.fighters[i].team != session.mine().team)
 			ours[side] = maxf(ours[side], race.points[i])
-	var flying := session.mine().is_alive()
-	var mine: float = race.points[session.me] if flying else ours[0]
+	var flying := session.flying()
+	var mine: float = race.points[session.eye()] if flying else ours[0]
 	if mine == -INF or ours[1] == -INF:
 		return
 	var lead: float = mine - ours[1]
@@ -813,9 +840,10 @@ func _scoreboard(mid: Vector2) -> void:
 		_text(Vector2(64, 150), "BEST  " + ("--" if best <= 0.0 else clock_text(best)), 32, Ui.DIM)
 		return
 	var duel := session.duel
-	var ours := session.mine().team
+	var watched := session.spectating()
+	var ours := 0 if watched and not (session.race and session.race.solo) else session.mine().team
 	var teams := duel.fighters.size() > 2
-	var names := ["YOUR TEAM", "ENEMY TEAM"]
+	var names := ["YOUR TEAM", "ENEMY TEAM"] if not watched else [session.side_name(0), session.side_name(1)] if duel.score.size() == 2 and not (session.race and session.race.solo) else []
 	var rival := 1 - ours
 	var solo := session.race != null and session.race.solo
 	if solo: # against whoever has won the most rounds
@@ -823,10 +851,10 @@ func _scoreboard(mid: Vector2) -> void:
 		for i in duel.score.size():
 			if i != ours and (rival < 0 or duel.score[i] > duel.score[rival]):
 				rival = i
-		names = ["YOU", duel.fighters[rival].title.to_upper() if duel.score[rival] > 0 else "THE OTHERS"]
+		names = [session.mine().title.to_upper() if watched else "YOU", duel.fighters[rival].title.to_upper() if duel.score[rival] > 0 else "THE OTHERS"]
 		teams = false
-	elif not teams:
-		names = [session.mine().title.to_upper(), duel.fighters[1 - session.me].title.to_upper()]
+	elif not teams and not watched:
+		names = [session.mine().title.to_upper(), duel.fighters[1 - session.eye()].title.to_upper()]
 	var reach := 14 + duel.wins * 26 + 26
 	for side in 2:
 		var team := ours if side == 0 else rival

@@ -9,6 +9,9 @@ var net: Net
 var _joining := {} ## name of the lobby being entered, and its address and port, or its code
 var _last_row := "" ## in the lobby: the setting last highlighted, and the button below
 var _last_button := ""
+var _last_card := ""
+var _chosen := 0 ## the player whose card was pressed
+var _back_to := "" ## what gets the highlight when the lobby is next shown
 var _copied := "" ## the code last put on the clipboard
 
 
@@ -36,6 +39,7 @@ func _lobby_changed() -> void:
 		show_lobby()
 	else:
 		_redraw(["lobby", "joining"], show_lobby)
+		_redraw(["player"], show_player)
 		if page == "results":
 			show_run_back()
 
@@ -161,7 +165,7 @@ func show_lobbies(problem := "") -> void:
 		var same: bool = l.v == Net.VERSION
 		var b := _button("", Vector2(620 - i * 16, 250 + i * 104), Vector2(1180, 92), func() -> void: _enter(l))
 		_keyed(b, "lobby %d" % l.uid)
-		var state := "OTHER GAME VERSION" if not same else "IN A MATCH" if l.playing else "FULL" if l.players >= l.size * 2 else ""
+		var state := "OTHER GAME VERSION" if not same else "IN A MATCH" if l.playing else "WATCH ONLY" if l.players >= l.size * 2 else ""
 		for part: Array in [[l.name.to_upper(), 40, 28, Ui.WHITE], ["SOLO" if l.mode == "solo" else "%dV%d" % [l.size, l.size], 36, 560, Ui.ICE], [_place_title(l), 30, 650, Ui.ICE],
 				["%d / %d" % [l.players, l.size * 2], 36, 860, Ui.WHITE], ["PASSWORD" if l.locked else "OPEN", 30, 960, Ui.ORANGE if l.locked else Ui.ICE]]:
 			var text := Ui.label(part[0], part[1], part[3], Ui.STRONG)
@@ -200,6 +204,7 @@ func create_lobby() -> void:
 	net.search(false)
 	_last_row = ""
 	_last_button = ""
+	_last_card = ""
 	if net.host(settings.player()):
 		show_lobby()
 	else:
@@ -328,35 +333,58 @@ func show_lobby() -> void:
 			options.append(row)
 
 	# Who is on which side
+	var cards: Array[Array] = [] # those that can be pressed: both sides, then the spectators
 	for side in 2:
 		var x := 850.0 + side * 500.0
-		var color := Hud.FRIEND if net.me().get("team") == side else Ui.RED
+		var ours: bool = net.me().get("team") == side
+		var color := Hud.FRIEND if ours or side == 0 and net.watching() else Ui.RED
 		if not solo:
-			_put(Ui.label("YOUR TEAM" if net.me().get("team") == side else "ENEMY TEAM", 44, color, Ui.TITLE), Vector2(x, 222))
+			_put(Ui.label("TEAM %d" % (side + 1) if net.watching() else "YOUR TEAM" if ours else "ENEMY TEAM", 44, color, Ui.TITLE), Vector2(x, 222))
 		elif side == 0:
 			_put(Ui.label("EVERYONE FOR THEMSELVES", 44, Ui.ORANGE, Ui.TITLE), Vector2(x, 222))
-		var seats: Array = l.members.slice(side * l.size) if solo else net.team(side)
+		var seats: Array = net.players().slice(side * l.size) if solo else net.team(side)
+		cards.append([])
 		for n in l.size:
-			var card := Panel.new()
-			card.mouse_filter = MOUSE_FILTER_IGNORE
-			card.size = Vector2(470, 104)
-			_put(card, Vector2(x - n * 17, 290 + n * 116))
+			var at := Vector2(x - n * 16, 286 + n * 104)
 			if n >= seats.size():
-				card.add_theme_stylebox_override("panel", Ui.box(Color(Ui.PANEL, 0.35)))
-				_put(Ui.label("OPEN SEAT" if l.fill == "empty" else fills[l.fill], 32, Color(Ui.DIM, 0.8), Ui.STRONG), Vector2(34, 30), card)
+				_empty_seat("OPEN SEAT" if l.fill == "empty" else fills[l.fill], at, Vector2(470, 94), 32)
 				continue
 			var m: Dictionary = seats[n]
-			card.add_theme_stylebox_override("panel", Ui.box(Ui.PANEL_LIGHT, Ui.SLANT, Ui.ORANGE, 3 if m.id == net.my_id else 0))
-			_put(Ui.label(m.name.to_upper(), 40, Ui.WHITE, Ui.TITLE), Vector2(34, 6), card)
+			var card := _player_card(m, at, Vector2(470, 94))
+			var name := Ui.label(m.name.to_upper(), 40, Ui.WHITE, Ui.TITLE)
+			_put(name, Vector2(34, 2), card)
 			var note := "CHOOSING A SHIP" if m.choosing else "%s, %s" % [ShipStats.by_id(m.ship).display_name, Skins.find(m.ship, m.skin).name]
 			if m.get("number", 0) > 0 and not m.choosing:
 				note += " #%d" % m.number
-			_put(Ui.label(note, 27, Ui.ORANGE if m.choosing else Ui.ICE, Ui.STRONG), Vector2(28, 58), card)
+			var ship_note := Ui.label(note, 27, Ui.ORANGE if m.choosing else Ui.ICE, Ui.STRONG)
+			_put(ship_note, Vector2(28, 52), card)
+			_tint_on_focus(card, name, Ui.WHITE)
+			_tint_on_focus(card, ship_note, Ui.ORANGE if m.choosing else Ui.ICE)
 			if m.id == 1:
-				_put(Ui.label("HOST", 24, Ui.DIM, Ui.STRONG), Vector2(390, 14), card)
+				var host_note := Ui.label("HOST", 24, Ui.DIM, Ui.STRONG)
+				_put(host_note, Vector2(390, 12), card)
+				_tint_on_focus(card, host_note, Ui.DIM)
+			if card.focus_mode != FOCUS_NONE:
+				cards[side].append(card)
+
+	# And who only watches
+	_put(Ui.label("SPECTATORS", 30, Ui.ICE, Ui.TITLE), Vector2(785, 704))
+	var watchers := net.team(Net.WATCHER)
+	cards.append([])
+	for n in Net.MAX_WATCHERS:
+		var at := Vector2(776 + n * 252, 746)
+		if n >= watchers.size():
+			_empty_seat("OPEN", at, Vector2(244, 48), 24)
+			continue
+		var card := _player_card(watchers[n], at, Vector2(244, 48))
+		var name := Ui.label(watchers[n].name.to_upper(), 26, Ui.WHITE, Ui.STRONG)
+		_put(name, Vector2(20, 5), card)
+		_tint_on_focus(card, name, Ui.WHITE)
+		if card.focus_mode != FOCUS_NONE:
+			cards[2].append(card)
 
 	if racing:
-		_put(Ui.label("SCORE FOR DARING FLYING. CRASH, OR FALL TOO FAR BEHIND %s, AND YOU ARE OUT" % ("THE RACER AHEAD" if solo else "THE OTHERS"), 26, Ui.ICE, Ui.STRONG), Vector2(850, 780))
+		_put(Ui.label("SCORE FOR DARING FLYING. CRASH, OR FALL TOO FAR BEHIND %s, AND YOU ARE OUT" % ("THE RACER AHEAD" if solo else "THE OTHERS"), 24, Ui.ICE, Ui.STRONG), Vector2(768, 804))
 	var why := net.not_ready()
 	var first: Button
 	if hosting:
@@ -367,42 +395,147 @@ func show_lobby() -> void:
 		first.disabled = true
 		first.focus_mode = FOCUS_NONE
 		_put(Ui.label(why, 30, Ui.ORANGE, Ui.STRONG), Vector2(120, 942))
-	var ship := _keyed(_button("CHANGE SHIP", Vector2(850, 850), Vector2(330, 84), func() -> void:
+	var choices := [["CHANGE SHIP", "ship", func() -> void:
 		net.update_me(settings.player(), true)
-		choose_ship("lobby")), "ship")
-	var actions: Array[Button] = [ship]
-	if not solo:
-		actions.append(_keyed(_button("SWITCH TEAM", Vector2(1195, 850), Vector2(330, 84), net.switch_team), "switch"))
-	actions.append(_keyed(_button("LEAVE", Vector2(1195 if solo else 1540, 850), Vector2(270, 84), _ask_leave), "leave"))
+		choose_ship("lobby")]]
+	if not solo and not net.watching():
+		choices.append(["SWITCH TEAM", "switch", net.switch_team])
+	if not l.playing:
+		choices.append(["JOIN A TEAM" if net.watching() and not solo else "JOIN THE RACE" if net.watching() else "SPECTATE", "watch", net.watch.bind(not net.watching())])
+	choices.append(["LEAVE", "leave", _ask_leave])
+	var actions: Array[Button] = []
+	for i in choices.size():
+		actions.append(_keyed(_button(choices[i][0], Vector2(750 + i * 268, 850), Vector2(258, 84), choices[i][2], 36), choices[i][1]))
+	var ship := actions[0]
 	if first and why == "":
 		actions.push_front(first)
-	_join_groups(options, actions)
-	_footer([["accept", "SELECT"], ["tab", "SETTINGS / BUTTONS"], ["back", "LEAVE"]] if options else [["accept", "SELECT"], ["back", "LEAVE"]])
-	var again := _find_key(had)
+	_join_groups(options, cards, actions)
+	_footer([["accept", "SELECT"], ["tab", "SETTINGS / PLAYERS / BUTTONS" if options else "PLAYERS / BUTTONS"], ["back", "LEAVE"]])
+	var again := _find_key(had if had else _back_to)
+	_back_to = ""
 	_focus(again if again else first if first and why == "" else _find_key("size") if hosting and not l.playing else ship)
 
 
-## The settings stand above each other and the buttons side by side below them. Up and
-## down go round through both, and the shoulder buttons jump from one to the other, back
-## to where it was left.
-func _join_groups(options: Array[Button], actions: Array[Button]) -> void:
+## A player in the lobby. The host can press everyone's card, and others their own.
+func _player_card(m: Dictionary, at: Vector2, extent: Vector2) -> Button:
+	var card := _keyed(_button("", at, extent, func() -> void:
+		_chosen = m.id
+		show_player()), "player %d" % m.id)
+	var mine: bool = m.id == net.my_id
+	for state: String in ["normal", "hover", "disabled"]:
+		card.add_theme_stylebox_override(state, Ui.box(Ui.PANEL_LIGHT, Ui.SLANT, Ui.ORANGE, 3 if mine else 0))
+	if net.lobby.playing or not (mine or net.is_host()):
+		card.disabled = true
+		card.focus_mode = FOCUS_NONE
+	return card
+
+
+func _empty_seat(text: String, at: Vector2, extent: Vector2, font_size: int) -> void:
+	var seat := Panel.new()
+	seat.mouse_filter = MOUSE_FILTER_IGNORE
+	seat.size = extent
+	seat.add_theme_stylebox_override("panel", Ui.box(Color(Ui.PANEL, 0.35)))
+	_put(seat, at)
+	_put(Ui.label(text, font_size, Color(Ui.DIM, 0.8), Ui.STRONG), Vector2(24, (extent.y - font_size * 1.3) * 0.5), seat)
+
+
+## What can be done with the player whose card was pressed.
+func show_player() -> void:
+	var found: Array = net.lobby.get("members", []).filter(func(m: Dictionary) -> bool: return m.id == _chosen)
+	if found.is_empty() or net.lobby.playing: # gone meanwhile
+		show_lobby()
+		return
+	var had := _focused_key() if page == "player" else ""
+	var m: Dictionary = found[0]
+	var mine: bool = m.id == net.my_id
+	var solo: bool = net.lobby.mode == "solo"
+	_back_to = "player %d" % m.id
+	_open("player", true, show_lobby)
+	_heading(m.name.to_upper(), "THIS IS YOU" if mine else "WHAT SHOULD HAPPEN WITH THIS PLAYER?")
+	var rows: Array[Button] = []
+	var add := func(text: String, key: String, action: Callable, why := "") -> void:
+		var i := rows.size()
+		var b := _keyed(_button(text, Vector2(110 - i * 15, 270 + i * 96), Vector2(560, 84), func() -> void:
+			action.call()
+			show_lobby()), key)
+		if why:
+			b.disabled = true
+			b.focus_mode = FOCUS_NONE
+			_put(Ui.label(why, 28, Ui.ORANGE, Ui.STRONG), Vector2(700 - i * 15, 292 + i * 96))
+		else:
+			rows.append(b)
+	# Hosts move anyone, others ask for themselves
+	var to := func(side: int) -> Callable:
+		return net.move.bind(m.id, side) if net.is_host() else net.watch.bind(side == Net.WATCHER) if side == Net.WATCHER or m.team == Net.WATCHER else net.switch_team
+	if m.team == Net.WATCHER:
+		var side := 0 if net.team(0).size() <= net.team(1).size() else 1
+		add.call("LET THEM RACE" if solo and not mine else "JOIN THE RACE" if solo else "MOVE TO A TEAM" if not mine else "JOIN A TEAM", "seat", to.call(side), "" if net.team(side).size() < net.lobby.size else "NO SEAT IS FREE")
+	else:
+		if not solo:
+			var room: bool = net.team(1 - m.team).size() < net.lobby.size or net.is_host() and net.lobby.size == 1
+			add.call("SWITCH TEAM", "side", to.call(1 - m.team), "" if room else "THE OTHER TEAM IS FULL")
+		add.call("SPECTATE" if mine else "MOVE TO SPECTATORS", "watch", to.call(Net.WATCHER), "" if net.team(Net.WATCHER).size() < Net.MAX_WATCHERS else "NO SPECTATOR SLOT IS FREE")
+	if net.is_host() and not mine:
+		add.call("KICK", "kick", net.kick.bind(m.id))
+	add.call("BACK", "back", func() -> void: pass)
+	_chain(rows)
+	_footer([["accept", "SELECT"], ["back", "BACK"]])
+	var again := _find_key(had)
+	_focus(again if again else rows[0])
+
+
+## Three groups: the settings above each other on the left, the players' cards on the
+## right and the buttons below. Up and down lead from one to the next, and the shoulder
+## buttons jump between them, each time back to where that group was left.
+func _join_groups(options: Array[Button], cards: Array[Array], actions: Array[Button]) -> void:
 	_chain_across(actions)
 	for b in options:
 		b.focus_entered.connect(func() -> void: _last_row = b.get_meta("key"))
 	for b in actions:
 		b.focus_entered.connect(func() -> void: _last_button = b.get_meta("key"))
-	if options.is_empty():
-		return
-	_chain(options)
-	options[0].focus_neighbor_top = actions[0].get_path()
-	options[-1].focus_neighbor_bottom = actions[0].get_path()
-	for b in actions:
-		b.focus_neighbor_top = options[-1].get_path()
-		b.focus_neighbor_bottom = options[0].get_path()
-	_shoulders = func(_way: int) -> void:
-		var below := get_viewport().gui_get_focus_owner() in actions
-		var last := _find_key(_last_row if below else _last_button)
-		(last if last else options[0] if below else actions[0]).grab_focus()
+	var players: Array[Button] = []
+	for group in cards:
+		players.append_array(group)
+	for b in players:
+		b.focus_entered.connect(func() -> void: _last_card = b.get_meta("key"))
+	var beneath: Button = actions[0] if actions.size() < 2 or actions[0].get_meta("key") != "start" else actions[1]
+	if options:
+		_chain(options)
+		options[0].focus_neighbor_top = actions[0].get_path()
+		options[-1].focus_neighbor_bottom = actions[0].get_path()
+	for b in actions: # start stands under the settings, the others under the cards
+		var over: Button = options[-1] if options and (b.get_meta("key") == "start" or players.is_empty()) else players[-1] if players else null
+		var top: Button = options[0] if options else players[0] if players else null
+		if over:
+			b.focus_neighbor_top = over.get_path()
+			b.focus_neighbor_bottom = top.get_path()
+	for side in 2:
+		var column := cards[side]
+		var across: Array = cards[1 - side]
+		for i in column.size():
+			var b: Button = column[i]
+			b.focus_neighbor_top = (column[i - 1] if i > 0 else beneath).get_path()
+			b.focus_neighbor_bottom = (column[i + 1] if i + 1 < column.size() else cards[2][0] if cards[2] else beneath).get_path()
+			var next: Button = across[mini(i, across.size() - 1)] if across else null
+			var edge: Button = options[0] if options else b
+			b.focus_neighbor_right = (next if next and side == 0 else b).get_path()
+			b.focus_neighbor_left = (next if next and side == 1 else edge).get_path()
+	for i in cards[2].size():
+		var b: Button = cards[2][i]
+		var above: Array = cards[0] if cards[0] and (i < 2 or cards[1].is_empty()) else cards[1]
+		b.focus_neighbor_top = (above[-1] if above else beneath).get_path()
+		b.focus_neighbor_bottom = beneath.get_path()
+		b.focus_neighbor_left = (cards[2][i - 1] if i > 0 else options[-1] if options else b).get_path()
+		b.focus_neighbor_right = (cards[2][i + 1] if i + 1 < cards[2].size() else b).get_path()
+	var groups := [[options, "_last_row"], [players, "_last_card"], [actions, "_last_button"]].filter(func(g: Array) -> bool: return not g[0].is_empty())
+	_shoulders = func(way: int) -> void:
+		var now := 0
+		for i in groups.size():
+			if get_viewport().gui_get_focus_owner() in groups[i][0]:
+				now = i
+		var goal: Array = groups[posmod(now + way, groups.size())]
+		var last := _find_key(get(goal[1]))
+		(last if last in goal[0] else goal[0][0]).grab_focus()
 
 
 static func _place_title(l: Dictionary) -> String:

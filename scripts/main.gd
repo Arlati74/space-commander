@@ -205,6 +205,10 @@ func _command(action: String) -> void:
 		if action in ["fire", "reset"]:
 			session.skip_crash()
 		return
+	if session.spectating() and action != "pause":
+		if action in ["target", "fire"]:
+			session.next_target()
+		return
 	match action:
 		"pause":
 			get_viewport().set_input_as_handled()
