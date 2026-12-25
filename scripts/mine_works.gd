@@ -535,7 +535,7 @@ static func _blast(out: Array[Solid], site: Features.Site, rng: RandomNumberGene
 				fly.hold = 6.0
 				fly.release = 0.1
 				fly.drift = Vector3(0, -230, 0) + cut.across * (x - 34.0) * side * 1.2 # below the ground at once: the pieces that fly are others
-				out.append(Solid.ball(Vector3(foot.x, hole.y - 27.0 + n * 27.0, foot.z), 20.0).painted(Color(site.land.shape.rock[n]).darkened(0.12), 1.0).moving(fly))
+				out.append(Solid.ball(Vector3(foot.x, hole.y - 27.0 + n * 27.0, foot.z), 20.0).painted(Color(site.land.shape.rock[n]).lightened(0.1), 0.3).moving(fly))
 		x += 21.0
 	out.append(Solid.bar(hole + cut.across * side * (BREACH + 18.0) + Vector3(0, 60, 0), hole - cut.across * side * (BREACH + 10.0) + Vector3(0, 58, 0), 18.0, 17.0))
 	for n in 14: # hidden in the wall until then
@@ -548,11 +548,11 @@ static func _blast(out: Array[Solid], site: Features.Site, rng: RandomNumberGene
 		fly.release = 2.6
 		var away := cut.across * cos(a) * rng.randf_range(35, 80) + Vector3.UP * (sin(a) * rng.randf_range(30, 70) + 25.0)
 		fly.drift = away + cut.along * (1.0 if n % 2 else -1.0) * rng.randf_range(40, 150)
-		var chunk := Solid.ball(hole + away * 0.12, rng.randf_range(4, 9)).soft().moving(fly)
+		var chunk := Solid.ball(hole + away.normalized() * 27.0, rng.randf_range(4, 9)).soft().moving(fly)
 		if n % 3 == 0:
 			chunk.painted(Color("ffa040"), 0.8, 0.9)
 		else:
-			chunk.painted(Color("6f9c88"), 1.0)
+			chunk.painted(Color("86b5a0"), 0.3)
 		out.append(chunk)
 	# Charges, stripes and flashing lights say what is coming
 	for z: float in [-1.0, 1.0]:
@@ -599,7 +599,7 @@ static func _maw(out: Array[Solid], site: Features.Site, rng: RandomNumberGenera
 		var q := mouth + (cut.across * cos(b) + cut.along * sin(b)) * ROUND
 		p.y = maxf(site.ground(p), mouth.y - 9.0) + 3.0
 		q.y = maxf(site.ground(q), mouth.y - 9.0) + 3.0
-		out.append(Solid.bar(p, q, 11.0, 11.0).painted(FLESH if n % 2 else SKIN, 0.5))
+		out.append(Solid.bar(p, q, 11.0, 11.0).painted(FLESH if n % 2 else SKIN, 0.5, 0.16))
 	var throat := Solid.drum(mouth - Vector3(0, 12, 0), mouth + Vector3(0, 2, 0), 34.0, 34.0).painted(Color("240a18")).soft()
 	throat.sides = 14
 	out.append(throat)
@@ -649,7 +649,7 @@ static func _maw(out: Array[Solid], site: Features.Site, rng: RandomNumberGenera
 			bend.lively = true
 			var up := (Vector3.UP * cos(lean) + way * sin(lean)).normalized()
 			var next := p + up * long
-			var joint := Solid.bar(p, next, thick, thick * 0.68).painted(FLESH if k % 2 else SKIN, 0.3).moving(bend)
+			var joint := Solid.bar(p, next, thick, thick * 0.68).painted(FLESH if k % 2 else SKIN, 0.3, 0.16).moving(bend)
 			joint.sides = 7
 			out.append(joint)
 			if k < 3:

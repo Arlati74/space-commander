@@ -152,7 +152,8 @@ func _go_off(whole: Vector3, land: Mine, run: LowRun, out: Array[Dictionary]) ->
 		var passed := Solid.clock - alarm.at
 		if not charge[1] and passed >= MineWorks.BLOW_AFTER:
 			charge[1] = true
-			out.append({"type": "blown", "at": charge[0] - land.shift()})
+			var across := land._slope(Vector2(charge[0].x, charge[0].z)).normalized()
+			out.append({"type": "blown", "at": charge[0] - land.shift(), "across": Vector3(across.x, 0, across.y)})
 		if charge[1] and whole.distance_to(charge[0]) < MineWorks.BREACH - 4.0:
 			out.append(run.award("breach", BREACH_POINTS))
 			_charges.erase(alarm)

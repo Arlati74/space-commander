@@ -815,7 +815,9 @@ func _show_event(e: Dictionary) -> void:
 			sounds.play("siren", ear.distance_to(e.at) * 0.08)
 			_hud.toast("BLASTING: THE WALL WILL OPEN", Ui.ORANGE, 1.6)
 		"blown":
-			_effects.blast(e.at, Vector3.ZERO, 13.0, land)
+			for n in 5: # around the hole and away from it, so that the way through stays in sight
+				var out: Vector3 = Basis(e.across.cross(Vector3.UP), TAU * n / 5.0) * Vector3.UP
+				_effects.blast(e.at + out * (MineWorks.BREACH + 14.0), out * 70.0, 3.6, land)
 			sounds.play("explosion", ear.distance_to(e.at) * 0.12, 0.75)
 			sounds.play("rumble", 200.0, 1.4)
 			controls.rumble(0.7, 0.5, 0.6)

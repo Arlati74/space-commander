@@ -124,7 +124,7 @@ const ALL := {
 		"open": {"excavator": 1.3, "silos": 1.2, "geode": 0.7, "refinery": 0.6, "drill": 1.2, "ring": 0.4},
 		"top": "bfe3cb", "bed": "a3cdb4", "peak": "eefaf0", "rock": ["86b5a0", "a2cbb4", "739f8d"], "zenith": "1b4c66", "horizon": "c0ead6", "light": "fff4dc", "shade": "86aab4", "moon": "f0b483", "moon_size": 2900.0,
 		"real": {"surfaces": ["ground", "sand", "ground"], "stone": ["48695d", "a6cfba"], "plain": ["6b987f", "bde4cd"], "river": ["52786a", "a8d6be"], "summit": ["94c4aa", "e6fff0"],
-			"layers": 0.6, "cover": 0.30, "air": ["2a6480", "bfe4d2"], "sun": "fff0d8", "ambient": "a2c4c6", "boulders": 34, "trees": 0}},
+			"layers": 0.6, "cover": 0.30, "air": ["2a6480", "bfe4d2"], "sun": "fff0d8", "ambient": "b2d2d0", "boulders": 34, "trees": 0}},
 }
 
 
