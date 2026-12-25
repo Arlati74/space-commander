@@ -7,10 +7,10 @@
     "The cockpit frame is now one straight bar on each side, up to the top corners of the screen"
   ],
   "launcher": {
-    "version": "2.0",
-    "url": "https://raw.githubusercontent.com/Arlati74/space-commander/3b92ddd69dc949cc10748be08ebc1ff7abc9fe0a/SpaceCommanderLauncher.exe",
-    "size": 10057728,
-    "sha256": "1e1e292091fc1556369089fae2ec97bf2d4d263f80fd9ff12d460fb7f243a7f7"
+    "version": "2.0.1",
+    "url": "https://raw.githubusercontent.com/Arlati74/space-commander/06fe8e107259e1d4f002c92e1cc11647f99050b3/SpaceCommanderLauncher.exe",
+    "size": 13776384,
+    "sha256": "941161a891ee4dd6f0c2132bec65927f12e4d48e3850dfaf69e69101203ae899"
   },
   "history": [
     {
