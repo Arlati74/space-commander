@@ -13,6 +13,7 @@ const WRECK_SKIP := 0.3 ## seconds of that which cannot be skipped, so a held tr
 const WRECK_WATCH := 2.3 ## how long the camera stays with one's own wreck in a match
 const SLOW := 0.3 ## how slowly time runs right after a crash in low flying
 const WATCH_AWAY := Vector3(0, 6, 26)
+const CHASE_LAG := 2.0 / 7.0 ## seconds the view from behind lags at the loosest setting
 
 var settings: GameSettings
 var world: World
@@ -935,12 +936,16 @@ func _place_camera(dt: float) -> void:
 		_free_look = _free_look.lerp(glance, 1.0 - exp(-10.0 * settings.look_sensitivity * dt))
 	var look := Basis.from_euler(Vector3(-_free_look.y, -_free_look.x, 0))
 	if settings.cockpit_view:
+		_chase_rotation = places[me].basis.get_rotation_quaternion() # for a switch to the view from behind
 		# The pilot's head lags a little behind the thrusters.
 		_sway = _sway.lerp(-mine().flight.acceleration * 0.0007, 1.0 - exp(-7.0 * dt))
 		camera.transform = places[me] * Transform3D(look, mine().stats.eye + _sway + jolt * 0.05)
 		_models[me].fit_frame(camera.fov, _screen_shape())
 	else:
-		_chase_rotation = _chase_rotation.slerp(places[me].basis.get_rotation_quaternion(), 1.0 - exp(-7.0 * dt)).normalized()
+		# The view turns after the ship, by this many seconds. At the strictest setting it is fixed to it.
+		var lag := CHASE_LAG * (1.0 - settings.chase_follow)
+		var heading := places[me].basis.get_rotation_quaternion()
+		_chase_rotation = _chase_rotation.slerp(heading, 1.0 - exp(-dt / lag)).normalized() if lag > 0.001 else heading
 		var basis := Basis(_chase_rotation) * look
 		camera.transform = Transform3D(basis, places[me].origin + basis * (mine().stats.chase + jolt * 0.8))
 		if land:

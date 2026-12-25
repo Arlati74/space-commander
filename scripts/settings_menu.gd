@@ -23,6 +23,8 @@ const ABOUT := { ## what is not clear from the name alone
 	"view": "Switches between the cockpit and the view from behind.",
 }
 
+const THROTTLE := "Hold: you slow down when you let go. Stays set: the ship keeps the throttle you gave it, and braking puts it back to zero."
+
 var _tab := 0
 var _list: SettingList
 var _about_title: Label
@@ -84,6 +86,7 @@ func _gameplay(back: Callable) -> void:
 	_option("AIMING MARK", "The lag pip shows where your shots are going: put it on the enemy. The lead pip shows where to aim: put your nose on it.",
 		func() -> String: return "LAG PIP" if settings.pip == "lag" else "LEAD PIP", func(_w: int) -> void: settings.pip = "lead" if settings.pip == "lag" else "lag")
 	_option("VIEW", ABOUT.view, func() -> String: return "COCKPIT" if settings.cockpit_view else "CHASE", func(_w: int) -> void: settings.cockpit_view = not settings.cockpit_view)
+	_number("THIRD PERSON FOLLOW", "How strictly the view from behind turns with your ship. Low lets the ship swing on screen before the view catches up. At 100% there is no delay: the ship always stays in the same place.", "chase_follow", 0.05, 0.0, 1.0, _percent)
 	_number("FIELD OF VIEW", "How much you see at once. Higher feels faster, lower makes far ships larger.", "fov", 5.0, 60.0, 110.0, func(v: float) -> String: return "%d" % v)
 	_switch("SHOW CONTROLS", "The list of controls on screen during a flight.", "show_help")
 	_switch("LAUNCH SCENE", "Your pilot climbs aboard before a match.", "launch_scene")
@@ -95,7 +98,7 @@ func _gameplay(back: Callable) -> void:
 	_list.heading("PILOT")
 	_option("PILOT NAME", "The name other players see.", func() -> String: return settings.username.to_upper(), func(_w: int) -> void:
 		show_name.call_deferred(show_settings.bind(back, 0, "PILOT NAME")))
-	_reset("RESET GAMEPLAY", ["pip", "cockpit_view", "fov", "show_help", "launch_scene", "realistic", "render_scale", "antialias", "bloom", "volume"])
+	_reset("RESET GAMEPLAY", ["pip", "cockpit_view", "chase_follow", "fov", "show_help", "launch_scene", "realistic", "render_scale", "antialias", "bloom", "volume"])
 
 
 func _display() -> void:
@@ -112,30 +115,35 @@ func _display() -> void:
 	_reset("RESET DISPLAY", ["fullscreen", "frame_rate", "show_fps", "render_scale", "antialias", "bloom"])
 
 
+func _preset(pad: bool) -> void:
+	_list.heading("PRESET")
+	_option("CONTROLS PRESET", "Sets every %s on this tab at once. Pick the game you know, or standard for this game's own.\n\nControls you changed yourself are kept under custom." % ("button" if pad else "key"),
+		func() -> String: return controls.preset(pad).to_upper(), func(way: int) -> void: controls.step_preset(way, pad))
+
+
 func _controller() -> void:
+	_preset(true)
 	_list.heading("STICKS")
 	_number("TURN SENSITIVITY", "How strongly the stick turns the ship.", "stick_sensitivity", 0.1, 0.3, 1.5, _tenths)
 	_number("LOOK SENSITIVITY", "How far the stick looks around.", "look_sensitivity", 0.1, 0.3, 2.0, _tenths)
 	_number("DEADZONE", "How far a stick must move before it counts. Raise it if the ship drifts by itself.", "stick_deadzone", 0.01, 0.0, 0.4, _percent)
 	_switch("INVERT PITCH", "On, pulling the stick back climbs.", "invert_stick")
-	_option("THROTTLE", "Hold: you slow down when you let go. Stays set: the ship keeps the throttle you gave it.", func() -> String: return "STAYS SET" if settings.set_throttle else "HOLD", func(_w: int) -> void: settings.set_throttle = not settings.set_throttle)
+	_option("THROTTLE", THROTTLE, func() -> String: return "STAYS SET" if settings.set_throttle else "HOLD", func(_w: int) -> void: settings.set_throttle = not settings.set_throttle)
 	_switch("VIBRATION", "The controller shakes when you are hit.", "vibration")
-	_list.heading("BUTTONS")
-	var layouts: Array = Controls.LAYOUTS.keys()
-	_option("LAYOUT", "Sets every button below at once. It says custom after you change one yourself.", func() -> String: return settings.pad_layout.to_upper(), func(way: int) -> void:
-		var now := layouts.find(settings.pad_layout)
-		controls.use_layout(layouts[posmod(now + way, layouts.size()) if now >= 0 else 0]))
 	_bindings(true)
 	_reset("RESET CONTROLLER", ["stick_sensitivity", "look_sensitivity", "stick_deadzone", "invert_stick", "set_throttle", "vibration", "pad_layout", "pad_binds"])
 
 
 func _keyboard() -> void:
+	_preset(false)
 	_list.heading("MOUSE")
 	_number("MOUSE SENSITIVITY", "How strongly the mouse turns the ship.", "sensitivity", 0.1, 0.2, 3.0, _tenths)
 	_number("MOUSE DEADZONE", "How far the mouse must move from the middle before the ship turns.", "mouse_deadzone", 0.01, 0.0, 0.3, _percent)
 	_switch("MOUSE INVERT PITCH", "On, pulling the mouse back climbs.", "invert_y")
+	_option("MOUSE SIDEWAYS", "What moving the mouse left and right does: turn the nose, or roll the ship as in Elite Dangerous.", func() -> String: return "ROLLS" if settings.mouse_rolls else "TURNS", func(_w: int) -> void: settings.mouse_rolls = not settings.mouse_rolls)
+	_option("KEYBOARD THROTTLE", THROTTLE, func() -> String: return "STAYS SET" if settings.key_throttle else "HOLD", func(_w: int) -> void: settings.key_throttle = not settings.key_throttle)
 	_bindings(false)
-	_reset("RESET KEYBOARD AND MOUSE", ["sensitivity", "mouse_deadzone", "invert_y", "key_binds"])
+	_reset("RESET KEYBOARD AND MOUSE", ["sensitivity", "mouse_deadzone", "invert_y", "mouse_rolls", "key_throttle", "key_binds"])
 
 
 func _bindings(pad: bool) -> void:
@@ -143,8 +151,8 @@ func _bindings(pad: bool) -> void:
 	for row: Array in Controls.ACTIONS:
 		names[row[0]] = row[1]
 	for group: Array in GROUPS:
-		# The mouse turns the ship and looks around, and keys need no modifier.
-		var actions: Array = group[1].filter(func(id: String) -> bool: return pad or not (id in Controls.TURN or id in Controls.LOOK or id == "modifier"))
+		# The mouse pitches the ship and looks around, and keys need no modifier.
+		var actions: Array = group[1].filter(func(id: String) -> bool: return pad or not (id in ["pitch_up", "pitch_down", "modifier"] or id in Controls.LOOK))
 		_list.heading(group[0])
 		for id: String in actions:
 			var row := BindRow.new(id, names[id], pad, controls)

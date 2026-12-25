@@ -1,6 +1,6 @@
 extends SceneTree
 ## Controller, bindings, hints and settings, driven by real input events.
-## godot --path . -s tests/test_controls.gd -- PICTURE_FOLDER [flight|menus]   (needs a display)
+## godot --path . -s tests/test_controls.gd -- PICTURE_FOLDER [flight|menus|presets]   (needs a display)
 
 var main: Node
 var out := ""
@@ -119,6 +119,8 @@ func _run() -> void:
 		await _flight()
 	if args.size() < 2 or args[1] == "menus":
 		await _menus()
+	if args.size() < 2 or args[1] == "presets":
+		await _presets()
 	print("%d failed" % failures)
 	quit(1 if failures else 0)
 
@@ -318,6 +320,27 @@ func _flight() -> void:
 	check(main.session.pilot.sample(0.016).turn.y == 0.0, "a 5% deadzone ignores it")
 	await save("q_hud_keys")
 
+	# How strictly the view from behind follows
+	main.settings.cockpit_view = false
+	var swings := []
+	for follow: float in [0.0, 0.5, 1.0]:
+		main.settings.chase_follow = follow
+		var most := 0.0
+		push(JOY_AXIS_RIGHT_X, 1.0)
+		push(JOY_AXIS_RIGHT_Y, 0.7)
+		for n in 90:
+			await process_frame
+			var seen_ship: Transform3D = main.camera.transform.affine_inverse() * main.session.places[0]
+			most = maxf(most, seen_ship.basis.get_rotation_quaternion().get_angle())
+			if n == 60:
+				await save("v_follow_%d" % roundi(follow * 100))
+		swings.append(rad_to_deg(most))
+		push(JOY_AXIS_RIGHT_X, 0.0)
+		push(JOY_AXIS_RIGHT_Y, 0.0)
+		await ticks(60)
+	check(swings[0] > swings[1] * 1.4 and swings[1] > 3.0 and swings[2] < 0.1, "a stricter view from behind lets the ship swing less, and not at all at the most: %s" % [swings])
+	main.settings.restore(["cockpit_view", "chase_follow"])
+
 	# The next three gates
 	await ticks(60)
 	var shown: int = main.world.view._gate_nodes.filter(func(n: Node3D) -> bool: return n.visible).size()
@@ -345,6 +368,21 @@ func _menus() -> void:
 	push(JOY_AXIS_LEFT_X, 0.8); push(JOY_AXIS_LEFT_X, 0.9); push(JOY_AXIS_LEFT_X, 1.0); push(JOY_AXIS_LEFT_X, 0.0)
 	await frames(3)
 	check(main.settings.pip == "lag", "one push of the stick is one step")
+	find_button("THIRD PERSON FOLLOW").grab_focus()
+	button(JOY_BUTTON_DPAD_RIGHT, true)
+	await until(func() -> bool: return main.settings.chase_follow >= 1.0)
+	button(JOY_BUTTON_DPAD_RIGHT, false)
+	await frames(3)
+	check(main.settings.chase_follow == 1.0, "the view from behind can be set to follow exactly")
+	await save("r_follow")
+	main.settings.save_file()
+	var reread := GameSettings.new()
+	reread.path = main.settings.path
+	reread.load_file()
+	check(reread.chase_follow == 1.0, "and that is saved")
+	main.settings.restore(["chase_follow"])
+	find_button("AIMING MARK").grab_focus()
+	await frames(3)
 	# Moving around with the controller
 	await press(JOY_BUTTON_DPAD_UP)
 	check(focused() == "TABS", "up from the top reaches the tabs: %s" % focused())
@@ -353,7 +391,7 @@ func _menus() -> void:
 	await save("r_display")
 	await press(JOY_BUTTON_LEFT_SHOULDER)
 	await press(JOY_BUTTON_LEFT_SHOULDER)
-	check(main.menu._tab == 3 and focused() == "MOUSE SENSITIVITY", "LB goes round to the last tab: %s" % focused())
+	check(main.menu._tab == 3 and focused() == "CONTROLS PRESET", "LB goes round to the last tab: %s" % focused())
 	await save("r_keyboard")
 	await press(JOY_BUTTON_LEFT_SHOULDER)
 	check(main.menu._tab == 2, "and to the controller tab")
@@ -525,6 +563,11 @@ func _menus() -> void:
 	main.session.fly = Callable()
 	main._leave()
 	c.use_layout("standard")
+
+
+func _presets() -> void:
+	var c: Controls = main.controls
+	var s: GameSettings = main.settings
 	for id: String in Controls.LAYOUTS:
 		var used := {}
 		for action: Array in Controls.ACTIONS:
@@ -533,6 +576,124 @@ func _menus() -> void:
 				continue # shares its stick
 			check_quiet(b == "" or not used.has(b), "%s uses %s twice" % [id, b])
 			used[b] = true
+	for id: String in Controls.KEY_LAYOUTS:
+		var used := {}
+		check(Controls.KEY_LAYOUTS[id].size() == Controls.KEYBOARD.size() and Controls.KEY_LAYOUTS[id].has_all(Controls.KEYBOARD.keys()), "%s has every key" % id)
+		for b: String in Controls.KEY_LAYOUTS[id].values():
+			check_quiet(b == "" or not used.has(b), "%s uses %s twice" % [id, b])
+			used[b] = true
+
+	# Trying presets loses nothing a player made themselves
+	check(c.preset(true) == "standard" and c.preset(false) == "standard", "a new player has the standard controls")
+	c.bind("fire", true, "btn:3")
+	c.bind("boost", false, "key:%d" % KEY_G)
+	s.set_throttle = true
+	var mine := [s.pad_binds.duplicate(), s.key_binds.duplicate()]
+	main.menu.show_settings(main.menu.show_title, 2)
+	await frames(3)
+	check(focused() == "CONTROLS PRESET", "the preset comes first: %s" % focused())
+	await save("t_pad_custom")
+	var seen := []
+	for i in 5:
+		await press(JOY_BUTTON_DPAD_RIGHT)
+		seen.append(c.preset(true))
+		if i == 2:
+			await save("t_pad_elite")
+			s.save_file()
+			s.load_file()
+	check(seen == ["standard", "twin stick", "elite dangerous", "star citizen", "custom"], "right goes through them all: %s" % [seen])
+	check(s.pad_binds == mine[0] and s.set_throttle and s.pad_layout == "custom", "and back to the player's own buttons, also after a restart")
+	check(s.key_binds == mine[1], "the keyboard was left alone")
+	main.menu.show_settings(main.menu.show_title, 3)
+	await frames(3)
+	await press(JOY_BUTTON_DPAD_LEFT)
+	check(c.preset(false) == "star citizen", "left from custom is the last preset: %s" % c.preset(false))
+	await press(JOY_BUTTON_DPAD_LEFT)
+	check(s.mouse_rolls and s.key_throttle, "Elite's mouse rolls and its throttle stays")
+	await save("t_keys_elite")
+	await press(JOY_BUTTON_DPAD_LEFT)
+	await press(JOY_BUTTON_DPAD_LEFT)
+	check(s.key_binds == mine[1] and not s.mouse_rolls and not s.key_throttle, "and back to the player's own keys")
+	check(s.pad_binds == mine[0], "the controller was left alone")
+
+	# Settings files from before there were presets
+	for layout: String in ["standard", "twin stick", "custom"]:
+		var pad: Dictionary = Controls.LAYOUTS.get(layout, mine[0]).duplicate()
+		var keys: Dictionary = mine[1].duplicate()
+		keys.erase("yaw_left")
+		keys.erase("yaw_right")
+		var old := ConfigFile.new()
+		for pair: Array in [["pad_layout", layout], ["pad_binds", pad], ["key_binds", keys], ["set_throttle", true], ["right_stick_turns", true], ["left_stick_rolls", true]]:
+			old.set_value("game", pair[0], pair[1])
+		old.save("user://test_old.cfg")
+		var moved := GameSettings.new()
+		moved.path = "user://test_old.cfg"
+		moved.load_file()
+		keys.merge({"yaw_left": "", "yaw_right": ""})
+		check(moved.pad_binds == pad and moved.key_binds == keys and moved.set_throttle and not moved.key_throttle and not moved.mouse_rolls, "a player's %s controls stay as they were" % layout)
+
+	# Flying with them
+	for id: String in ["elite dangerous", "star citizen"]:
+		c.use_preset(id, true)
+		c.use_preset(id, false)
+		main.menu.start_practice.emit("relay")
+		await frames(3)
+		main.session.running = true
+		var elite := id == Controls.ELITE
+		await press(JOY_BUTTON_DPAD_UP)
+		push(JOY_AXIS_LEFT_X, 1.0)
+		await ticks(3)
+		var turn: Vector3 = flown().turn
+		check(turn.z > 0.9 and turn.y == 0.0 if elite else turn.y > 0.9 and turn.z == 0.0, "%s: left stick sideways %s" % [id, turn])
+		push(JOY_AXIS_TRIGGER_LEFT, 1.0)
+		await ticks(3)
+		check(flown().turn.z > 0.9, "%s: LT + left stick rolls" % id)
+		push(JOY_AXIS_TRIGGER_LEFT, 0.0)
+		push(JOY_AXIS_LEFT_X, 0.0)
+		push(JOY_AXIS_LEFT_Y, 1.0)
+		await ticks(3)
+		check(flown().turn.x > 0.9, "%s: pulling the left stick back climbs" % id)
+		push(JOY_AXIS_LEFT_Y, 0.0)
+		push(JOY_AXIS_RIGHT_X, 1.0)
+		push(JOY_AXIS_TRIGGER_LEFT, 0.0 if elite else 1.0)
+		await ticks(3)
+		check(flown().turn.y > 0.9 if elite else flown().thrust.x > 0.9, "%s: right stick sideways" % id)
+		push(JOY_AXIS_TRIGGER_LEFT, 0.0)
+		push(JOY_AXIS_RIGHT_X, 0.0)
+		button(JOY_BUTTON_RIGHT_SHOULDER, true)
+		await ticks(40)
+		button(JOY_BUTTON_RIGHT_SHOULDER, false)
+		await ticks(3)
+		check((flown().thrust.z > 0.5) == elite, "%s: the throttle stays only in Elite: %.2f" % [id, flown().thrust.z])
+		await save("u_%s_pad" % id.left(4))
+		main.session.pilot.reset()
+		var m := InputEventMouseMotion.new()
+		m.relative = Vector2(200, 0)
+		m.screen_relative = m.relative
+		Input.parse_input_event(m)
+		await ticks(3)
+		check(not c.using_pad and (flown().turn.z > 0.3 and flown().turn.y == 0.0 if elite else flown().turn.y > 0.3 and flown().turn.z == 0.0), "%s: mouse sideways %s" % [id, flown().turn])
+		main.session.pilot.cursor = Vector2.ZERO
+		key(KEY_D, true)
+		await ticks(3)
+		check(flown().turn.y > 0.9 if elite else flown().thrust.x > 0.9, "%s: D %s" % [id, "yaws" if elite else "strafes"])
+		key(KEY_D, false)
+		key(KEY_W, true)
+		await ticks(40)
+		key(KEY_W, false)
+		await ticks(3)
+		check((flown().thrust.z > 0.5) == elite, "%s: so does the keyboard's" % id)
+		await save("u_%s_keys" % id.left(4))
+		key(KEY_X, true)
+		await ticks(3)
+		key(KEY_X, false)
+		await ticks(3)
+		check(flown().thrust.z == 0.0, "%s: X stops" % id)
+		main._leave()
+
+
+func flown() -> ShipInput:
+	return main.session.duel.fighters[0].input
 
 
 func check_quiet(ok: bool, what: String) -> void:

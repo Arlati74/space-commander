@@ -3,9 +3,9 @@ extends RefCounted
 ## The player's own options, kept between runs.
 
 const PATH := "user://settings.cfg"
-const SAVED: Array[String] = ["sensitivity", "invert_y", "fov", "cockpit_view", "show_fps", "fullscreen",
+const SAVED: Array[String] = ["sensitivity", "invert_y", "fov", "cockpit_view", "chase_follow", "show_fps", "fullscreen",
 	"volume", "render_scale", "antialias", "bloom", "pip", "mouse_deadzone", "stick_deadzone",
-	"stick_sensitivity", "look_sensitivity", "frame_rate", "skins", "colors", "invert_stick", "set_throttle", "vibration", "pad_layout", "show_help", "ship", "guns", "skill", "username", "best_run", "best_score", "number", "realistic", "launch_scene"]
+	"stick_sensitivity", "look_sensitivity", "frame_rate", "skins", "colors", "invert_stick", "set_throttle", "key_throttle", "mouse_rolls", "vibration", "pad_layout", "show_help", "ship", "guns", "skill", "username", "best_run", "best_score", "number", "realistic", "launch_scene"]
 
 const FRAME_RATES: Array[int] = [60, 120, 144, 165, 240, 0]
 
@@ -16,6 +16,7 @@ var sensitivity := 1.0
 var invert_y := false
 var fov := 75.0
 var cockpit_view := true
+var chase_follow := 0.5 ## how strictly the view from behind turns with the ship; at 1 it never lags
 var show_fps := false
 var fullscreen := true
 var volume := 0.8
@@ -32,10 +33,15 @@ var stick_sensitivity := 1.0 ## turning the ship
 var look_sensitivity := 1.0 ## looking around
 var invert_stick := true ## pull back to climb, as Star Citizen does on a controller
 var set_throttle := false ## controller throttle stays where it is put
+var key_throttle := false ## the same on the keyboard
+var mouse_rolls := false ## moving the mouse sideways rolls the ship instead of turning it
 var vibration := true
 var pad_layout := "standard"
 var pad_binds: Dictionary = Controls.LAYOUTS["standard"].duplicate()
 var key_binds: Dictionary = Controls.KEYBOARD.duplicate()
+## The player's own controls, kept while they try a preset: see Controls.step_preset.
+var own_pad := {}
+var own_keys := {}
 var show_help := true
 var best_laps := {} ## map -> seconds
 var best_runs := {} ## planet -> metres flown low without a crash
@@ -81,6 +87,8 @@ func load_file() -> void:
 	_load_binds(file, "pad_binds", pad_binds)
 	_load_binds(file, "key_binds", key_binds)
 	_update_binds(file)
+	own_pad = _load_own(file, "own_pad", Controls.preset_state("standard", true))
+	own_keys = _load_own(file, "own_keys", Controls.preset_state("standard", false))
 	if old_sticks and pad_layout == "custom" and pad_binds.yaw_left.begins_with("axis:0"):
 		pad_binds = Controls.mirrored(pad_binds)
 	# Until 0.9 the right stick rolled the ship.
@@ -116,6 +124,7 @@ func load_file() -> void:
 		skill = "rookie"
 	sensitivity = clampf(sensitivity, 0.2, 3.0)
 	fov = clampf(fov, 60.0, 110.0)
+	chase_follow = clampf(chase_follow, 0.0, 1.0)
 	render_scale = clampf(render_scale, 0.5, 1.0)
 	antialias = clampi(antialias, 0, 2)
 	volume = clampf(volume, 0.0, 1.0)
@@ -193,7 +202,25 @@ func save_file() -> void:
 	file.set_value("game", "right_stick_turns", true)
 	file.set_value("game", "left_stick_rolls", true)
 	file.set_value("game", "key_binds", key_binds)
+	file.set_value("game", "own_pad", own_pad)
+	file.set_value("game", "own_keys", own_keys)
 	file.save(path)
+
+
+## Controls put aside earlier, or nothing. `like` has every part they must have.
+static func _load_own(file: ConfigFile, key: String, like: Dictionary) -> Dictionary:
+	var saved: Variant = file.get_value("game", key, {})
+	if not saved is Dictionary or not saved.get("binds") is Dictionary:
+		return {}
+	var own := like.duplicate(true)
+	for part: String in own:
+		if part == "binds":
+			for action: String in own.binds:
+				if saved.binds.get(action) is String:
+					own.binds[action] = saved.binds[action]
+		elif saved.get(part) is bool:
+			own[part] = saved[part]
+	return own
 
 
 static func _load_binds(file: ConfigFile, key: String, into: Dictionary) -> void:

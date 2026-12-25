@@ -38,11 +38,15 @@ func reset() -> void:
 	target = -1
 
 
+func throttle_stays() -> bool:
+	return settings.set_throttle if controls.using_pad else settings.key_throttle
+
+
 func sample(dt: float) -> ShipInput:
 	var input := ShipInput.new()
 	input.brake = controls.held("brake")
 	var ahead := controls.axis("back", "forward")
-	if settings.set_throttle and controls.using_pad:
+	if throttle_stays():
 		throttle = 0.0 if input.brake else clampf(throttle + ahead * THROTTLE_SPEED * dt, -0.5, 1.0)
 		ahead = 0.0 if absf(throttle) < 0.04 else throttle
 	input.thrust = Vector3(controls.axis("left", "right"), controls.axis("down", "up"), ahead)
@@ -54,7 +58,13 @@ func sample(dt: float) -> ShipInput:
 		turn = _curve(cursor, 0.0, STICK_CURVE) * settings.stick_sensitivity
 	else:
 		turn = _curve(cursor, settings.mouse_deadzone, MOUSE_CURVE)
-	input.turn = Vector3(turn.y if inverted else -turn.y, turn.x, controls.axis("roll_left", "roll_right"))
+	var roll := controls.axis("roll_left", "roll_right")
+	if not controls.using_pad:
+		if settings.mouse_rolls:
+			roll += turn.x
+			turn.x = 0.0
+		turn.x += controls.keys("yaw_left", "yaw_right")
+	input.turn = Vector3(turn.y if inverted else -turn.y, turn.x, roll)
 	input.turn = input.turn.clamp(-Vector3.ONE, Vector3.ONE)
 	input.gimbal = 1.0 if controls.using_pad else MOUSE_GIMBAL
 	input.boost = controls.held("boost")
