@@ -134,7 +134,7 @@ func fit(lens: float, shape: float, pixels: float) -> void:
 ## is thrown about.
 func sway(by: Vector3) -> void:
 	hanging.position = by * 0.9 - Vector3(0, 0, ShipModel.FRAME_HINGE)
-	dashboard.position = by * 0.9
+	dashboard.position = _stats.eye + by * 0.9
 
 
 ## `size` is the height of the glass. Turned by `lean` from facing straight back.

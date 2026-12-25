@@ -501,7 +501,7 @@ func _process(dt: float) -> void:
 		_models[i].aim_guns(f.gimbals)
 		_models[i].animate(live)
 	if _models[me].screens:
-		_models[me].screens.show_pages(_models[me].inside and mine().is_alive(), boarding.power if boarding else 1.0)
+		_models[me].screens.show_pages(_models[me].screens.dashboard.visible and mine().is_alive(), boarding.power if boarding else 1.0)
 	_effects.draw_bolts(duel.shots + turrets.bolts, (1.0 - t) / Engine.physics_ticks_per_second)
 	if crash_age >= 0.0:
 		crash_age += live

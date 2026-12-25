@@ -146,7 +146,7 @@ func _draw() -> void:
 	if not screens:
 		_scoreboard(mid)
 	for i in _feed.size():
-		_text(Vector2(size.x - 40, 86 + i * 34), _feed[i].text, 28, Color(_feed[i].color, minf(_feed[i].left, 1.0)), 1.0)
+		_text(Vector2(size.x - 40, (size.y * 0.29 if screens else 86.0) + i * 34), _feed[i].text, 28, Color(_feed[i].color, minf(_feed[i].left, 1.0)), 1.0)
 	if _toast_left > 0.0:
 		_text(Vector2(mid.x, mid.y - 260), _toast, 38, Color(_toast_color, minf(_toast_left * 3.0, 1.0)), 0.5, Ui.STRONG)
 	if _big_left > 0.0:
@@ -481,7 +481,7 @@ func _callouts(mid: Vector2) -> void:
 		var seen := clampf((1.8 - t.age) * 2.5, 0.0, 1.0) * (1.0 - 0.35 * i)
 		var font_size := roundi((58 if t.big else 46) * (1.0 if i == 0 else 0.7) * (1.0 + 0.35 * arrive))
 		var color := Ui.ORANGE if t.big else Ui.WHITE if i == 0 else Ui.ICE
-		_text(Vector2(mid.x, mid.y - (274 if session.race else 334) - i * 46), t.text, font_size, Color(color, seen), 0.5, Ui.TITLE)
+		_text(Vector2(mid.x, mid.y - (274 if session.race or session.on_screens() else 334) - i * 46), t.text, font_size, Color(color, seen), 0.5, Ui.TITLE)
 
 
 ## Score, best score, and the combo with its time running out.

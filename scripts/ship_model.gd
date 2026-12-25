@@ -95,7 +95,9 @@ func _init(stats: ShipStats, loadout: Array[String], skin := {}, pilot: Session 
 		add_child(screens)
 		screens.sway(Vector3.ZERO)
 		_frame.add_child(screens.hanging)
-		cockpit.add_child(screens.dashboard)
+		screens.dashboard.position = stats.eye
+		screens.dashboard.visible = false
+		add_child(screens.dashboard)
 		fit_frame(75.0, 16.0 / 9.0)
 	var bubble := SphereMesh.new()
 	bubble.radial_segments = 20
@@ -241,6 +243,8 @@ func _open_hull() -> void:
 			return kit.commit())
 		_seat.material_override = _material
 		_outside.add_child(_seat)
+		if screens:
+			screens.dashboard.visible = true
 		var glow := OmniLight3D.new()
 		glow.position = seat_head(_stats) + Vector3(0, 0.25, -0.45)
 		glow.light_color = Color(0.85, 0.95, 1.0)
@@ -255,6 +259,8 @@ func _close_hull() -> void:
 	if _seat:
 		_seat.queue_free()
 		_seat = null
+		if screens:
+			screens.dashboard.visible = false
 
 
 ## The canopy is shut for good: one solid hull, unless the pilot is looking.
