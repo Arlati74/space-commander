@@ -160,7 +160,7 @@ func _step_world(dt: float) -> void:
 
 func _earn(i: int, from: Vector3, dt: float) -> void:
 	var f := fighters[i]
-	for trick in runs[i].step(from, f.flight.position, land, f.stats.collision_radius, dt, f.stats.cruise_speed, f.stats.boost_speed):
+	for trick in runs[i].step(from, f.flight.position, land, f.stats.shape, dt, f.stats.cruise_speed, f.stats.boost_speed, Basis(f.flight.rotation)):
 		trick.merge({"type": "trick", "who": i})
 		events.append(trick)
 	points[i] = runs[i].score

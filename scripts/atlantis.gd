@@ -291,13 +291,16 @@ func _collide_ground(ship: FlightModel) -> float:
 	var impact := 0.0
 	if not _enclosed(ship.position):
 		impact = super(ship)
-	var radius := ship.stats.collision_radius
 	for n in 2:
-		var p := _passage(ship.position + shift())
-		if p.w >= radius:
+		var deepest := Vector4.ZERO
+		for corner in ship.stats.shape.corners:
+			var p := _passage(ship.position + ship.rotation * corner + shift())
+			if p.w < deepest.w:
+				deepest = p
+		if deepest.w >= 0.0:
 			break
-		var out := Vector3(p.x, p.y, p.z)
-		ship.position += out * (radius - p.w + 0.001)
+		var out := Vector3(deepest.x, deepest.y, deepest.z)
+		ship.position += out * (0.001 - deepest.w)
 		impact = maxf(impact, _bounce(ship, out))
 	return impact
 

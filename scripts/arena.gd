@@ -5,6 +5,7 @@ extends RefCounted
 
 const RADIUS := 2600.0
 const GATE_RADIUS := 38.0
+const STEP := 1.0 / 60.0 ## seconds between two looks at where a ship is
 const BOUNCE := 0.35
 const SCRAPE := 0.12
 const LINE_UP: Array[Vector3] = [Vector3.ZERO, Vector3(55, 0, 0), Vector3(-55, 0, 0), Vector3(0, 45, 0)]
@@ -66,47 +67,91 @@ func team_spawn(side: int, slot: int) -> Transform3D:
 
 
 ## Pushes a ship out of anything solid, bounces it, and returns the impact speed.
-func collide(ship: FlightModel) -> float:
+## `dt` is the time since it was last checked: whatever it met on the way counts too.
+func collide(ship: FlightModel, dt := STEP) -> float:
 	var impact := 0.0
-	var radius := ship.stats.collision_radius
 	var cell := _cell_at(ship.position)
 	if cell == null:
 		return 0.0
+	var start := ship.position - ship.velocity * dt
+	var near := ship.stats.shape.reach + ship.velocity.length() * dt
 	for rock in cell.rocks:
-		var offset := ship.position - rock.position
-		var reach := rock.radius + radius
-		if offset.length_squared() < reach * reach:
-			var distance := offset.length()
-			var normal := offset / distance if distance > 0.001 else Vector3.UP
-			ship.position = rock.position + normal * reach
-			impact = maxf(impact, _bounce(ship, normal))
+		var reach := rock.radius + near
+		if ship.position.distance_squared_to(rock.position) < reach * reach:
+			impact = maxf(impact, _press(ship, start, _ball_gap.bind(rock.position, rock.radius)))
 	for block in cell.blocks:
 		var local := block.inverse * ship.position
-		var nearest := local.clamp(-block.half, block.half)
-		var gap := local - nearest
-		if gap.length_squared() >= radius * radius:
-			continue
-		var normal_local: Vector3
-		if gap.length_squared() > 0.000001:
-			normal_local = gap.normalized()
-			local = nearest + normal_local * radius
-		else: # the centre is inside: leave by the closest face
-			var depth := block.half - local.abs()
-			var axis := depth.min_axis_index()
-			normal_local = Vector3.ZERO
-			normal_local[axis] = 1.0 if local[axis] >= 0.0 else -1.0
-			local[axis] = normal_local[axis] * (block.half[axis] + radius)
-		ship.position = block.transform * local
-		impact = maxf(impact, _bounce(ship, block.transform.basis * normal_local))
+		if local.distance_squared_to(local.clamp(-block.half, block.half)) < near * near:
+			impact = maxf(impact, _press(ship, start, _block_gap.bind(block)))
 	for piece in cell.pieces:
-		if ship.position.distance_squared_to(piece.middle) >= (piece.reach + radius) * (piece.reach + radius):
-			continue
-		var gap := piece.gap(ship.position)
-		if gap.w < radius:
-			var normal := Vector3(gap.x, gap.y, gap.z)
-			ship.position += normal * (radius - gap.w)
-			impact = maxf(impact, _bounce(ship, normal))
+		if ship.position.distance_squared_to(piece.middle) < (piece.reach + near) * (piece.reach + near) and piece.gap(ship.position).w < near:
+			impact = maxf(impact, _press(ship, start, piece.gap))
 	return impact
+
+
+## Follows every ball that fills the ship from `start` to where it is now. If one meets
+## something on the way, the ship ends up sliding along that instead. `gap` tells how far
+## a place is from the thing, and the way out of it.
+func _press(ship: FlightModel, start: Vector3, gap: Callable) -> float:
+	const FINEST := 0.4 # metres between two looks when very close
+	var impact := 0.0
+	var fill := ship.stats.shape.fill
+	var turned := Basis(ship.rotation)
+	for n in 3: # pushed off one side, it may touch another
+		var travel := ship.position - start
+		var length := travel.length()
+		var way := travel / length if length > 0.0001 else Vector3.ZERO
+		var first := INF
+		var out := Vector3.ZERO
+		var depth := 0.0
+		for ball in fill:
+			var end := ship.position + turned * Vector3(ball.x, ball.y, ball.z)
+			var g: Vector4 = gap.call(end)
+			if g.w - ball.w >= length:
+				continue
+			var gone := 0.0
+			while gone <= minf(length, first):
+				g = gap.call(end - way * (length - gone))
+				var clear := g.w - ball.w
+				if clear < 0.0:
+					var normal := Vector3(g.x, g.y, g.z)
+					var deep := -clear - way.dot(normal) * (length - gone)
+					if deep > 0.0005 and (gone < first or deep > depth): # else it is on its way out
+						first = gone
+						out = normal
+						depth = deep
+						break
+				if gone >= length:
+					break
+				gone = minf(gone + maxf(clear, FINEST), length)
+		if first == INF:
+			break
+		ship.position += out * (depth + 0.0002)
+		impact = maxf(impact, _bounce(ship, out))
+	return impact
+
+
+static func _ball_gap(p: Vector3, middle: Vector3, radius: float) -> Vector4:
+	var off := p - middle
+	var far := off.length()
+	var out := off / far if far > 0.001 else Vector3.UP
+	return Vector4(out.x, out.y, out.z, far - radius)
+
+
+static func _block_gap(p: Vector3, block: Block) -> Vector4:
+	var local := block.inverse * p
+	var out := local - local.clamp(-block.half, block.half)
+	var far := out.length()
+	if far > 0.0001:
+		out /= far
+	else: # inside: leave by the closest face
+		var over := local.abs() - block.half
+		var axis := over.max_axis_index()
+		out = Vector3.ZERO
+		out[axis] = 1.0 if local[axis] >= 0.0 else -1.0
+		far = over[axis]
+	out = block.transform.basis * out
+	return Vector4(out.x, out.y, out.z, far)
 
 
 ## Past the edge, a growing push sends ships back in.

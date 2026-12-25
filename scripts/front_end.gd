@@ -428,7 +428,7 @@ func _describe_ship(stats: ShipStats) -> void:
 	_info[0].text = stats.display_name
 	_info[1].text = stats.role
 	_info[2].text = stats.blurb
-	var values := [stats.cruise_speed / 165.0, stats.turn_rate.x / 75.0, (stats.hull + stats.shield) / 285.0, stats.gun_slots.size() / 4.0, stats.collision_radius / 9.2]
+	var values := [stats.cruise_speed / 165.0, stats.turn_rate.x / 75.0, (stats.hull + stats.shield) / 305.0, stats.gun_slots.size() / 4.0, stats.collision_radius / 9.2]
 	for i in values.size():
 		_bars[i].value = clampf(values[i], 0.05, 1.0)
 	preview.emit(stats.id, settings.guns.slice(0, stats.gun_slots.size()), settings.skin(stats.id))
@@ -439,7 +439,7 @@ func _describe_gun(id: String) -> void:
 	_info[0].text = gun.name
 	_info[1].text = "%d DAMAGE PER SECOND" % roundi(Blaster.damage_per_second(id))
 	_info[2].text = gun.blurb
-	var values := [sqrt(gun.damage * gun.pellets / 21.0), sqrt(gun.rate / 12.0), gun.range / 1800.0, gun.speed / 1150.0]
+	var values := [sqrt(gun.damage * gun.pellets / 28.0), sqrt(gun.rate / 12.0), gun.range / 1800.0, gun.speed / 1150.0]
 	for i in values.size():
 		_bars[i].value = clampf(values[i], 0.05, 1.0)
 

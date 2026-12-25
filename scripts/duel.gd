@@ -14,8 +14,8 @@ const ROUND_PAUSE := 3.5
 const GIMBAL_LOCK := 4.0 ## degrees off the nose at which guns take hold of a target
 const GIMBAL_HOLD := 5.5 ## and at which they let go
 const GIMBAL_SPEED := 45.0 ## degrees per second
-const GUN_SPREAD := 0.8 ## degrees of scatter on every gun, so range and target size matter
-const SHOT_RADIUS := 0.7
+const GUN_SPREAD := 0.6 ## degrees of scatter on every gun, so range and target size matter
+const GRAZE := 0.5 ## metres a bolt may pass beside a hull and still count
 const SAFE_IMPACT := 25.0 ## m/s of collision that does no harm
 const IMPACT_DAMAGE := 0.55 ## per m/s above that
 
@@ -96,7 +96,7 @@ func predict(dt: float, again := false) -> void:
 func _step_world(dt: float) -> void:
 	for i in fighters.size():
 		_step_fighter(i, dt)
-	_step_ship_contact()
+	_step_ship_contact(dt)
 	if not _silent:
 		_step_shots(dt)
 
@@ -342,26 +342,29 @@ func _step_shots(dt: float) -> void:
 	shots = kept
 
 
-## Sweeps the shot across the step in the target's own moving frame, so fast
-## shots cannot skip through a ship.
 func _strikes(shot: Shot, target: Fighter, span: float, dt: float) -> bool:
+	return strikes(shot, target, span, dt, Blaster.ALL[shot.gun].size.x * 0.5 + GRAZE)
+
+
+## Sweeps the shot across the step in the target's own moving frame, so fast
+## shots cannot skip through a ship. A hit moves the shot to where it struck.
+static func strikes(shot: Shot, target: Fighter, span: float, dt: float, padding: float) -> bool:
 	var before := target.flight.position - target.flight.velocity * dt
 	var relative := shot.velocity - target.flight.velocity
 	var length := relative.length() * span
 	var to := before - shot.position
-	var reach := target.stats.collision_radius * 1.6 + length
+	var shape := target.stats.shape
+	var reach := shape.reach + padding + length
 	if length < 0.0001 or to.length_squared() > reach * reach:
 		return false
 	var inverse := target.flight.rotation.inverse()
 	var from := inverse * -to
 	var way := inverse * relative.normalized()
-	var pad := Vector3.ONE * SHOT_RADIUS
-	for box in target.stats.hit_boxes:
-		var hit := Arena.ray_box(from, way, box.position - pad, box.end + pad)
-		if hit >= 0.0 and hit <= length:
-			shot.position = target.flight.position + target.flight.rotation * (from + way * hit)
-			return true
-	return false
+	var hit := shape.strike(from, way, length, padding, target.guns, target.stats.gun_slots)
+	if hit < 0.0:
+		return false
+	shot.position = target.flight.position + target.flight.rotation * (from + way * hit)
+	return true
 
 
 func _land(shot: Shot, who: int) -> void:
@@ -395,22 +398,55 @@ func _crash(who: int, speed: float) -> void:
 		_destroyed(who, -1)
 
 
-func _step_ship_contact() -> void:
+func _step_ship_contact(dt: float) -> void:
 	for i in fighters.size():
 		for k in range(i + 1, fighters.size()):
 			if fighters[i].is_alive() and fighters[k].is_alive():
-				_touch(i, k)
+				_touch(i, k, dt)
 
 
-func _touch(i: int, k: int) -> void:
+func _touch(i: int, k: int, dt: float) -> void:
 	var a := fighters[i].flight
 	var b := fighters[k].flight
 	var gap := b.position - a.position
-	var reach := (a.stats.collision_radius + b.stats.collision_radius) * 0.85
+	var move := (b.velocity - a.velocity) * dt # of b as seen from a
+	var reach := a.stats.shape.reach + b.stats.shape.reach + move.length()
 	if gap.length_squared() >= reach * reach:
 		return
-	var normal := gap.normalized() if gap.length_squared() > 0.001 else Vector3.UP
-	var overlap := reach - gap.length()
+	# Every ball that fills one ship against those of the other: which met first?
+	var others: Array[Vector4] = []
+	for ball in b.stats.shape.fill:
+		var at := gap - move + b.rotation * Vector3(ball.x, ball.y, ball.z)
+		var near := a.stats.shape.reach + ball.w + move.length()
+		if at.length_squared() < near * near:
+			others.append(Vector4(at.x, at.y, at.z, ball.w))
+	var first := INF
+	var normal := Vector3.UP
+	var overlap := 0.0
+	var moved := move.length_squared()
+	for ball in a.stats.shape.fill:
+		var at := a.rotation * Vector3(ball.x, ball.y, ball.z)
+		for other in others:
+			var off := Vector3(other.x, other.y, other.z) - at
+			var both := ball.w + other.w
+			var t := clampf(-off.dot(move) / moved, 0.0, 1.0) if moved > 0.000001 else 0.0
+			if (off + move * t).length_squared() >= both * both:
+				continue
+			var over := off.length_squared() - both * both
+			if over > 0.0: # apart at first
+				var half := off.dot(move)
+				t = (-half - sqrt(maxf(half * half - moved * over, 0.0))) / moved
+			else:
+				t = 0.0
+			var there := off + move * t
+			var out := there.normalized() if there.length_squared() > 0.001 else Vector3.UP
+			var deep := both - (there + move * (1.0 - t)).dot(out)
+			if deep > 0.0 and (t < first or t == first and deep > overlap):
+				first = t
+				normal = out
+				overlap = deep
+	if first == INF:
+		return
 	a.position -= normal * overlap * 0.5
 	b.position += normal * overlap * 0.5
 	var closing := (a.velocity - b.velocity).dot(normal)

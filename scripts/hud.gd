@@ -455,7 +455,7 @@ func _gate_marker(mid: Vector2) -> void:
 ## Height above the ground, and a warning when the way ahead is solid.
 func _height(mid: Vector2) -> void:
 	var ship := session.mine().flight
-	var above := maxf(session.land.above_ground(ship.position) - ship.stats.collision_radius, 0.0)
+	var above := maxf(session.land.above_ground(ship.position) - ship.extent(Vector3.DOWN), 0.0)
 	var low := above < 25.0
 	_text(Vector2(mid.x, mid.y + 292), "%d M" % roundi(above), 40, Ui.ORANGE if low else Ui.WHITE, 0.5, Ui.TITLE)
 	_text(Vector2(mid.x, mid.y + 318), "ABOVE GROUND", 22, Ui.DIM, 0.5)

@@ -9,7 +9,12 @@ var id := "skua"
 var display_name := "SKUA"
 var role := "LIGHT DUELIST"
 var blurb := "Tiny, quick and hard to hit. Two guns, so make every shot count."
-var collision_radius := 5.5
+var collision_radius := 5.5 ## its rough size, for cameras, effects and pilots who keep clear
+var shape: ShipShape: ## what can be hit, by shots and by everything else
+	get:
+		if shape == null:
+			shape = ShipShape.of(self)
+		return shape
 
 var cruise_speed := 160.0
 var boost_speed := 320.0
@@ -28,10 +33,10 @@ var boost_seconds := 7.0
 var boost_refill_seconds := 11.0
 var boost_restart_level := 0.2 ## an emptied tank must refill to this level first
 
-var hull := 95.0
+var hull := 103.0
 var shield := 65.0
 var gun_slots: Array[Vector3] = [Vector3(-5.0, -0.5, -4.4), Vector3(5.0, -0.5, -4.4)] ## muzzles
-var hit_boxes: Array[AABB] = [ ## what a shot can strike
+var bulk: Array[AABB] = [ ## roughly the body and the wings, to place jets and to break up a wreck
 	AABB(Vector3(-1.1, -1.1, -8.5), Vector3(2.2, 2.6, 14.5)),
 	AABB(Vector3(-6.8, -0.8, -2.0), Vector3(13.6, 1.6, 7.5)),
 ]
@@ -60,7 +65,7 @@ static func by_id(ship_id: String) -> ShipStats:
 			s.hull = 130.0
 			s.shield = 85.0
 			s.gun_slots = [Vector3(-6.6, -0.9, -5.2), Vector3(0, -1.55, -9.4), Vector3(6.6, -0.9, -5.2)]
-			s.hit_boxes = [
+			s.bulk = [
 				AABB(Vector3(-1.7, -1.6, -10.0), Vector3(3.4, 3.6, 18.0)),
 				AABB(Vector3(-9.0, -1.4, -3.5), Vector3(18.0, 2.4, 11.0)),
 			]
@@ -81,10 +86,10 @@ static func by_id(ship_id: String) -> ShipStats:
 			s.accel_down = 28.0
 			s.turn_rate = Vector3(48.0, 34.0, 95.0)
 			s.turn_accel = Vector3(130.0, 110.0, 260.0)
-			s.hull = 180.0
+			s.hull = 200.0
 			s.shield = 100.0
 			s.gun_slots = [Vector3(-9.4, -0.7, -6.0), Vector3(-6.2, -1.3, -6.6), Vector3(6.2, -1.3, -6.6), Vector3(9.4, -0.7, -6.0)]
-			s.hit_boxes = [
+			s.bulk = [
 				AABB(Vector3(-2.8, -2.2, -12.0), Vector3(5.6, 5.0, 22.0)),
 				AABB(Vector3(-11.5, -2.2, -4.0), Vector3(23.0, 4.4, 13.0)),
 			]

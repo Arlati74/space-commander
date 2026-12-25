@@ -292,10 +292,29 @@ static func _painted_hull(stats: ShipStats, skin: Dictionary, open: bool) -> Arr
 		Skins.dress(kit, skin, stats.id)
 		if open:
 			kit.hole = _well_planes(stats)
-		match stats.id:
-			"kestrel": return _build_kestrel(kit, open)
-			"condor": return _build_condor(kit, open)
-		return _build_skua(kit, open))
+		return _build_hull(kit, stats.id, open))
+
+
+static func _build_hull(kit: MeshKit, id: String, open := false) -> ArrayMesh:
+	match id:
+		"kestrel": return _build_kestrel(kit, open)
+		"condor": return _build_condor(kit, open)
+	return _build_skua(kit, open)
+
+
+## The convex parts the closed hull is made of, for what can be hit.
+static func solid_parts(id: String) -> Array[Piece]:
+	var kit := MeshKit.new()
+	kit.keep_parts = true
+	_build_hull(kit, id)
+	return kit.parts
+
+
+static func solid_gun(id: String) -> Array[Piece]:
+	var kit := MeshKit.new()
+	kit.keep_parts = true
+	build_gun(id, kit)
+	return kit.parts
 
 
 ## The closed hull in a skin, for cutting into pieces.
@@ -333,8 +352,8 @@ func _add_thrusters() -> void:
 		jets.append([j[0], Vector3.BACK, Vector2(j[1], j[2])])
 	_add_plumes(Vector3.FORWARD, jets)
 	# Small steering jets sit on the ship's outline, whatever its size.
-	var body: AABB = _stats.hit_boxes[0]
-	var wing: AABB = _stats.hit_boxes[1]
+	var body: AABB = _stats.bulk[0]
+	var wing: AABB = _stats.bulk[1]
 	var small := Vector2(0.03, 0.42) * _stats.collision_radius
 	var nose := body.position.z + body.size.z * 0.28
 	var tail := body.end.z - body.size.z * 0.22
@@ -377,8 +396,7 @@ static func _cone(radius: float, length: float) -> ArrayMesh:
 
 
 ## Each blaster has its own outline. The muzzle is at the origin.
-static func build_gun(id: String) -> ArrayMesh:
-	var k := MeshKit.new()
+static func build_gun(id: String, k := MeshKit.new()) -> ArrayMesh:
 	var R := MeshKit.ring
 	var tint: Color = Blaster.ALL[id].color
 	match id:

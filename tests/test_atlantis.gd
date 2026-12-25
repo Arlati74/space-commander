@@ -208,7 +208,7 @@ func _pays() -> void:
 	while z < z0 + Atlantis.LONG - 300.0:
 		var p := _at(land, z, 0, Atlantis.floor_of(z - z0) + 80.0)
 		if last != Vector3.INF:
-			for trick in run.step(last, p, land, 7.0, DT, 315.0, 630.0):
+			for trick in run.step(last, p, land, ShipShape.ball(7.0), DT, 315.0, 630.0):
 				kinds[trick.kind] = kinds.get(trick.kind, 0) + 1
 		last = p
 		z += 5.0

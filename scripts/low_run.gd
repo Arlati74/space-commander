@@ -84,9 +84,10 @@ func bumped() -> void:
 
 
 ## One physics step, from one place of the ship to the next in moved metres.
+## `shape` and `turned` are the ship's form and which way it lies, for the metres between hull and rock.
 ## `cruise` and `top` are the ship's top speeds without and with boost.
 ## Returns the tricks finished in it: {"kind", "points", "closeness", "combo", "rush"}.
-func step(from: Vector3, to: Vector3, land: Surface, radius: float, dt: float, cruise := INF, top := INF) -> Array[Dictionary]:
+func step(from: Vector3, to: Vector3, land: Surface, shape: ShipShape, dt: float, cruise := INF, top := INF, turned := Basis.IDENTITY) -> Array[Dictionary]:
 	var out: Array[Dictionary] = []
 	combo_left = maxf(combo_left - dt, 0.0)
 	if combo_left <= 0.0:
@@ -106,8 +107,8 @@ func step(from: Vector3, to: Vector3, land: Surface, radius: float, dt: float, c
 	_top = top
 	rush = rush_at(speed)
 	var forward := travel / length
-	_obstacles(from, to, forward, length, speed, land, radius, out)
-	_ground(to, forward, speed, land, radius, dt, out)
+	_obstacles(from, to, forward, length, speed, land, shape, turned, out)
+	_ground(to, forward, speed, land, shape, turned, dt, out)
 	if land.in_tunnel(to):
 		_deep += length
 	elif _deep > 0.0:
@@ -117,14 +118,14 @@ func step(from: Vector3, to: Vector3, land: Surface, radius: float, dt: float, c
 	return out
 
 
-func _obstacles(from: Vector3, to: Vector3, forward: Vector3, length: float, speed: float, land: Surface, radius: float, out: Array[Dictionary]) -> void:
+func _obstacles(from: Vector3, to: Vector3, forward: Vector3, length: float, speed: float, land: Surface, shape: ShipShape, turned: Basis, out: Array[Dictionary]) -> void:
 	var moved := land.shift()
 	var right := forward.cross(Vector3.UP).normalized()
 	var seen := {}
 	var ground_below := INF
 	for o in land.near(to):
 		var foot := o.at - moved
-		var far := o.reach + radius + ABOVE
+		var far := o.reach + shape.reach + ABOVE
 		if (to - foot).length_squared() > far * far:
 			continue
 		var a := from - foot
@@ -138,11 +139,20 @@ func _obstacles(from: Vector3, to: Vector3, forward: Vector3, length: float, spe
 			if not part.hard:
 				continue
 			var g := part.gap(b)
-			var clear := g.w - radius
+			if g.w > ABOVE + shape.reach:
+				closest = minf(closest, g.w - shape.reach)
+				continue
+			var size := shape.extent(Vector3(-g.x, -g.y, -g.z) * turned) # towards the part
+			var clear := g.w - size
+			if clear < TOUCH: # one side of the hull may reach past a part that another side misses
+				clear = shape.clearance(part, Transform3D(turned, b))
 			closest = minf(closest, clear)
 			if clear < NEAR + length: # it may have been closer between the two steps
-				closest = minf(closest, part.gap(a.lerp(b, 0.33)).w - radius)
-				closest = minf(closest, part.gap(a.lerp(b, 0.67)).w - radius)
+				for t: float in [0.33, 0.67]:
+					var between := part.gap(a.lerp(b, t)).w - size
+					if between < TOUCH:
+						between = shape.clearance(part, Transform3D(turned, a.lerp(b, t)))
+					closest = minf(closest, between)
 			if clear > ABOVE:
 				continue
 			var way := Vector3(-g.x, -g.y, -g.z) # from the ship to the part
@@ -168,7 +178,7 @@ func _obstacles(from: Vector3, to: Vector3, forward: Vector3, length: float, spe
 		seen[o.at] = true
 		if above < INF:
 			if ground_below == INF:
-				ground_below = land.above_ground(to) - radius
+				ground_below = land.above_ground(to) - shape.extent(Vector3.DOWN * turned)
 			below = minf(below, ground_below)
 		p.through = false
 		var sides := left < INF and rightward < INF
@@ -207,7 +217,7 @@ func _obstacles(from: Vector3, to: Vector3, forward: Vector3, length: float, spe
 
 
 ## Ground and canyon walls.
-func _ground(at: Vector3, forward: Vector3, speed: float, land: Surface, radius: float, dt: float, out: Array[Dictionary]) -> void:
+func _ground(at: Vector3, forward: Vector3, speed: float, land: Surface, shape: ShipShape, turned: Basis, dt: float, out: Array[Dictionary]) -> void:
 	skimming = false
 	if speed < FAST:
 		_skim_time = 0.0
@@ -215,7 +225,8 @@ func _ground(at: Vector3, forward: Vector3, speed: float, land: Surface, radius:
 		return
 	var g := land.ground_below(at)
 	var under := at.y - g.w
-	if under - radius < SKIM and _stunned <= 0.0:
+	var below := under - shape.extent(Vector3.DOWN * turned)
+	if below < SKIM and _stunned <= 0.0:
 		_skim_time += dt
 		if _skim_time > SKIM_AFTER:
 			skimming = true
@@ -223,6 +234,7 @@ func _ground(at: Vector3, forward: Vector3, speed: float, land: Surface, radius:
 	else:
 		_skim_time = 0.0
 	var nearest := under * g.y
+	var toward := Vector3(-g.x, -g.y, -g.z)
 	var wall := false
 	if not land is Station and (under < 45.0 or land.in_canyon(at)):
 		var right := forward.cross(Vector3.UP).normalized()
@@ -231,19 +243,26 @@ func _ground(at: Vector3, forward: Vector3, speed: float, land: Surface, radius:
 			var z := at.z + right.z * off
 			var s := land.ground(x, z)
 			var d: float
+			var to: Vector3
 			if s.w >= at.y: # it rises past the ship: a wall
 				var plane := (at.x - x) * s.x + (at.y - s.w) * s.y + (at.z - z) * s.z
 				d = minf(absf(off), maxf(plane, 0.0))
+				to = right * signf(off) if absf(off) <= plane else Vector3(-s.x, -s.y, -s.z)
 			else:
 				d = Vector2(off, at.y - s.w).length()
+				to = (right * off + Vector3(0, s.w - at.y, 0)) / d
 			if d < nearest:
 				nearest = d
+				toward = to
 				wall = s.y < 0.7
 	var beside := land.wall_gap(at)
+	var size := shape.extent(toward * turned)
 	if beside < nearest:
+		var right := forward.cross(Vector3.UP).normalized() * turned
+		size = maxf(shape.extent(right), shape.extent(-right))
 		nearest = beside
 		wall = true
-	var clear := nearest - radius
+	var clear := nearest - size
 	if clear > NEAR + 8.0 and _ground_wait <= 0.0 and _stunned <= 0.0:
 		_ground_armed = true
 	if not _ground_armed:

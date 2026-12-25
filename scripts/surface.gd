@@ -586,39 +586,47 @@ func near(at: Vector3) -> Array[Obstacle]:
 	return out
 
 
-func collide(ship: FlightModel) -> float:
-	return maxf(_collide_ground(ship), _collide_things(ship))
+func collide(ship: FlightModel, dt := STEP) -> float:
+	var start := ship.position - ship.velocity * dt
+	var impact := _collide_ground(ship)
+	var bump := _collide_things(ship, start)
+	if bump > 0.0: # that may have pushed it into the ground
+		bump = maxf(bump, _collide_ground(ship))
+	return maxf(impact, bump)
 
 
+## The land is too thick to fly through between two steps, so only where the ship is now counts.
 func _collide_ground(ship: FlightModel) -> float:
 	var impact := 0.0
-	var radius := ship.stats.collision_radius
-	for way: Vector3 in [Vector3.DOWN, Vector3.RIGHT, Vector3.LEFT, Vector3.FORWARD, Vector3.BACK]:
-		var edge := ship.position + way * radius
-		var g := ground(edge.x, edge.z)
-		if edge.y < g.w:
-			var normal := Vector3(g.x, g.y, g.z)
-			ship.position += normal * (g.w - edge.y) * normal.y
-			impact = maxf(impact, _bounce(ship, normal))
+	for n in 3:
+		var out := Vector3.ZERO
+		var depth := 0.0
+		for corner in ship.stats.shape.corners:
+			var p := ship.position + ship.rotation * corner
+			var g := ground(p.x, p.z)
+			if (g.w - p.y) * g.y > depth:
+				depth = (g.w - p.y) * g.y
+				out = Vector3(g.x, g.y, g.z)
+		if depth <= 0.0:
+			break
+		ship.position += out * (depth + 0.0002)
+		impact = maxf(impact, _bounce(ship, out))
+	# Wedged between two slopes, it may still be under one
+	ship.position.y = maxf(ship.position.y, ground(ship.position.x, ship.position.z).w)
 	return impact
 
 
-func _collide_things(ship: FlightModel) -> float:
+func _collide_things(ship: FlightModel, start: Vector3) -> float:
 	var impact := 0.0
-	var radius := ship.stats.collision_radius
+	var near_by := ship.stats.shape.reach + ship.position.distance_to(start)
 	var moved := shift()
 	for o in near(ship.position):
-		var from := ship.position - (o.at - moved)
-		if from.length_squared() > (o.reach + radius) * (o.reach + radius):
+		var foot := o.at - moved
+		if ship.position.distance_squared_to(foot) > (o.reach + near_by) * (o.reach + near_by):
 			continue
 		for part in o.parts:
-			if not part.hard:
-				continue
-			var g := part.gap(ship.position - (o.at - moved))
-			if g.w < radius:
-				var out := Vector3(g.x, g.y, g.z)
-				ship.position += out * (radius - g.w)
-				impact = maxf(impact, _bounce(ship, out))
+			if part.hard and part.gap(ship.position - foot).w < near_by:
+				impact = maxf(impact, _press(ship, start, func(p: Vector3) -> Vector4: return part.gap(p - foot)))
 	return impact
 
 

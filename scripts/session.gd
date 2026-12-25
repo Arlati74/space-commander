@@ -722,7 +722,7 @@ func _step_low(from: Vector3, dt: float) -> void:
 	var ship := mine().flight
 	if land.in_canyon(ship.position) or land.above_ground(ship.position) < LOW:
 		run += Vector2(ship.position.x - from.x, ship.position.z - from.z).length()
-	for trick in low.step(from, ship.position, land, ship.stats.collision_radius, dt, ship.stats.cruise_speed, ship.stats.boost_speed):
+	for trick in low.step(from, ship.position, land, ship.stats.shape, dt, ship.stats.cruise_speed, ship.stats.boost_speed, Basis(ship.rotation)):
 		_cheer(trick)
 	_effects.kick_up(land, ship, dt)
 	_stay_near_zero(ship.position)

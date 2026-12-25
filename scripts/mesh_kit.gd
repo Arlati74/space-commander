@@ -6,6 +6,8 @@ var mirror := false ## also add each part reflected across x = 0
 var hole: Array[Plane] = [] ## whatever lies behind all of these is cut away
 var silent := false ## parts are left out, but later faces keep their brightness
 var shade_variation := 0.05 ## each face gets a slightly different brightness
+var keep_parts := false ## also list every part as a solid piece
+var parts: Array[Piece] = []
 var _vertices := PackedVector3Array()
 var _normals := PackedVector3Array()
 var _colors := PackedColorArray()
@@ -29,6 +31,19 @@ func part(faces: Array, color: Color, lit := false) -> void:
 		face(f, middle, color, lit)
 
 
+func _keep(faces: Array) -> void:
+	parts.append(Piece.from_faces(faces))
+	if not mirror:
+		return
+	var other := []
+	for f: PackedVector3Array in faces:
+		var flipped := PackedVector3Array()
+		for p in f:
+			flipped.append(Vector3(-p.x, p.y, p.z))
+		other.append(flipped)
+	parts.append(Piece.from_faces(other))
+
+
 ## Skins a row of rings that all have the same number of points.
 func loft(rings: Array, color: Color, cap_front := true, cap_back := true, lit := false) -> void:
 	for r in rings.size() - 1:
@@ -38,6 +53,8 @@ func loft(rings: Array, color: Color, cap_front := true, cap_back := true, lit :
 		for i in a.size():
 			var j := (i + 1) % a.size()
 			faces.append(PackedVector3Array([a[i], a[j], b[j], b[i]]))
+		if keep_parts:
+			_keep(faces + [a, b]) # closed, also where the next one goes on
 		if cap_front and r == 0:
 			faces.append(a)
 		if cap_back and r == rings.size() - 2:

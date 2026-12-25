@@ -152,9 +152,11 @@ func _collisions() -> void:
 			if a.collide(s) > 0.0:
 				bumps += 1
 			for r in a.rocks:
-				worst = minf(worst, s.position.distance_to(r.position) - r.radius)
+				if s.position.distance_to(r.position) < r.radius + 20.0:
+					for b in s.stats.shape.fill:
+						worst = minf(worst, (s.position + s.rotation * Vector3(b.x, b.y, b.z)).distance_to(r.position) - r.radius - b.w)
 	check(bumps >= 60, "every ram attempt hits something: %d" % bumps)
-	check(worst > 4.0, "nothing ends up inside a rock: %.2f" % worst)
+	check(worst > -0.1, "nothing ends up inside a rock: %.2f" % worst)
 
 
 func _boundary() -> void:

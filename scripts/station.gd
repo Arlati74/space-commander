@@ -255,49 +255,46 @@ func wall_gap(at: Vector3) -> float:
 
 func _collide_ground(ship: FlightModel) -> float:
 	var impact := 0.0
-	var radius := ship.stats.collision_radius
-	var v := ship.position.z + origin.y * CELL
-	var u := ship.position.x + origin.x * CELL - bend(v)
-	var ix := floori(u / CELL)
-	var iz := floori(v / CELL)
-	var here := cell_height(ix, iz)
-	var y := ship.position.y
-	if y < here: # inside something: out through the nearest open face
-		var lean := _lean(v)
-		var square := 1.0 / sqrt(1.0 + lean * lean)
-		var best := here - y
-		var way := Vector3.UP
-		for face: Array in [[-1, 0, (u - ix * CELL) * square, Vector3(-square, 0, lean * square)], [1, 0, ((ix + 1) * CELL - u) * square, Vector3(square, 0, -lean * square)],
-				[0, -1, v - iz * CELL, Vector3.FORWARD], [0, 1, (iz + 1) * CELL - v, Vector3.BACK]]:
-			if face[2] < best and cell_height(ix + face[0], iz + face[1]) < y:
-				best = face[2]
-				way = face[3]
-		ship.position += way * (best + 0.01)
-		impact = _bounce(ship, way)
 	for n in 3:
-		var deepest := Vector4(0, 0, 0, radius)
-		for c in _columns(ship.position, radius):
-			if c.w < deepest.w:
-				deepest = c
-		var under := ship.position.y - ground(ship.position.x, ship.position.z).w
-		if under < deepest.w:
-			deepest = Vector4(0, 1, 0, under)
-		if deepest.w >= radius:
+		var deepest := Vector4.ZERO
+		for corner in ship.stats.shape.corners:
+			var into := _way_out(ship.position + ship.rotation * corner)
+			if into.w > deepest.w:
+				deepest = into
+		if deepest.w <= 0.0:
 			break
 		var out := Vector3(deepest.x, deepest.y, deepest.z)
-		ship.position += out * (radius - deepest.w + 0.001)
+		ship.position += out * (deepest.w + 0.001)
 		impact = maxf(impact, _bounce(ship, out))
 	return impact
 
 
-func _collide_things(ship: FlightModel) -> float:
-	var impact := super(ship)
+## For a place inside something: the way to the nearest open face, and how far. Else (0, 0, 0, 0).
+func _way_out(at: Vector3) -> Vector4:
+	var v := at.z + origin.y * CELL
+	var u := at.x + origin.x * CELL - bend(v)
+	var ix := floori(u / CELL)
+	var iz := floori(v / CELL)
+	var here := cell_height(ix, iz)
+	if at.y >= here:
+		return Vector4.ZERO
+	var lean := _lean(v)
+	var square := 1.0 / sqrt(1.0 + lean * lean)
+	var best := here - at.y
+	var way := Vector3.UP
+	for face: Array in [[-1, 0, (u - ix * CELL) * square, Vector3(-square, 0, lean * square)], [1, 0, ((ix + 1) * CELL - u) * square, Vector3(square, 0, -lean * square)],
+			[0, -1, v - iz * CELL, Vector3.FORWARD], [0, 1, (iz + 1) * CELL - v, Vector3.BACK]]:
+		if face[2] < best and cell_height(ix + face[0], iz + face[1]) < at.y:
+			best = face[2]
+			way = face[3]
+	return Vector4(way.x, way.y, way.z, best)
+
+
+func _collide_things(ship: FlightModel, start: Vector3) -> float:
+	var impact := super(ship, start)
 	for zone in zones_near(ship.position):
-		var off := ship.position + shift() - zone.turret
-		var least := ship.stats.collision_radius + Turrets.SIZE
-		if off.length_squared() < least * least and not broken.has(zone.id):
-			ship.position += off.normalized() * (least - off.length())
-			impact = maxf(impact, _bounce(ship, off.normalized()))
+		if not broken.has(zone.id):
+			impact = maxf(impact, _press(ship, start, _ball_gap.bind(zone.turret - shift(), Turrets.SIZE)))
 	return impact
 
 

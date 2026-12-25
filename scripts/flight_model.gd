@@ -35,6 +35,11 @@ func forward() -> Vector3:
 	return rotation * Vector3.FORWARD
 
 
+## How far the hull goes from the ship's middle in a direction of the world.
+func extent(way: Vector3) -> float:
+	return stats.shape.extent(rotation.inverse() * way)
+
+
 func _step_boost(input: ShipInput, dt: float) -> void:
 	if boost_locked and boost_level >= stats.boost_restart_level:
 		boost_locked = false

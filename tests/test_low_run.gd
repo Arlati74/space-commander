@@ -3,6 +3,7 @@ extends SceneTree
 
 const DT := 1.0 / 60.0
 const RADIUS := 6.0
+var SHAPE := ShipShape.ball(RADIUS)
 const HIGH := 1500.0 ## up here there is no ground to earn anything from
 
 var failures := 0
@@ -49,7 +50,7 @@ func fly(run: LowRun, land: Surface, at: Vector3, off: Vector3, speed := 300.0, 
 		var next := whole + Vector3(0, 0, -speed * DT)
 		if n == move_at:
 			land.origin += Vector2i(160, -80)
-		out.append_array(run.step(whole - land.shift(), next - land.shift(), land, RADIUS, DT, cruise, top))
+		out.append_array(run.step(whole - land.shift(), next - land.shift(), land, SHAPE, DT, cruise, top))
 		whole = next
 		n += 1
 	return out
@@ -83,12 +84,12 @@ func _run() -> void:
 		var x := 8.0 + RADIUS + maxf(0.0, absf(z) - 40.0) * 0.2
 		if n == 20:
 			run.bumped()
-		tricks.append_array(run.step(at + Vector3(x, 0, z + 5.0), at + Vector3(x, 0, z), land, RADIUS, DT))
+		tricks.append_array(run.step(at + Vector3(x, 0, z + 5.0), at + Vector3(x, 0, z), land, SHAPE, DT))
 	check(tricks.is_empty(), "grazing it does not count: %s" % [kinds(tricks)])
 	run.reset()
 	for n in 21:
 		var z := 100.0 - n * 5.0
-		tricks.append_array(run.step(at + Vector3(22, 0, z + 5.0), at + Vector3(22, 0, z), land, RADIUS, DT))
+		tricks.append_array(run.step(at + Vector3(22, 0, z + 5.0), at + Vector3(22, 0, z), land, SHAPE, DT))
 	run.crash()
 	tricks.append_array(fly(run, bare(at), at, Vector3(40, 0, 0)))
 	check(tricks.is_empty() and run.score == 0.0, "a crash part way through earns nothing")
@@ -141,7 +142,7 @@ func _run() -> void:
 	check(run.combo == 2 and got.size() == 2 and got[1].points == got[0].points * 2, "a second trick in time is worth double: %s" % [got.map(func(t: Dictionary) -> int: return t.points)])
 	var idle := bare(at)
 	for n in 60 * 5:
-		run.step(at, at + Vector3(0, 0, -5), idle, RADIUS, DT)
+		run.step(at, at + Vector3(0, 0, -5), idle, SHAPE, DT)
 	check(run.combo == 0 and run.combo_left == 0.0, "the combo runs out")
 	got = fly(run, gate, at, Vector3.ZERO)
 	check(got.size() == 1 and got[0].combo == 1, "and starts again at one")
@@ -166,7 +167,7 @@ func _run() -> void:
 			var p := spot + way * n * 3.0 # 180 m/s
 			p.y = plain.ground(p.x, p.z).w + RADIUS + clearance.call(n / 60.0)
 			if last != Vector3.INF:
-				out.append_array(run.step(last, p, plain, RADIUS, DT))
+				out.append_array(run.step(last, p, plain, SHAPE, DT))
 			last = p
 		return out
 	run.reset()
@@ -196,7 +197,7 @@ func _run() -> void:
 			var next := place + heading * 5.0
 			real.near(next) # the game has this cached for collisions
 			var t := Time.get_ticks_usec()
-			for trick in run.step(place, next, real, RADIUS, DT):
+			for trick in run.step(place, next, real, SHAPE, DT):
 				seen[trick.kind] = seen.get(trick.kind, 0) + 1
 			t = Time.get_ticks_usec() - t
 			total += t

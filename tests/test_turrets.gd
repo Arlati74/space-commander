@@ -132,7 +132,7 @@ func _burns() -> void:
 	var guard := Turrets.new()
 	pilot.flight.position = o.at + beam.motion.pose(Solid.clock) * ((beam.a + beam.b) * 0.5)
 	check("hit" in _kinds(guard.step(duel, 0, land, DT)), "a beam burns")
-	check(land._collide_things(pilot.flight) == 0.0, "but does not stop the ship")
+	check(land._collide_things(pilot.flight, pilot.flight.position) == 0.0, "but does not stop the ship")
 
 
 ## What moves is solid where it is drawn, and always inside its reach.

@@ -259,7 +259,7 @@ func kick_up(land: Surface, ship: FlightModel, dt: float) -> void:
 	var speed := ship.velocity.length()
 	if speed < 80.0:
 		return
-	var under := land.above_ground(ship.position) - ship.stats.collision_radius
+	var under := land.above_ground(ship.position) - ship.extent(Vector3.DOWN)
 	if under > DUSTY:
 		return
 	if land.in_tunnel(ship.position):

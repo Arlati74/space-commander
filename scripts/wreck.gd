@@ -65,6 +65,7 @@ func _add(mesh: Mesh, at: Vector3, basis: Basis, drift: Vector3, radius: float) 
 	add_child(piece.node)
 	var stats := ShipStats.new()
 	stats.collision_radius = radius
+	stats.shape = ShipShape.ball(radius)
 	piece.body = FlightModel.new(stats)
 	piece.body.position = at
 	var middle := core.body.position if core else at
@@ -105,7 +106,7 @@ func _move(piece: Chunk, dt: float) -> void:
 	body.position += body.velocity * dt
 	piece.noise_left -= dt
 	var before := body.velocity
-	var impact := _arena.collide(body)
+	var impact := _arena.collide(body, dt)
 	if impact > 0.0 and dt > 0.0:
 		var normal := (body.velocity - before).normalized()
 		# Scraping slows it and sets it rolling along the ground.
@@ -166,8 +167,8 @@ static func cuts(stats: ShipStats, skin: Dictionary) -> Array:
 
 ## Every part of the hull belongs to the nearest of these.
 static func _seeds(stats: ShipStats) -> PackedVector3Array:
-	var body: AABB = stats.hit_boxes[0]
-	var wing: AABB = stats.hit_boxes[1]
+	var body: AABB = stats.bulk[0]
+	var wing: AABB = stats.bulk[1]
 	var out := PackedVector3Array()
 	for z: float in [0.52, 0.10, 0.29]:
 		out.append(Vector3(0, 0.1, body.position.z + body.size.z * z))

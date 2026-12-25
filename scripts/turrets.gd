@@ -117,11 +117,8 @@ func _step_bolts(duel: Duel, who: int, dt: float, out: Array[Dictionary]) -> voi
 	for bolt in bolts:
 		var span := minf(dt, bolt.life)
 		if target.is_alive():
-			var before := target.flight.position - target.flight.velocity * dt
-			var a := bolt.position - before
-			var b := bolt.position + bolt.velocity * span - target.flight.position
-			if Geometry3D.get_closest_point_to_segment(Vector3.ZERO, a, b).length() < target.stats.collision_radius + 1.0:
-				_strike(duel, who, target.flight.position, bolt.velocity.normalized(), Blaster.ALL[GUN].damage, false, out)
+			if Duel.strikes(bolt, target, span, dt, Blaster.ALL[GUN].size.x * 0.5 + Duel.GRAZE):
+				_strike(duel, who, bolt.position, bolt.velocity.normalized(), Blaster.ALL[GUN].damage, false, out)
 				continue
 		bolt.position += bolt.velocity * span
 		bolt.life -= dt
@@ -143,11 +140,14 @@ func _strike(duel: Duel, who: int, at: Vector3, from: Vector3, damage: float, be
 
 
 static func _touches_beam(ship: FlightModel, land: Station) -> bool:
+	var shape := ship.stats.shape
+	var turned := Basis(ship.rotation)
 	for o in land.near(ship.position):
 		var place := ship.position + land.shift() - o.at
 		if place.length() < o.reach + 30.0:
 			for part in o.parts:
-				if part.burns and (part.motion == null or part.motion.hot(Solid.clock)) and part.gap(place).w < ship.stats.collision_radius * 0.7:
+				if part.burns and (part.motion == null or part.motion.hot(Solid.clock)) and part.gap(place).w < shape.reach \
+						and shape.clearance(part, Transform3D(turned, place)) < 0.0:
 					return true
 	return false
 
