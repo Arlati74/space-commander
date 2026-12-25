@@ -862,7 +862,7 @@ func _step_course(from: Vector3, dt: float) -> void:
 			var record := settings.best_lap(world.arena.map) <= 0.0 or lap < settings.best_lap(world.arena.map)
 			_hud.toast(("NEW BEST  " if record else "LAP  ") + Hud.clock_text(lap), Ui.ORANGE, 3.0)
 			if record:
-				settings.best_laps[world.arena.map] = lap
+				settings.best_laps[Maps.course(world.arena.map)] = lap
 				settings.save_file()
 				new_best.emit()
 		lap = 0.0
