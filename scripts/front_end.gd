@@ -519,7 +519,7 @@ func _describe_gun(id: String) -> void:
 	_info[0].text = gun.name
 	_info[1].text = "%d DAMAGE PER SECOND" % roundi(Blaster.damage_per_second(id))
 	_info[2].text = gun.blurb
-	var values := [sqrt(gun.damage * gun.pellets / 28.0), sqrt(gun.rate / 12.0), gun.range / 1800.0, gun.speed / 1150.0]
+	var values := [sqrt(gun.damage * gun.pellets / 46.2), sqrt(gun.rate / 12.0), gun.range / 1800.0, gun.speed / 1150.0]
 	for i in values.size():
 		_bars[i].value = clampf(values[i], 0.05, 1.0)
 
