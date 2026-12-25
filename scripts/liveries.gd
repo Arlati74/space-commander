@@ -44,6 +44,12 @@ static func make(ship: String, skin: Dictionary) -> Livery:
 		"condor_orca": _orca(l)
 		"condor_dragon": _dragon(l)
 		"condor_starliner": _starliner(l)
+		"skua_gridrunner": _gridrunner(l)
+		"skua_phoenix": _phoenix(l)
+		"kestrel_thunderhead": _thunderhead(l)
+		"kestrel_galaxy": _galaxy(l)
+		"condor_leviathan": _leviathan(l)
+		"condor_prism": _prism(l)
 		"rival": _rival(l, ship)
 	if skin.has("own"):
 		var done := {}
@@ -753,3 +759,191 @@ static func _starliner(l: Livery) -> void:
 	l.on(["spine"], Livery.TOP)
 	for i in 3:
 		l.rect(Vector2(i * 0.24, -5), Vector2(0.24 + i * 0.24, 9), bands[2 - i])
+
+
+# To be won ------------------------------------------------------------------------------
+# These move: see shaders/living_paint.gdshaderinc for what each effect does.
+
+static func _light(l: Livery, color: Color) -> Color:
+	l.lit = true
+	return Color(color, Skins.LIVE_LIGHT)
+
+
+static func _paint(l: Livery, color: Color) -> Color:
+	l.lit = false
+	return Color(color, Skins.LIVE_PAINT)
+
+
+## A circuit: a line with a round pad at its end.
+static func _trace(l: Livery, points: Array, width: float, color: Color, pad := 2.2) -> void:
+	l.stroke(points, [width], color)
+	l.disc(points[-1], width * pad, color, 8)
+
+
+static func _gridrunner(l: Livery) -> void:
+	var panel := _paint(l, Color("46557f"))
+	l.on(["wing"], Livery.TOP)
+	l.shape(PackedVector2Array([Vector2(3.2, 1.0), Vector2(6.9, -2.6), Vector2(6.9, -1.7), Vector2(5.0, 1.0), Vector2(3.2, 2.2)]), panel)
+	l.on(["pod"], Livery.TOP)
+	l.hoop(1.2, 3.4, panel)
+	l.on(["body"], Livery.TOP)
+	l.hoop(-7.4, -5.4, panel, 0.7)
+	l.hoop(1.0, 3.2, panel, -0.4)
+	l.on(["tail"], Livery.SIDE)
+	l.shape(PackedVector2Array([Vector2(3.4, 0.5), Vector2(8, 0.5), Vector2(8, 1.5), Vector2(4.4, 1.5)]), panel)
+	var cyan := _light(l, Color("1fd6ff"))
+	l.on(["wing"], Livery.TOP)
+	l.stroke([Vector2(2.9, 0.75), Vector2(7.3, -3.55)], [0.2], cyan) # the front edge
+	_trace(l, [Vector2(2.9, 1.7), Vector2(4.0, 1.7), Vector2(5.0, 0.7), Vector2(5.0, -0.2), Vector2(6.3, -1.5), Vector2(6.3, -1.9)], 0.09, cyan)
+	_trace(l, [Vector2(2.9, 2.1), Vector2(4.25, 2.1), Vector2(5.5, 0.85), Vector2(5.5, 0.1), Vector2(6.75, -1.15)], 0.09, cyan)
+	_trace(l, [Vector2(2.9, 2.5), Vector2(3.5, 2.5), Vector2(4.2, 3.2)], 0.09, cyan)
+	_trace(l, [Vector2(2.9, 1.3), Vector2(3.7, 1.3), Vector2(4.4, 0.6)], 0.09, cyan)
+	l.on(["pod"], Livery.TOP)
+	l.hoop(1.05, 1.17, cyan)
+	l.hoop(3.45, 3.6, cyan)
+	_trace(l, [Vector2(2.2, 1.1), Vector2(2.2, 1.9), Vector2(2.6, 2.3), Vector2(2.6, 2.7)], 0.09, cyan)
+	_trace(l, [Vector2(2.75, 3.5), Vector2(2.75, 4.4), Vector2(2.35, 4.8), Vector2(2.35, 6.0)], 0.09, cyan)
+	l.on(["body"], Livery.SIDE, Livery.FLAT)
+	l.stroke([Vector2(-9.2, -0.12), Vector2(-6.6, -0.12), Vector2(-6.2, 0.22), Vector2(-3.0, 0.3), Vector2(-2.6, 0.02), Vector2(1.6, 0.02), Vector2(2.0, 0.3), Vector2(6.2, 0.3)], [0.12], cyan)
+	_trace(l, [Vector2(-7.4, -0.12), Vector2(-7.1, -0.4), Vector2(-5.2, -0.4)], 0.08, cyan)
+	_trace(l, [Vector2(-2.2, 0.02), Vector2(-1.8, -0.36), Vector2(0.4, -0.36)], 0.08, cyan)
+	l.on(["body", "spine"], Livery.TOP, Livery.PLUS)
+	l.stroke([Vector2(0.45, -8.8), Vector2(0.45, -6.8), Vector2(0.75, -6.4), Vector2(0.75, 0.6), Vector2(0.4, 1.0), Vector2(0.4, 6.2)], [0.09], cyan)
+	_trace(l, [Vector2(0.0, -8.3), Vector2(0.0, -6.4)], 0.09, cyan)
+	l.on(["tail"], Livery.SIDE)
+	_trace(l, [Vector2(3.0, 0.95), Vector2(4.6, 0.95), Vector2(5.5, 1.85), Vector2(6.4, 1.85)], 0.09, cyan)
+	_trace(l, [Vector2(7.6, 0.75), Vector2(5.8, 0.75), Vector2(5.4, 1.15)], 0.09, cyan)
+	l.stroke([Vector2(4.6, 2.4), Vector2(8.5, 2.4)], [0.1], cyan)
+
+
+static func _phoenix(l: Livery) -> void:
+	# Each feather is fire inside a dark edge
+	var feather := func(root: Vector2, tip: Vector2, wide: float) -> void:
+		var way := tip - root
+		var side := way.orthogonal().normalized() * wide * 0.5
+		for grow: Array in [[1.0, 0.0], [0.72, 0.1]]:
+			var s: Vector2 = side * grow[0]
+			var a: Vector2 = root + way * grow[1]
+			var c := Color("3d1018") if grow[1] == 0.0 else _light(l, Color("ff5a1c"))
+			if grow[1] == 0.0:
+				l.lit = false
+			l.shape(PackedVector2Array([a - s * 0.55, root + way * 0.55 - s, root + way * 0.82 - s * 0.72, tip - way * 0.1 * grow[1], root + way * 0.82 + s * 0.72, root + way * 0.55 + s, a + s * 0.55]), c)
+	l.on(["wing"], Livery.TOP)
+	for i in 5: # long flight feathers, then short ones over their roots
+		var t := i / 4.0
+		feather.call(Vector2(3.0 + t * 3.9, 0.9 - t * 3.9), Vector2(3.3 + t * 4.1, 4.4 - t * 4.4), 1.15)
+	for i in 5:
+		var t := i / 4.0
+		feather.call(Vector2(3.0 + t * 4.0, 0.3 - t * 3.9), Vector2(3.15 + t * 4.1, 2.2 - t * 4.2), 1.08)
+	var gold := Color("ffd65a")
+	l.lit = false
+	l.stroke([Vector2(2.9, 0.75), Vector2(7.3, -3.55)], [0.5], gold)
+	l.on(["pod"], Livery.TOP, Livery.FLAT)
+	for r in 3:
+		for i in 3:
+			var at := Vector2(1.9 + i * 0.7 + (0.35 if r == 1 else 0.0), 3.4 - r * 1.5)
+			feather.call(at, at + Vector2(0, 2.6), 0.74)
+	# The head: a gold beak, an eye, and flames for a crest
+	l.lit = false
+	l.on(["body"], Livery.TOP)
+	l.hoop(-10, -8.2, gold, 0.9)
+	l.on(["body"], Livery.SIDE, Livery.FLAT)
+	l.shape(PackedVector2Array([Vector2(-7.7, 0.06), Vector2(-7.0, 0.32), Vector2(-6.3, 0.16), Vector2(-6.9, 0.0)]), Color("fff3c0"))
+	l.shape(PackedVector2Array([Vector2(-7.05, 0.05), Vector2(-6.9, 0.27), Vector2(-6.7, 0.06)]), Color("16181f"))
+	var fire := _light(l, Color("ff5a1c"))
+	for i in 4:
+		l.lick(Vector2(-6.0 + i * 1.9, -0.3 + (i % 2) * 0.35), Vector2(-4.4 + i * 1.9, -0.5 + (i % 2) * 0.3), Vector2(-2.6 + i * 1.9, 0.25 + (i % 2) * 0.12), 0.46, fire)
+	l.on(["body", "spine"], Livery.TOP, Livery.PLUS)
+	for i in 5:
+		l.lick(Vector2(0.28, -7.6 + i * 2.6), Vector2(0.95, -6.4 + i * 2.6), Vector2(0.35, -4.2 + i * 2.6), 0.5, fire)
+	l.on(["tail"], Livery.SIDE)
+	for i in 4:
+		feather.call(Vector2(3.0 + i * 0.6, 0.55 + i * 0.6), Vector2(8.2, 1.1 + i * 0.62), 0.66)
+
+
+static func _thunderhead(l: Livery) -> void:
+	# The paint is the storm; one great bolt runs down each wing, with branches
+	var bolt := _light(l, Color("ffe14d"))
+	var zigzag := func(points: Array, from: float, to: float) -> void:
+		var widths := []
+		for i in points.size():
+			widths.append(lerpf(from, to, float(i) / (points.size() - 1)))
+		l.stroke(points, widths, bolt)
+	l.on(["wing", "strip"], Livery.TOP)
+	zigzag.call([Vector2(1.8, -1.6), Vector2(3.3, 0.5), Vector2(3.0, 1.1), Vector2(5.2, 2.5), Vector2(4.9, 3.1), Vector2(7.0, 4.2), Vector2(6.8, 4.7), Vector2(9.6, 6.4)], 0.42, 0.06)
+	zigzag.call([Vector2(3.2, 0.7), Vector2(4.8, 0.6), Vector2(4.9, 1.0), Vector2(6.6, 1.7)], 0.2, 0.03)
+	zigzag.call([Vector2(5.0, 2.8), Vector2(4.5, 4.2), Vector2(4.8, 4.4), Vector2(4.3, 5.8)], 0.2, 0.03)
+	l.on(["body"], Livery.SIDE, Livery.FLAT)
+	zigzag.call([Vector2(-10.6, -0.1), Vector2(-7.8, 0.35), Vector2(-8.0, -0.12), Vector2(-4.6, 0.3), Vector2(-4.9, -0.3), Vector2(-1.0, 0.25), Vector2(-1.3, -0.35), Vector2(4.4, 0.1)], 0.3, 0.05)
+	l.on(["tail"], Livery.SIDE)
+	zigzag.call([Vector2(7.4, 4.0), Vector2(5.8, 2.5), Vector2(6.5, 2.4), Vector2(4.6, 0.9)], 0.42, 0.1)
+
+
+static func _galaxy(l: Livery) -> void:
+	# The paint itself is the sky; on it a constellation, drawn in light
+	var white := _light(l, Color("e8f4ff"))
+	var constellation := func(points: Array, links: Array, size: float) -> void:
+		for link: Array in links:
+			var a: Vector2 = points[link[0]]
+			var b: Vector2 = points[link[1]]
+			var gap := (b - a).normalized() * size * 1.5
+			l.stroke([a + gap, b - gap], [0.08], white)
+		for i in points.size():
+			l.star(points[i], size * (1.5 if i % 3 == 0 else 1.0), white, 4, 0.34)
+	l.on(["wing", "strip"], Livery.TOP)
+	constellation.call([Vector2(2.6, 0.2), Vector2(3.8, 2.4), Vector2(5.4, 1.9), Vector2(6.9, 3.3), Vector2(8.3, 4.6), Vector2(6.2, 4.9), Vector2(4.2, 4.6)],
+		[[0, 1], [1, 2], [2, 3], [3, 4], [3, 5], [5, 6], [6, 1]], 0.32)
+	l.on(["body"], Livery.SIDE, Livery.FLAT)
+	constellation.call([Vector2(-8.6, -0.1), Vector2(-6.8, 0.25), Vector2(-5.2, -0.15), Vector2(-3.0, 0.2), Vector2(-0.6, -0.1), Vector2(2.0, 0.25), Vector2(4.6, -0.05)],
+		[[0, 1], [1, 2], [2, 3], [3, 4], [4, 5], [5, 6]], 0.18)
+	l.on(["tail"], Livery.SIDE)
+	constellation.call([Vector2(4.2, 1.0), Vector2(5.6, 1.7), Vector2(6.3, 2.9), Vector2(7.3, 1.3)], [[0, 1], [1, 2], [1, 3]], 0.22)
+
+
+static func _leviathan(l: Livery) -> void:
+	var tones := [Color("1c4f6b"), Color("245f7a"), Color("2b7384")]
+	# Plates with light between them
+	var plates := func(where: Array, view: int, area: Rect2, size: Vector2, gap: float) -> void:
+		l.on(where, view, Livery.FLAT)
+		l.rect(area.position, area.end, _light(l, Color("7dffd6")))
+		l.lit = false
+		l.patches(area, size, 8, func(_at: Vector2, n: int) -> Variant:
+			return _paint(l, tones[absi(hash(n * 5)) % 3]), gap, 0.22, true)
+	plates.call(["body", "spine"], Livery.TOP, Rect2(0, -13.5, 3.2, 23.5), Vector2(1.25, 1.35), 0.11)
+	plates.call(["pod"], Livery.TOP, Rect2(3.0, 0, 3.4, 10.5), Vector2(1.15, 1.3), 0.11)
+	plates.call(["wing", "strip"], Livery.TOP, Rect2(2, -6, 11, 13), Vector2(1.5, 1.6), 0.08)
+	plates.call(["body", "pod", "trim"], Livery.SIDE, Rect2(-13.5, -3, 24, 6), Vector2(1.45, 1.1), 0.11)
+	plates.call(["tail"], Livery.SIDE, Rect2(2, 0.5, 9, 5), Vector2(1.3, 1.1), 0.11)
+	# Fins edged in light, a row of lamps along the side, and a slit eye
+	var glow := _light(l, Color("7dffd6"))
+	l.on(["wing"], Livery.TOP)
+	l.stroke([Vector2(2, -4.75), Vector2(12.6, -0.7)], [0.3], glow)
+	l.on(["body"], Livery.SIDE, Livery.FLAT)
+	var dark := Color("0b1c29")
+	l.lit = false
+	l.stroke([Vector2(-12.4, -0.62), Vector2(-9.6, -0.42), Vector2(-7.4, -0.75)], [0.5, 0.5, 0.1], dark)
+	for i in 9: # teeth
+		l.shape(PackedVector2Array([Vector2(-12.2 + i * 0.5, -0.36 + i * 0.012), Vector2(-11.78 + i * 0.5, -0.35 + i * 0.012), Vector2(-11.98 + i * 0.5, -0.72)]), Color("eafff6"))
+	l.shape(PackedVector2Array([Vector2(-10.9, 0.12), Vector2(-9.9, 0.72), Vector2(-9.0, 0.62), Vector2(-9.5, 0.12)]), dark)
+	glow = _light(l, Color("7dffd6"))
+	l.shape(PackedVector2Array([Vector2(-10.6, 0.19), Vector2(-9.88, 0.62), Vector2(-9.2, 0.55), Vector2(-9.6, 0.19)]), glow)
+	l.lit = false
+	l.shape(PackedVector2Array([Vector2(-9.95, 0.19), Vector2(-9.85, 0.6), Vector2(-9.68, 0.58), Vector2(-9.75, 0.19)]), dark)
+	glow = _light(l, Color("7dffd6"))
+	for i in 10:
+		l.disc(Vector2(-6.4 + i * 1.45, -1.05 + 0.12 * sin(i * 1.1)), 0.24 - i * 0.012, glow, 8)
+
+
+static func _prism(l: Livery) -> void:
+	# The facets are in the paint; polished silver lines hold them together
+	var white := _light(l, Color("ffffff"))
+	l.on(["wing", "strip"], Livery.TOP)
+	l.stroke([Vector2(2, -4.75), Vector2(12.6, -0.7)], [0.3], white)
+	l.stroke([Vector2(2, 0.4), Vector2(6.4, 0.9), Vector2(12.6, 1.4)], [0.1], white)
+	l.on(["body"], Livery.SIDE, Livery.FLAT)
+	l.stroke([Vector2(-13, 0.1), Vector2(-9.0, 0.1), Vector2(-7.6, -0.5), Vector2(3.0, -0.5), Vector2(4.4, 0.4), Vector2(10, 0.4)], [0.12], white)
+	l.on(["spine"], Livery.TOP)
+	l.hoop(-20, 20, Color("2a1f4a"))
+	l.on(["tail"], Livery.SIDE)
+	l.star(Vector2(7.0, 2.6), 0.95, white, 4, 0.3, 0.0)
+	l.star(Vector2(7.0, 2.6), 0.5, white, 4, 0.4, PI / 4)

@@ -70,6 +70,32 @@ const BY_SHIP := {
 		PLAIN,
 	],
 }
+## Won by beating these opponents in a duel with the ship. Their paint moves: colours
+## marked with LIVE_PAINT, and lights marked with LIVE_LIGHT, follow the effect named by
+## "living", which mixes the three colours of the swatch.
+const PRIZES := {
+	"skua": {
+		"pilot": {"id": "gridrunner", "name": "GRID RUNNER", "living": "pulse", "hull": Color(0.200, 0.247, 0.400, LIVE_PAINT), "shade": Color("171c2e"), "accent": Color("1fd6ff"), "glass": Color("0b4a66"), "fire": Color("5fe6ff"),
+			"covered": ["band", "tip", "strip", "spine", "trim"], "finish": "gloss", "number": [Color("ff5fc0"), Color("171c2e")], "swatch": [Color("333f66"), Color("1fd6ff"), Color("ff4fb8")]},
+		"ace": {"id": "phoenix", "name": "PHOENIX", "living": "fire", "hull": Color(0.478, 0.086, 0.149, LIVE_PAINT), "shade": Color("3d1018"), "accent": Color("ffd65a"), "glass": Color("6a2408"), "fire": Color("ffb03a"),
+			"covered": ["band", "tip", "strip", "spine", "trim"], "finish": "satin", "number": [Color("ffe9a8"), Color("3d1018")], "swatch": [Color("7a1626"), Color("ff5a1c"), Color("ffd65a")]},
+	},
+	"kestrel": {
+		"pilot": {"id": "thunderhead", "name": "THUNDERHEAD", "living": "lightning", "hull": Color(0.204, 0.239, 0.369, LIVE_PAINT), "shade": Color("232840"), "accent": Color("ffe14d"), "glass": Color("4a4210"), "fire": Color("ffe98a"),
+			"covered": ["band", "tip", "strip", "spine", "trim"], "finish": "satin", "number": [Color("fff3b0"), Color("1d2136")], "swatch": [Color("343d5e"), Color("8f9dc8"), Color("ffe14d")]},
+		"ace": {"id": "galaxy", "name": "GALAXY", "living": "nebula", "hull": Color(0.165, 0.102, 0.400, LIVE_PAINT), "shade": Color("191338"), "accent": Color("ffffff"), "glass": Color("2a1a5a"), "fire": Color("e08aff"),
+			"covered": ["band", "tip", "strip", "spine", "trim"], "finish": "pearl", "sheen": Color("38c8ff"), "number": [Color("f4f7fa"), Color("191338")], "swatch": [Color("2a1a66"), Color("c23bd6"), Color("38c8ff")]},
+	},
+	"condor": {
+		"pilot": {"id": "leviathan", "name": "LEVIATHAN", "living": "waves", "hull": Color(0.110, 0.310, 0.420, LIVE_PAINT), "shade": Color("0f2433"), "accent": Color("7dffd6"), "glass": Color("0c4a5a"), "fire": Color("7dffd6"),
+			"covered": ["band", "tip", "strip", "spine", "trim"], "finish": "gloss", "number": [Color("d8fff2"), Color("0c2130")], "swatch": [Color("1c4f6b"), Color("1fa59a"), Color("7dffd6")]},
+		"ace": {"id": "prism", "name": "PRISM", "living": "crystal", "hull": Color(0.416, 0.239, 0.941, LIVE_PAINT), "shade": Color("2a1f4a"), "accent": Color("ffffff"), "glass": Color("3a1a5a"), "fire": Color("ff9ad8"),
+			"covered": ["band", "tip", "strip", "spine", "trim"], "finish": "gloss", "number": [Color("f4f7fa"), Color("241a40")], "swatch": [Color("6a3df0"), Color("18d0e8"), Color("ff5fb8")]},
+	},
+}
+const LIVE_PAINT := 0.95
+const LIVE_LIGHT := 0.3
+const LIVING := {"": 0, "pulse": 1, "fire": 2, "lightning": 3, "nebula": 4, "waves": 5, "crystal": 6}
 ## The AI's paint, not offered to players.
 const RIVAL := {"id": "rival", "name": "RIVAL", "swatch": [Color("3a3c47"), Color("22232b"), Color("e6293d")], "hull": Color("3a3c47"), "shade": Color("2a2b34"), "accent": Color("e6293d"), "glass": Color("5a0f18"), "fire": Color("ff6a5a"),
 	"covered": ["band", "tip", "strip"], "finish": "satin", "number": [Color("f2f2f4"), Color("8a1420")]}
@@ -84,16 +110,29 @@ const PARTS := {"hull": ShipModel.HULL, "shade": ShipModel.SHADE, "accent": Ship
 	"fire": null, "sheen": null}
 
 
+## Every decal of a ship, the ones to win last.
+static func all(ship: String) -> Array:
+	return BY_SHIP[ship] + PRIZES[ship].values()
+
+
+## The opponent to beat for a decal, or "".
+static func prize_for(ship: String, id: String) -> String:
+	for skill: String in PRIZES[ship]:
+		if PRIZES[ship][skill].id == id:
+			return skill
+	return ""
+
+
 static func find(ship: String, id: String) -> Dictionary:
-	for skin: Dictionary in BY_SHIP[ship]:
+	for skin: Dictionary in all(ship):
 		if skin.id == id:
 			return skin
 	return BY_SHIP[ship][0]
 
 
 static func step(ship: String, id: String, way: int) -> String:
-	var all: Array = BY_SHIP[ship]
-	return all[posmod(all.find(find(ship, id)) + way, all.size())].id
+	var choices := all(ship)
+	return choices[posmod(choices.find(find(ship, id)) + way, choices.size())].id
 
 
 ## A decal as a player has it: in three colours of their own, where not "", and with
@@ -123,7 +162,11 @@ static func look(skin: Dictionary, colors: Array = Paint.NONE, number := 0) -> D
 
 
 ## Prepares a mesh builder to paint a ship in this skin, with shapes if a ship is given.
+## Without, as for the cockpit's frame, the paint stays still too: nothing may move there.
 static func dress(kit: MeshKit, skin: Dictionary, ship := "") -> void:
+	if ship == "" and skin.has("living"):
+		skin = skin.duplicate()
+		skin.hull = Color(skin.hull, 1.0)
 	var covered: Array = skin.get("covered", [])
 	kit.painter = func(color: Color, zone: String) -> Color:
 		match color:
@@ -148,3 +191,7 @@ static func polish(material: ShaderMaterial, skin: Dictionary) -> void:
 	material.set_shader_parameter("gloss", finish[1])
 	material.set_shader_parameter("sheen", finish[2])
 	material.set_shader_parameter("sheen_color", skin.get("sheen", Color.WHITE))
+	material.set_shader_parameter("living", LIVING[skin.get("living", "")])
+	if skin.has("living"):
+		for i in 3:
+			material.set_shader_parameter(["living_a", "living_b", "living_c"][i], skin.swatch[i])
