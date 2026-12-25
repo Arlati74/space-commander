@@ -22,7 +22,7 @@ func _run() -> void:
 	main.settings.username = args[1]
 	main.settings.fullscreen = false
 	main.settings.ship = ShipStats.IDS[hash(args[1]) % 3]
-	main.settings.skins[main.settings.ship] = Skins.BY_SHIP[main.settings.ship][1 + hash(args[1]) % 5].id
+	main.settings.skins[main.settings.ship] = Skins.PRIZES[main.settings.ship].values()[hash(args[1]) % 2].id
 	root.add_child(main)
 	await process_frame
 	var net: Net = main.net
