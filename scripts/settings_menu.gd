@@ -131,9 +131,10 @@ func _controller() -> void:
 	_number("DEADZONE", "How far a stick must move before it counts. Raise it if the ship drifts by itself.", "stick_deadzone", 0.01, 0.0, 0.4, _percent)
 	_switch("INVERT PITCH", "On, pulling the stick back climbs.", "invert_stick")
 	_option("THROTTLE", THROTTLE, func() -> String: return "STAYS SET" if settings.set_throttle else "HOLD", func(_w: int) -> void: settings.set_throttle = not settings.set_throttle)
-	_switch("VIBRATION", "The controller shakes when you are hit.", "vibration")
+	var rumble := _number("RUMBLE", "How hard the controller shakes when you are hit, crash or fly too close to something. Each step gives a short shake to feel it. At 0% it is off.", "rumble", 0.05, 0.0, 1.0, _percent)
+	rumble.stepped.connect(func(_way: int) -> void: controls.rumble(0.6, 0.6, 0.2))
 	_bindings(true)
-	_reset("RESET CONTROLLER", ["stick_sensitivity", "look_sensitivity", "stick_deadzone", "invert_stick", "set_throttle", "vibration", "pad_layout", "pad_binds"])
+	_reset("RESET CONTROLLER", ["stick_sensitivity", "look_sensitivity", "stick_deadzone", "invert_stick", "set_throttle", "rumble", "pad_layout", "pad_binds"])
 
 
 func _keyboard() -> void:
@@ -181,10 +182,11 @@ func _switch(title: String, about: String, key: String) -> void:
 	_option(title, about, func() -> String: return "ON" if settings.get(key) else "OFF", func(_w: int) -> void: settings.set(key, not settings.get(key)))
 
 
-func _number(title: String, about: String, key: String, step: float, low: float, high: float, reader: Callable) -> void:
+func _number(title: String, about: String, key: String, step: float, low: float, high: float, reader: Callable) -> OptionRow:
 	var row := _option(title, about, func() -> String: return reader.call(settings.get(key)), func(way: int) -> void:
 		settings.set(key, clampf(snappedf(settings.get(key) + way * step, step), low, high)), true)
 	row.amount = func() -> float: return inverse_lerp(low, high, settings.get(key))
+	return row
 
 
 ## Asks for a second press, because the player's own bindings would be lost.
