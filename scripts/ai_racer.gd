@@ -42,6 +42,8 @@ func think(race: Race, who: int) -> ShipInput:
 	if _task < 0 and _wait <= 0:
 		_wait = EVERY
 		_land.origin = race.land.origin
+		if _land is Megacity:
+			_land.start = race.land.start
 		_task = WorkerThreadPool.add_task(_look.bind(ship.position, ship.velocity, ship.forward(), _plan, Solid.clock))
 		if at_once:
 			_finish()

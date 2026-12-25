@@ -15,6 +15,8 @@ const WAYS := { ## how far aside, to both sides, and how high the buses pass eac
 const TURN := 110.0 ## metres before and after the end of a chunk in which they change from one way to the next
 const UNDER := 46.0 ## how high they pass the railway: below it
 const OVER := 126.0 ## or above
+const FREE_BEHIND := 850.0 ## metres around a start without buses
+const FREE_AHEAD := 260.0
 const ACROSS: Array[float] = [305.0, 335.0, 365.0, 395.0] ## heights of the lanes over streets that run east
 const ALONG: Array[float] = [320.0, 350.0, 380.0, 410.0] ## and over those that run north
 const RAIL := 82.0 ## top of the train's track
@@ -148,6 +150,7 @@ func _way(column: int, along: float) -> Vector2:
 func cars(lane: Lane, from: float, to: float, time: float) -> Array[Car]:
 	var out: Array[Car] = []
 	var gone := lane.speed * time
+	var start := _land.start
 	for k in range(floori((from - gone) / lane.apart), ceili((to - gone) / lane.apart) + 1):
 		var roll := hash(Vector2i(lane.id, k))
 		if roll % 100 >= lane.full:
@@ -155,6 +158,10 @@ func cars(lane: Lane, from: float, to: float, time: float) -> Array[Car]:
 		var along := (k + 0.32 * (((roll >> 8) & 255) / 255.0 - 0.5)) * lane.apart + gone
 		if along < from or along > to:
 			continue
+		if lane.avenue and floorf(lane.line / Station.SIDE) == start.x:
+			var then := along - lane.speed * (time - start.z) - start.y
+			if then > -FREE_BEHIND and then < FREE_AHEAD:
+				continue
 		var car := Car.new()
 		car.id = Vector3i(lane.id & 0x7fffffff, k, 1)
 		car.kind = TRAIN if lane.rail else LINER if lane.avenue else [COUPE, COUPE, COUPE, CAB, CAB, VAN, VAN, BUS][(roll >> 16) & 7]

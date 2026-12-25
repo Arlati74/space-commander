@@ -12,7 +12,7 @@ func check(ok: bool, what: String) -> void:
 
 
 func _initialize() -> void:
-	_lanes(); _streams(); _things_in_lanes(); _always_the_same(); _solid(); _starts(); _pays(); _getaway(); _cost()
+	_lanes(); _streams(); _things_in_lanes(); _always_the_same(); _solid(); _starts(); _waits(); _pays(); _getaway(); _cost()
 	print("%d failed" % failures)
 	quit(1 if failures else 0)
 
@@ -109,7 +109,7 @@ func _always_the_same() -> void:
 
 ## A car next to a place, in front of which a ship can be put.
 func _car(land: Megacity, avenue := true) -> Traffic.Car:
-	for car in land.traffic.around(Vector3(240, 0, 700), 420.0, Solid.clock):
+	for car in land.traffic.around(Vector3(240, 0, 700), 1500.0, Solid.clock):
 		if car.kind != Traffic.TRAIN and absf(car.at.x - land.bend(car.at.z) - 240.0) < 120.0 == avenue and absf(car.way.z) > 0.8:
 			return car
 	return null
@@ -147,6 +147,22 @@ func _starts() -> void:
 		along += int(place.basis.z.z < 0.0)
 	check(clear == 80, "every start is in the open, clear of traffic: %d of 80" % clear)
 	check(along == 80, "and looks the way the buses go: %d of 80" % along)
+
+
+## Nobody is run over while waiting to start, nor just after.
+func _waits() -> void:
+	var hit := 0
+	var buses := 0
+	for n in 60:
+		Solid.clock = 0.0
+		var land := Megacity.new(300 + n)
+		for t in 60:
+			Solid.clock = t * 0.1
+			var there := land.traffic.around(land.spawn.origin + land.shift(), 1500.0, Solid.clock).filter(func(c: Traffic.Car) -> bool: return c.kind == Traffic.LINER)
+			buses += there.size()
+			for c: Traffic.Car in there:
+				hit += int(c.at.distance_to(land.spawn.origin + land.shift()) < 100.0)
+	check(hit == 0 and buses > 100, "no bus runs over who waits at a start: %d" % hit)
 
 
 func _fly(land: Megacity, from: Vector3, way: Vector3, meters: float, speed := 300.0, moving := true) -> Dictionary:

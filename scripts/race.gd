@@ -62,10 +62,27 @@ static func find_start(on: Surface, at: Vector3) -> Transform3D:
 			for ahead: float in [0.0, -70.0, -140.0]:
 				var spot := place * (_lane(lane % 2, lane / 2) + Vector3(0, 0, ahead))
 				free = free and on.above_ground(spot) > 20.0 and on.wall_gap(spot) > 16.0 and on.room_around(spot, 60.0) > 16.0
-		if free:
+		if free and _stays_free(on, place):
 			break
 	place.origin += on.shift()
 	return place
+
+
+## Does nothing swing through the starting places while everyone waits there, or right after?
+static func _stays_free(on: Surface, place: Transform3D) -> bool:
+	if not on is Station: # only there do such big things move
+		return true
+	var clock := Solid.clock
+	var free := true
+	for n in 9:
+		Solid.clock = n * 0.6
+		for lane in 8:
+			var spot := place * (_lane(lane % 2, lane / 2) + Vector3(0, 0, minf((COUNTDOWN - Solid.clock) * 60.0, 0.0)))
+			free = free and on.room_around(spot, 30.0) > 14.0
+		if not free:
+			break
+	Solid.clock = clock
+	return free
 
 
 static func _lane(side: int, slot: int) -> Vector3:
@@ -89,6 +106,8 @@ func place_fighters() -> void:
 		land.broken.clear()
 	if land is Cretaceous:
 		wilds.reset(land)
+	if land is Megacity:
+		land.keep_free(land.spawn.origin, 0.0)
 
 
 func _start_round() -> void:

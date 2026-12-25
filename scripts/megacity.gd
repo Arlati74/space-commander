@@ -58,6 +58,7 @@ class Parcel:
 	var buildings: Array[Building] = []
 
 var traffic: Traffic
+var start := Vector3.INF ## who starts here waits a moment, so no bus may come by: chunk column, whole-world z, and the time
 var _parcels := {}
 var _cars := {} ## id -> the Obstacle of a car
 
@@ -332,7 +333,14 @@ func _start_ways(along: Vector2) -> Array[Vector2]:
 func start_near(at: Vector3) -> Transform3D:
 	var place := super(at)
 	place.origin.y = 74.0
+	keep_free(place.origin, Solid.clock)
 	return place
+
+
+## No buses around a start, from that time on. In a race everyone has to agree on it.
+func keep_free(at: Vector3, time: float) -> void:
+	var whole := at + shift()
+	start = Vector3(chunk_of(whole.x, whole.z).x, whole.z, time)
 
 
 # What stands there --------------------------------------------------------------------------------------
