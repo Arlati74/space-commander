@@ -299,25 +299,28 @@ func _by_controller() -> void:
 	await frames(3)
 	await save("t_lobby_pad")
 	await pad(JOY_BUTTON_RIGHT_SHOULDER)
-	check(at() == "start", "RB goes to the buttons: %s" % at())
+	check(at() == "player 1", "RB goes to the players: %s" % at())
+	await pad(JOY_BUTTON_RIGHT_SHOULDER)
+	check(at() == "start", "and to the buttons: %s" % at())
 	var seen := [at()]
-	for i in 3:
+	for i in 4:
 		await pad(JOY_BUTTON_DPAD_RIGHT)
 		seen.append(at())
-	check(seen == ["start", "ship", "switch", "leave"], "right goes through them: %s" % [seen])
+	check(seen == ["start", "ship", "switch", "watch", "leave"], "right goes through them: %s" % [seen])
 	# Everyone for themselves: no sides to switch
 	main.net.configure("mode", "solo")
 	await frames(3)
 	await save("t_lobby_solo")
 	check(main.net.lobby.size == 4 and at() == "leave", "eight seats, and the button is kept: %s" % at())
 	seen = []
-	for i in 3:
+	for i in 4:
 		await pad(JOY_BUTTON_DPAD_RIGHT)
 		seen.append(at())
-	check(seen == ["start", "ship", "leave"], "without a button to switch: %s" % [seen])
+	check(seen == ["start", "ship", "watch", "leave"], "without a button to switch: %s" % [seen])
 	main.net.configure("mode", "duel")
 	await frames(3)
 	check(main.net.lobby.size == 1, "a duel is one against one again")
+	await pad(JOY_BUTTON_LEFT_SHOULDER)
 	await pad(JOY_BUTTON_LEFT_SHOULDER)
 	check(at() == "size", "LB goes back to the setting: %s" % at())
 	await pad(JOY_BUTTON_LEFT_SHOULDER)

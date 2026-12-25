@@ -21,7 +21,7 @@ var solo := false
 var ahead: Array[int] = [] ## solo: the racer right ahead of each, or -1
 var limit: Array[float] = [] ## solo: how far behind that one each may fall. More than `gap` for a while after someone in between is gone
 var judge := true ## this copy decides
-var seat := 0 ## the fighter flown by the player here
+var seat := 0 ## the fighter flown by the player here, or -1 for someone who only watches
 var here: Array[bool] = [] ## fighters whose flying is worked out in this copy
 var points: Array[float] = [] ## this round
 var fate: Array[String] = [] ## how each went out: crash, shot, gap or left; empty while flying
@@ -144,7 +144,7 @@ func _near_whom() -> Vector3:
 	for f in fighters:
 		if f.is_alive():
 			return f.flight.position
-	return fighters[seat].flight.position
+	return fighters[maxi(seat, 0)].flight.position
 
 
 ## Moving machines go by the start of the round, so they stand alike for everyone.
@@ -194,7 +194,7 @@ func _step_world(dt: float) -> void:
 		_step_fighter(i, dt)
 		if phase == Phase.FIGHT and f.is_alive():
 			_earn(i, from, dt)
-	if land is Cretaceous and phase == Phase.FIGHT:
+	if seat >= 0 and land is Cretaceous and phase == Phase.FIGHT:
 		for e in wilds.step(fighters[seat], land as Cretaceous, runs[seat], dt, shots, seat):
 			e.who = seat
 			events.append(e)
@@ -408,7 +408,7 @@ static func good_start(start: Variant) -> bool:
 
 
 func mine_flies() -> bool:
-	return fighters[seat].is_alive() and (phase == Phase.FIGHT or phase == Phase.ROUND_OVER)
+	return seat >= 0 and fighters[seat].is_alive() and (phase == Phase.FIGHT or phase == Phase.ROUND_OVER)
 
 
 # The packets: how one ship flies, sent many times a second -------------------------------------------

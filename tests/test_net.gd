@@ -67,10 +67,21 @@ func _run() -> void:
 	check(guest.me().team == 1, "on the other team")
 	check(guest.lobby.hash() == host.lobby.hash(), "both see the same lobby")
 
+	var watchers: Array[Net] = []
+	for n in Net.MAX_WATCHERS:
+		var watcher := net()
+		watcher.join("127.0.0.1", host.lobby.port, player("Watcher %d" % n))
+		await wait(3.0, func() -> bool: return watcher.in_lobby())
+		watchers.append(watcher)
+	check(watchers.all(func(n: Net) -> bool: return n.watching()) and host.players().size() == 2, "four more may watch a 1v1")
 	var third := net()
 	third.join("127.0.0.1", host.lobby.port, player("Cy"))
 	await wait(3.0, func() -> bool: return refusals.size() > 0)
-	check(refusals == (["THAT LOBBY IS FULL"] as Array[String]), "a third is turned away from a 1v1: %s" % [refusals])
+	check(refusals == (["THAT LOBBY IS FULL"] as Array[String]), "and then it is full: %s" % [refusals])
+	for watcher in watchers:
+		watcher.leave()
+		watcher.queue_free()
+	await wait(3.0, func() -> bool: return host.lobby.members.size() == 2)
 	refusals.clear()
 	host.configure("size", 4)
 	host.set_password("ice cream")

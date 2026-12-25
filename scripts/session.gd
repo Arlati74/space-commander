@@ -26,7 +26,7 @@ var pilot: Pilot
 var controls: Controls
 var net: Net
 var duel: Duel
-var me := 0 ## the fighter flown here
+var me := 0 ## the fighter flown here, or -1 for a spectator
 var running := false
 var online := false
 var resting := false ## between two rounds, with the menu for choosing in front
@@ -40,7 +40,7 @@ var low := LowRun.new() ## points for daring, while flying low
 var turrets := Turrets.new() ## what shoots at whoever flies low over the battle station
 var wilds := Wilds.new() ## what the Cretaceous does to whoever flies there
 var places: Array[Transform3D] = [] ## every ship, smoothed for drawing
-var watching := -1 ## a team mate to follow after being shot down
+var watching := -1 ## a team mate to follow after being shot down; for a spectator, any ship
 var boarding: Boarding ## the opening scene, while it lasts
 var fly: Callable ## tests put an AI in the player's seat with this
 
@@ -62,6 +62,8 @@ var _wreck_side := Vector3.ZERO ## from the wreck to the camera
 var _wreck_focus := Vector3.ZERO
 var _wreck_cut := 0.0 ## seconds since the camera last changed its place
 var _shake := 0.0
+var _lost_sight := 0.0 ## seconds since the ship a spectator follows was lost
+var _cut := false ## a spectator's camera goes to its place at once
 var _sway := Vector3.ZERO
 var _chase_rotation := Quaternion.IDENTITY
 var _free_look := Vector2.ZERO
@@ -89,8 +91,22 @@ func set_hud(hud: Hud) -> void:
 	_hud = hud
 
 
+## The fighter flown here, or the one a spectator is following.
 func mine() -> Fighter:
-	return duel.fighters[me]
+	return duel.fighters[eye()]
+
+
+func eye() -> int:
+	return me if me >= 0 else maxi(watching, 0)
+
+
+func spectating() -> bool:
+	return me < 0
+
+
+## Is the player here in the air?
+func flying() -> bool:
+	return me >= 0 and duel.fighters[me].is_alive()
 
 
 ## A duel with the AI, or free flight when `foe_ship` is empty.
@@ -130,7 +146,7 @@ func begin_online(spec: Dictionary) -> void:
 	else:
 		world.use(spec.map)
 	var everyone: Array[Fighter] = []
-	var seat := 0
+	var seat := -1
 	for i in spec.fighters.size():
 		var who: Dictionary = spec.fighters[i]
 		var guns: Array[String] = []
@@ -148,27 +164,32 @@ func begin_online(spec: Dictionary) -> void:
 			everyone[i].retune(Surface.tuned(who.ship))
 	var match_up: Duel
 	if racing:
-		var flown: Array[int] = [seat]
+		var flown: Array[int] = []
+		if seat >= 0:
+			flown.append(seat)
 		flown.append_array(_ais.keys())
 		race = Race.new(land, everyone, seat, flown, net.is_host(), spec.gap, spec.mode == "solo")
 		match_up = race
-		low = race.runs[seat]
-		turrets = race.guards[seat]
-		wilds = race.wilds
+		if seat >= 0:
+			low = race.runs[seat]
+			turrets = race.guards[seat]
+			wilds = race.wilds
 	else:
 		match_up = Duel.new(world.arena, everyone, spec.seed)
 	match_up.wins = spec.wins
 	match_up.breaks = true
 	online = true
 	if not racing and not net.is_host():
-		match_up.predicting = seat
+		match_up.predicting = seat if seat >= 0 else Duel.NOBODY
 	# The host leaves time for the opening scene, or not.
 	var opening: Variant = spec.get("opening")
 	var scene: bool = opening is float and opening >= Boarding.SECONDS
 	if scene:
 		match_up.phase_left += minf(opening, 20.0)
-	_start(match_up, seat, scene)
-	if racing and not scene:
+	_start(match_up, seat, scene and seat >= 0)
+	if seat < 0:
+		net.say_ready()
+	if racing and not (scene and seat >= 0):
 		_hud.toast(Planets.title(land.planet), Ui.WHITE, 3.0)
 
 
@@ -244,7 +265,7 @@ func end() -> void:
 
 
 func apply_view() -> void:
-	if _models and boarding == null:
+	if _models and boarding == null and me >= 0:
 		_models[me].set_cockpit_view(settings.cockpit_view)
 		_models[me].fit_frame(settings.fov, _screen_shape())
 
@@ -314,7 +335,7 @@ func toggle_coupled() -> void:
 func next_target() -> void:
 	if duel.practice:
 		return
-	if not mine().is_alive():
+	if not flying():
 		_watch_next()
 		return
 	var choice := duel.pick_target(me)
@@ -403,7 +424,7 @@ func _step_match(dt: float) -> void:
 	if land:
 		_step_low(from, dt)
 	elif duel.practice:
-		if mine().is_alive():
+		if flying():
 			_step_course(from, dt)
 		elif crash_age > WRECK_SECONDS:
 			restart_flight()
@@ -423,7 +444,8 @@ func _step_race(dt: float) -> void:
 		if _slips[i].length() > 250.0:
 			_slips[i] = Vector3.ZERO
 			_twists[i] = Quaternion.IDENTITY
-	mine().input = _command(dt)
+	if me >= 0:
+		mine().input = _command(dt)
 	if not resting:
 		for i: int in _ais:
 			duel.fighters[i].input = _ais[i].think(race, i)
@@ -447,7 +469,7 @@ func _step_race(dt: float) -> void:
 			return
 		if event.type == "destroyed" and event.who == me and not race.judge:
 			net.tell_lost(race)
-	if mine().is_alive():
+	if flying():
 		_effects.kick_up(land, mine().flight, dt)
 		_stay_near_zero(mine().flight.position)
 	elif watching >= 0 and not filming():
@@ -522,9 +544,10 @@ func _step_copy(dt: float) -> void:
 			duel.add_shots(e.who, e.slot, e.count, e.from, e.aim, e.drift, net.ahead())
 			e.gun = duel.fighters[e.who].guns[e.slot]
 			_show_event(e)
-	var input := Wire.rounded(_command(dt))
-	mine().input = input
-	net.send_input(input)
+	if me >= 0:
+		var input := Wire.rounded(_command(dt))
+		mine().input = input
+		net.send_input(input)
 	duel.predict(dt)
 	_feel_pull()
 	for event in duel.events:
@@ -533,7 +556,7 @@ func _step_copy(dt: float) -> void:
 
 ## The ship shudders close to a black hole.
 func _feel_pull() -> void:
-	if world.arena.wells and mine().is_alive() and not resting:
+	if world.arena.wells and flying() and not resting:
 		var strain := mine().flight.pull.length() / mine().stats.accel_down
 		_shake = maxf(_shake, smoothstep(0.5, 2.0, strain) * 0.35)
 		if strain > 0.8 and Engine.get_physics_frames() % 12 == 0:
@@ -617,9 +640,9 @@ func _process(dt: float) -> void:
 	var flight := mine().flight
 	if world.view is StationView:
 		world.view.turrets = turrets
-	world.view.follow(camera.position, flight.velocity if mine().is_alive() and boarding == null else Vector3.ZERO)
+	world.view.follow(camera.position, flight.velocity if flying() and boarding == null else Vector3.ZERO)
 	var engines := boarding == null or boarding.power > 0.0
-	sounds.set_engine(running and mine().is_alive() and engines, clampf(flight.acceleration.length() / flight.stats.accel_forward, 0, 1), flight.boosting, dt)
+	sounds.set_engine(running and flying() and engines, clampf(flight.acceleration.length() / flight.stats.accel_forward, 0, 1), flight.boosting, dt)
 
 
 ## Time slows down for a moment after a crash in low flying, where nobody else is about.
@@ -640,7 +663,7 @@ func aim_point(shot_speed: float, t := Engine.get_physics_interpolation_fraction
 
 
 func _aim(shot_speed: float) -> Variant:
-	var foe := duel.foe_of(me)
+	var foe := duel.foe_of(me) if me >= 0 else null
 	if foe == null:
 		return null
 	if settings.pip == "lag":
@@ -672,7 +695,13 @@ func _new_round() -> void:
 		places[i] = _old[i]
 	_old_aims.clear()
 	_chase_rotation = mine().flight.rotation
-	watching = -1
+	_lost_sight = 0.0
+	if me >= 0:
+		watching = -1
+	else:
+		if watching < 0 or not duel.fighters[watching].is_alive():
+			_watch_next()
+		_cut = true
 	_forget_wreck()
 	_hud.reset()
 	_shake = 0.0
@@ -791,6 +820,9 @@ func _show_event(e: Dictionary) -> void:
 			_hud.trick(prize.kind, prize.points, prize.combo, prize.rush)
 			sounds.play("combo", 0.0, 1.5 if e.port else 1.2)
 		"round_over":
+			if me < 0:
+				_hud.shout(("DEAD HEAT" if race else "DOUBLE KILL") if e.winner < 0 else "%s WINS" % side_name(e.winner), Ui.WHITE if e.winner < 0 else Ui.ORANGE, 2.6)
+				return
 			var won: bool = e.winner == mine().team
 			_hud.shout(("DEAD HEAT" if race else "DOUBLE KILL") if e.winner < 0 else "ROUND WON" if won else "ROUND LOST", Ui.WHITE if e.winner < 0 else Ui.ORANGE if won else Ui.RED, 2.6)
 			if race and race.solo and e.winner >= 0 and not won:
@@ -798,7 +830,7 @@ func _show_event(e: Dictionary) -> void:
 		"finished":
 			running = false
 			sounds.set_engine(false)
-			sounds.play("win" if e.winner == mine().team else "lose")
+			sounds.play("win" if me < 0 or e.winner == mine().team else "lose")
 			finished.emit(e.winner == mine().team)
 
 
@@ -812,7 +844,7 @@ func _show_asteroid(what: String) -> void:
 			sounds.play("explosion", 120.0, 0.5)
 			controls.rumble(1.0, 1.0, 1.2)
 			_shake = 1.3
-			if mine().is_alive():
+			if flying():
 				_hud.shout("OUTRUN THE BLAST", Ui.ORANGE, 2.0)
 		"caught":
 			_hud.toast("CAUGHT BY THE BLAST: COMBO LOST, HOLD ON", Ui.RED, Impact.SHELTER)
@@ -834,6 +866,16 @@ func _tell_fate(who: int) -> void:
 			_hud.feed(text, Ui.RED if duel.fighters[who].team == mine().team else Ui.ICE)
 		else:
 			_hud.toast(text, Ui.ORANGE, 2.5)
+
+
+## What a spectator calls a side: by its only pilot, or the first of several.
+func side_name(side: int) -> String:
+	return side_of(duel, side)
+
+
+static func side_of(match_up: Duel, side: int) -> String:
+	var pilots := match_up.fighters.filter(func(f: Fighter) -> bool: return f.team == side)
+	return (pilots[0].title if pilots.size() == 1 else "TEAM " + pilots[0].title).to_upper()
 
 
 ## One line in the corner when a match has more than two ships.
@@ -864,7 +906,7 @@ func _show_hit(e: Dictionary) -> void:
 
 
 func _step_low(from: Vector3, dt: float) -> void:
-	if not mine().is_alive():
+	if not flying():
 		if crash_age > WRECK_SECONDS:
 			restart_flight()
 		return
@@ -940,7 +982,7 @@ func _watch_next() -> void:
 	var count := duel.fighters.size()
 	for n in range(1, count + 1):
 		var i := (maxi(watching, me) + n) % count
-		if i != me and (race or duel.fighters[i].team == mine().team) and duel.fighters[i].is_alive():
+		if i != me and (me < 0 or race or duel.fighters[i].team == mine().team) and duel.fighters[i].is_alive():
 			watching = i
 			return
 	watching = -1
@@ -957,17 +999,29 @@ func _watch(dt: float) -> void:
 		_film_wreck(dt)
 		return
 	if watching >= 0 and not duel.fighters[watching].is_alive():
-		_watch_next()
+		_lost_sight += dt
+		if me >= 0 or _lost_sight > WRECK_SECONDS: # a spectator sees the end of it
+			_lost_sight = 0.0
+			_watch_next()
+	if me < 0:
+		camera.fov = settings.fov
 	if watching >= 0:
 		var place := places[watching]
 		_chase_rotation = _chase_rotation.slerp(place.basis.get_rotation_quaternion(), 1.0 - exp(-5.0 * dt)).normalized()
 		var behind := Transform3D(Basis(_chase_rotation), place.origin + _chase_rotation * WATCH_AWAY)
+		if _cut:
+			_cut = false
+			_chase_rotation = place.basis.get_rotation_quaternion()
+			behind = Transform3D(Basis(_chase_rotation), place.origin + _chase_rotation * WATCH_AWAY)
+			camera.transform = behind
 		if race:
 			camera.fov = settings.fov
 			behind.origin.y = maxf(behind.origin.y, land.ground_below(behind.origin).w + 3.0)
 			if camera.position.distance_to(behind.origin) > 300.0:
 				camera.transform = behind
 		camera.transform = camera.transform.interpolate_with(behind, 1.0 - exp(-6.0 * dt)).orthonormalized()
+		return
+	if me < 0:
 		return
 	for i in duel.fighters.size():
 		if duel.is_foe(me, i):
@@ -1085,7 +1139,7 @@ func _screen_shape() -> float:
 
 func _place_camera(dt: float) -> void:
 	_shake = move_toward(_shake, 0.0, dt * 2.0)
-	if land is Cretaceous and mine().is_alive(): # the ground growls as the blast comes near
+	if land is Cretaceous and flying(): # the ground growls as the blast comes near
 		var blast: Impact = land.impact
 		if blast.shelter > 0.0:
 			_shake = maxf(_shake, 0.75 * minf(blast.shelter, 1.0))
@@ -1093,11 +1147,11 @@ func _place_camera(dt: float) -> void:
 			_shake = maxf(_shake, 0.42 * (1.0 - smoothstep(60.0, 700.0, blast.gap)))
 	if not land and crash_age >= 0.0:
 		camera.fov = settings.fov
-	if land and mine().is_alive(): # the view widens with speed
+	if land and flying(): # the view widens with speed
 		var rush := clampf(mine().flight.velocity.length() / mine().stats.boost_speed, 0.0, 1.0)
 		camera.fov = lerpf(camera.fov, settings.fov + 12.0 * rush * rush, 1.0 - exp(-3.0 * dt))
 	var jolt := Vector3(randf_range(-1, 1), randf_range(-1, 1), 0) * _shake * _shake
-	if not mine().is_alive():
+	if not flying():
 		_watch(dt)
 		return
 	if not controls.mouse_looking():

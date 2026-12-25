@@ -212,6 +212,12 @@ func show_ships() -> void:
 ## Time to choose again before the next round.
 func show_break(duel: Duel, me: int) -> void:
 	var race := duel as Race
+	if me < 0:
+		_round_title = "ROUND %d" % (duel.round_index + 2)
+		_standing = _score_line(duel) + ".  FIRST TO %d WINS" % duel.wins
+		page = ""
+		show_pick()
+		return
 	var ours: int = duel.score[duel.fighters[me].team]
 	var theirs := 0
 	var best_other := 0
@@ -226,6 +232,14 @@ func show_break(duel: Duel, me: int) -> void:
 		_standing = "ROUNDS WON:  %d.  %s.  FIRST TO %d WINS" % [ours, most, duel.wins]
 	page = ""
 	show_pick()
+
+
+## How a match stands, for someone who only watched.
+static func _score_line(duel: Duel) -> String:
+	var best := duel.score.find(duel.score.max())
+	if duel.score.size() > 2:
+		return "%s LEADS WITH %d" % [Session.side_of(duel, best), duel.score[best]] if duel.score[best] > 0 else "NOBODY HAS WON YET"
+	return "%s  %d : %d  %s" % [Session.side_of(duel, 0), duel.score[0], duel.score[1], Session.side_of(duel, 1)]
 
 
 ## The last choice before a match or a round, all on one page because the time is short.
@@ -248,11 +262,21 @@ func show_pick() -> void:
 	if between:
 		_heading(_round_title, _standing)
 	else:
-		_heading("GET READY", "%s: %s" % ["LOW FLYING RACE" if racing else "DUEL", "RANDOM MAP" if _place_title(net.lobby) == "RANDOM" else _place_title(net.lobby)])
+		_heading("GET READY" if not net.watching() else "SPECTATING", "%s: %s" % ["LOW FLYING RACE" if racing else "DUEL", "RANDOM MAP" if _place_title(net.lobby) == "RANDOM" else _place_title(net.lobby)])
 	_clock = Ui.label("", 130, Ui.ORANGE, Ui.TITLE)
 	_clock.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	_clock.size.x = 300
 	_put(_clock, Vector2(1510, 24))
+	if net.watching():
+		_put(Ui.label("THE PLAYERS ARE CHOOSING THEIR SHIPS", 40, Ui.WHITE, Ui.STRONG), Vector2(110, 250))
+		_roster = Control.new()
+		_roster.mouse_filter = MOUSE_FILTER_IGNORE
+		_put(_roster, Vector2(1400, 226))
+		show_roster()
+		_show_clock()
+		var way := "MATCH MENU" if between else "CANCEL THE START" if net.is_host() else ""
+		_footer([["back", way]] if way else [])
+		return
 	var rows: Array[Button] = []
 	var ship := OptionRow.new("SHIP", func() -> String: return stats.display_name)
 	ship.stepped.connect(func(way: int) -> void:
@@ -308,11 +332,12 @@ func show_roster() -> void:
 		child.queue_free()
 	var y := 0.0
 	var solo: bool = net.lobby.mode == "solo"
-	for side: int in [0] if solo else [net.me().get("team", 0), 1 - net.me().get("team", 0)]:
-		var ours: bool = side == net.me().get("team", 0)
-		_put(Ui.label("ALL RACERS" if solo else "YOUR TEAM" if ours else "ENEMY TEAM", 34, Ui.ORANGE if solo else Hud.FRIEND if ours else Ui.RED, Ui.TITLE), Vector2(-y * Ui.SLANT, y), _roster)
+	var mine: int = maxi(net.me().get("team", 0), 0)
+	for side: int in [0] if solo else [mine, 1 - mine]:
+		var ours: bool = side == mine
+		_put(Ui.label("ALL RACERS" if solo else "TEAM %d" % (side + 1) if net.watching() else "YOUR TEAM" if ours else "ENEMY TEAM", 34, Ui.ORANGE if solo else Hud.FRIEND if ours else Ui.RED, Ui.TITLE), Vector2(-y * Ui.SLANT, y), _roster)
 		y += 46
-		var seats: Array = net.lobby.members if solo else net.team(side)
+		var seats: Array = net.players() if solo else net.team(side)
 		for n: int in net.lobby.size * (2 if solo else 1):
 			var human := n < seats.size()
 			if not human and net.lobby.fill == "empty":
@@ -333,10 +358,13 @@ func show_roster() -> void:
 			_put(state, Vector2(268, 13), card)
 			y += 68
 		y += 12
+	var watchers: Array = net.team(Net.WATCHER)
+	if watchers:
+		_put(Ui.label("WATCHING: " + ", ".join(watchers.map(func(m: Dictionary) -> String: return m.name.to_upper())), 24, Ui.ICE, Ui.STRONG), Vector2(-y * Ui.SLANT, y), _roster)
 
 
 func set_ready(on: bool) -> void:
-	if not net.picking() or page != "pick":
+	if not net.picking() or page != "pick" or net.watching():
 		return
 	settings.save_file()
 	_told = 0.0
@@ -652,7 +680,8 @@ func show_pause(practice: bool, online := false) -> void:
 func show_results(won: bool, duel: Duel, me: int, online := false, prize := {}) -> void:
 	_open("results", true)
 	var race := duel as Race
-	var ours := duel.fighters[me].team
+	var watched := me < 0
+	var ours := duel.fighters[me].team if not watched else 0
 	var solo := race != null and race.solo
 	var order := range(duel.fighters.size())
 	if solo:
@@ -661,8 +690,8 @@ func show_results(won: bool, duel: Duel, me: int, online := false, prize := {}) 
 			if walkover and duel.fighters[a].gone != duel.fighters[b].gone:
 				return duel.fighters[b].gone
 			return race.total[a] > race.total[b] if duel.score[a] == duel.score[b] else duel.score[a] > duel.score[b])
-	_put(Ui.label("VICTORY" if won else "%s PLACE" % Hud.nth(order.find(me) + 1) if solo else "DEFEATED", 150, Ui.ORANGE if won else Ui.RED, Ui.TITLE), Vector2(110, 40))
-	_put(Ui.label("%s     %s TIME %s" % [("WON BY %s" % duel.fighters[order[0]].title.to_upper() if not won else "%d ROUNDS WON" % duel.score[me] if duel.score[me] != 1 else "1 ROUND WON") if solo else "%d - %d" % [duel.score[ours], duel.score[1 - ours]], "RACE" if race else "FIGHT", Hud.clock_text(duel.clock)], 48, Ui.WHITE, Ui.TITLE), Vector2(122, 212))
+	_put(Ui.label("MATCH OVER" if watched else "VICTORY" if won else "%s PLACE" % Hud.nth(order.find(me) + 1) if solo else "DEFEATED", 150, Ui.ORANGE if won else Ui.RED, Ui.TITLE), Vector2(110, 40))
+	_put(Ui.label("%s     %s TIME %s" % [("WON BY %s" % duel.fighters[order[0]].title.to_upper() if solo else _score_line(duel)) if watched else ("WON BY %s" % duel.fighters[order[0]].title.to_upper() if not won else "%d ROUNDS WON" % duel.score[me] if duel.score[me] != 1 else "1 ROUND WON") if solo else "%d - %d" % [duel.score[ours], duel.score[1 - ours]], "RACE" if race else "FIGHT", Hud.clock_text(duel.clock)], 48, Ui.WHITE, Ui.TITLE), Vector2(122, 212))
 	var columns := {"KILLS": 620.0, "DEATHS": 770.0, "DAMAGE": 930.0, "ACCURACY": 1110.0}
 	if race:
 		columns = {"POINTS": 620.0, "ROUNDS WON" if solo else "BEST ROUND": 790.0, "CRASHES": 970.0, "LEFT BEHIND": 1110.0}

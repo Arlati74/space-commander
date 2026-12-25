@@ -9,6 +9,7 @@ extends RefCounted
 
 enum Phase { COUNTDOWN, FIGHT, ROUND_OVER, FINISHED, BREAK }
 
+const NOBODY := 255 ## for `predicting`, in the copy of someone who only watches
 const COUNTDOWN := 3.0
 const ROUND_PAUSE := 3.5
 const GIMBAL_LOCK := 4.0 ## degrees off the nose at which guns take hold of a target

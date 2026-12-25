@@ -22,11 +22,13 @@ signal pilot_lost(id: int, round_number: int, why: String, points: float) ## hos
 
 enum Role { NONE, JOINING, GUEST, HOST }
 
-const VERSION := 15 ## raise when older games can no longer play along
+const VERSION := 16 ## raise when older games can no longer play along
 const ASK_PORTS: Array[int] = [47801, 47802, 47803, 47804]
 const GAME_PORTS: Array[int] = [47820, 47821, 47822, 47823]
 const ASK := "SPACE COMMANDER?"
 const MAX_TEAM := 4
+const MAX_WATCHERS := 4
+const WATCHER := -1 ## the team of those who only watch
 const MODES: Array[String] = ["duel", "race", "solo"] ## solo is a race of everyone for themselves, with twice `size` seats
 const FILLS: Array[String] = ["empty", "cadet", "rookie", "pilot", "ace"]
 const JOIN_SECONDS := 6.0
@@ -213,7 +215,7 @@ func _announce(dt: float) -> void:
 
 ## What searchers are told about this lobby.
 func _card() -> Dictionary:
-	return {"uid": _uid, "v": VERSION, "name": lobby.name, "players": lobby.members.size(), "size": lobby.size, "mode": lobby.mode, "map": lobby.map,
+	return {"uid": _uid, "v": VERSION, "name": lobby.name, "players": maxi(players().size(), 1), "size": lobby.size, "mode": lobby.mode, "map": lobby.map,
 		"locked": lobby.locked, "playing": lobby.playing or lobby.picking}
 
 
@@ -407,7 +409,7 @@ func configure(key: String, value: Variant) -> void:
 	if role != Role.HOST or lobby.playing or lobby.picking:
 		return
 	if key == "size":
-		value = maxi(clampi(value, 1, MAX_TEAM), ceili(lobby.members.size() / 2.0))
+		value = maxi(clampi(value, 1, MAX_TEAM), ceili(players().size() / 2.0))
 	var before: Variant = lobby[key]
 	lobby[key] = value
 	if key == "mode":
@@ -417,7 +419,7 @@ func configure(key: String, value: Variant) -> void:
 			_team_size = lobby.size
 			lobby.size = MAX_TEAM
 		elif before == "solo" and value != "solo":
-			lobby.size = maxi(_team_size, ceili(lobby.members.size() / 2.0))
+			lobby.size = maxi(_team_size, ceili(players().size() / 2.0))
 	_even_out()
 	_share_lobby()
 
@@ -447,8 +449,59 @@ func switch_team() -> void:
 		_say(1, {"say": "switch"})
 
 
+## The players of one side, or the spectators.
 func team(side: int) -> Array:
 	return lobby.members.filter(func(m: Dictionary) -> bool: return m.team == side)
+
+
+## Everyone but the spectators.
+func players() -> Array:
+	return lobby.members.filter(func(m: Dictionary) -> bool: return m.team != WATCHER)
+
+
+## Is the player here a spectator?
+func watching() -> bool:
+	return me().get("team") == WATCHER
+
+
+## Goes to the spectators, or from there to a side with room.
+func watch(on: bool) -> void:
+	if role == Role.HOST:
+		move(1, WATCHER if on else _emptier())
+	elif role == Role.GUEST:
+		_say(1, {"say": "watch", "on": on})
+
+
+## Host: puts someone on a side, or among the spectators with WATCHER. In a match of one
+## against one, whoever sits there changes places with them. False if there is no room.
+func move(id: int, side: int) -> bool:
+	if role != Role.HOST or lobby.picking or lobby.playing:
+		return false
+	for m: Dictionary in lobby.members:
+		if m.id != id or m.team == side:
+			continue
+		var there := team(side)
+		if there.size() >= (MAX_WATCHERS if side == WATCHER else lobby.size):
+			if side == WATCHER or lobby.size > 1 or m.team == WATCHER:
+				return false
+			there[0].team = m.team
+		m.team = side
+		_share_lobby()
+		return true
+	return false
+
+
+func _emptier() -> int:
+	return 0 if team(0).size() <= team(1).size() else 1
+
+
+## Host: sends someone out of the lobby.
+func kick(id: int) -> void:
+	if role != Role.HOST or id == 1 or not lobby.members.any(func(m: Dictionary) -> bool: return m.id == id):
+		return
+	_say(id, {"say": "kicked"})
+	_drop(id, true)
+	_someone_left(id)
 
 
 static func racing(mode: String) -> bool:
@@ -469,7 +522,7 @@ func not_ready() -> String:
 func _too_few() -> bool:
 	if lobby.fill != "empty":
 		return false
-	return lobby.members.size() < 2 if lobby.mode == "solo" else team(0).is_empty() or team(1).is_empty()
+	return players().size() < 2 if lobby.mode == "solo" else team(0).is_empty() or team(1).is_empty()
 
 
 ## Host: gives everyone some time to choose a ship. The match begins when it is
@@ -480,7 +533,7 @@ func start_match() -> void:
 	lobby.picking = true
 	pick_left = PICK_SECONDS
 	for m: Dictionary in lobby.members:
-		m.choosing = true
+		m.choosing = m.team != WATCHER
 	_share_lobby()
 
 
@@ -504,7 +557,7 @@ func start_break() -> void:
 	lobby.picking = true
 	pick_left = BREAK_SECONDS
 	for m: Dictionary in lobby.members: # someone who came in since waits in the lobby
-		m.choosing = m.id == 1 or _queues.has(m.id)
+		m.choosing = m.team != WATCHER and (m.id == 1 or _queues.has(m.id))
 	_share_lobby()
 
 
@@ -549,7 +602,7 @@ func begin_match() -> void:
 	var fighters := []
 	var solo: bool = lobby.mode == "solo"
 	for side in 1 if solo else 2:
-		var seats: Array = lobby.members if solo else team(side)
+		var seats: Array = players() if solo else team(side)
 		for m: Dictionary in seats:
 			fighters.append({"id": m.id, "name": m.name, "team": side, "ship": m.ship, "guns": m.guns, "skin": m.skin, "colors": m.get("colors", Paint.NONE), "number": m.get("number", 0)})
 		if lobby.fill != "empty":
@@ -611,6 +664,7 @@ func _apply_player(id: int, player: Dictionary) -> void:
 	for m: Dictionary in lobby.members:
 		if m.id == id:
 			m.merge(player, true)
+			m.choosing = m.choosing and m.team != WATCHER
 	_share_lobby()
 
 
@@ -618,7 +672,7 @@ func _switch(id: int) -> void:
 	if lobby.picking or lobby.mode == "solo":
 		return
 	for m: Dictionary in lobby.members:
-		if m.id == id and team(1 - m.team).size() < lobby.size:
+		if m.id == id and m.team != WATCHER and team(1 - m.team).size() < lobby.size:
 			m.team = 1 - m.team
 	_share_lobby()
 
@@ -797,14 +851,14 @@ func _hear_guest(id: int, said: Dictionary) -> void:
 			reason = "COULD NOT GET INTO THAT LOBBY"
 		elif lobby.locked and said.get("proof") != _proof(_nonces[id][0], _password):
 			reason = "password"
-		elif lobby.members.size() >= lobby.size * 2:
+		elif players().size() >= lobby.size * 2 and team(WATCHER).size() >= MAX_WATCHERS:
 			reason = "THAT LOBBY IS FULL"
 		_nonces.erase(id)
 		if reason != "":
 			_say(id, {"say": "no", "why": reason})
 			_drop(id, true)
 			return
-		lobby.members.append(_member(id, player, 0 if team(0).size() < team(1).size() else 1))
+		lobby.members.append(_member(id, player, WATCHER if players().size() >= lobby.size * 2 else 0 if team(0).size() < team(1).size() else 1))
 		_even_out()
 		_share_lobby()
 		return
@@ -822,6 +876,8 @@ func _hear_guest(id: int, said: Dictionary) -> void:
 				_apply_player(id, player)
 		"switch":
 			_switch(id)
+		"watch":
+			move(id, WATCHER if said.get("on") == true else _emptier())
 
 
 func _hear_host(said: Dictionary) -> void:
@@ -832,6 +888,9 @@ func _hear_host(said: Dictionary) -> void:
 			_direct_left = 0.0
 			_join_left = JOIN_SECONDS
 			_say(1, {"say": "me", "v": VERSION, "player": _me, "proof": _proof(str(said.get("nonce")), _password)})
+		"kicked":
+			leave()
+			closed.emit("THE HOST REMOVED YOU FROM THE LOBBY")
 		"no":
 			_fail(str(said.get("why")))
 		"lobby":
@@ -896,8 +955,8 @@ static func check_number(n: Variant) -> int:
 static func check_lobby(l: Dictionary) -> bool:
 	if not _fits(l, {"name": TYPE_STRING, "mode": TYPE_STRING, "size": TYPE_INT, "wins": TYPE_INT, "gap": TYPE_INT, "map": TYPE_STRING, "fill": TYPE_STRING, "locked": TYPE_BOOL, "playing": TYPE_BOOL, "members": TYPE_ARRAY}):
 		return false
-	return l.mode in MODES and l.size in range(1, MAX_TEAM + 1) and l.fill in FILLS and l.members.size() <= MAX_TEAM * 2 \
-		and l.members.all(func(m: Variant) -> bool: return m is Dictionary and m.get("id") is int and m.get("team") in [0, 1] and check_player(m) != null)
+	return l.mode in MODES and l.size in range(1, MAX_TEAM + 1) and l.fill in FILLS and l.members.size() <= MAX_TEAM * 2 + MAX_WATCHERS \
+		and l.members.all(func(m: Variant) -> bool: return m is Dictionary and m.get("id") is int and m.get("team") in [0, 1, WATCHER] and check_player(m) != null)
 
 
 static func picking_in(l: Dictionary) -> bool:
