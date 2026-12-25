@@ -7,6 +7,9 @@ const REX_WARNING := 1.75 ## seconds before the ship is there
 const FLOCK_WARNING := 1.0
 const AGAIN := 14.0 ## seconds before the same animals can wake again
 const REX_POINTS := 500
+const REX_TOUGH := 45.0 ## damage it takes: well under a second of steady hits
+const REX_DOWN := 1000 ## points for shooting it, at normal speed
+const AIM_HELP := 8.0 ## metres a shot may miss it by: it goes by fast
 const REX_NEAR := 120.0 ## metres from its jaws that count as daring
 const FLOCK_POINTS := 300
 const FLOCK_NEAR := 75.0
@@ -17,6 +20,7 @@ const THROWN := 150.0 ## m/s upward at most
 var warned := 0.0 ## seconds left of showing where a predator is
 var hunter := Vector3.ZERO ## where, in whole-world metres
 var riding := false ## a geyser, right now
+var _felled: Array[Solid.Alarm] = []
 var _near := {} ## Alarm -> closest the ship came, in metres, until it has passed
 var _clock := -INF
 var _ride_wait := 0.0
@@ -24,13 +28,17 @@ var _ride_wait := 0.0
 
 func reset(land: Cretaceous) -> void:
 	_near.clear()
+	for alarm in _felled: # alive again for the next run
+		alarm.fell = INF
+		alarm.hurt = 0.0
+	_felled.clear()
 	warned = 0.0
 	riding = false
 	land.impact.caught = true
 
 
-## One step, after the ship has moved. Points are added to `run`.
-func step(ship: Fighter, land: Cretaceous, run: LowRun, dt: float) -> Array[Dictionary]:
+## One step, after the ship has moved. Points are added to `run`. Of the `shots`, those of `owner` count.
+func step(ship: Fighter, land: Cretaceous, run: LowRun, dt: float, shots: Array[Duel.Shot] = [], owner := 0) -> Array[Dictionary]:
 	var out: Array[Dictionary] = []
 	if Solid.clock < _clock: # a new round
 		land.impact = Impact.new()
@@ -53,6 +61,7 @@ func step(ship: Fighter, land: Cretaceous, run: LowRun, dt: float) -> Array[Dict
 		return out
 	if land.impact.shelter > 0.0: # lifted clear of the ground, and pushed along
 		flight.velocity += (Vector3.UP * (30.0 if land.above_ground(flight.position) < 110.0 else 0.0) + land.impact.ahead * 25.0) * dt
+	_hunt(flight, land, run, shots, owner, out)
 	_animals(flight, whole, land, run, out)
 	_geysers(flight, land, run, dt, out)
 	return out
@@ -66,7 +75,7 @@ func _animals(flight: FlightModel, whole: Vector3, land: Cretaceous, run: LowRun
 			if o not in things:
 				things.append(o)
 	for o in things:
-		if o.alarm == null:
+		if o.alarm == null or o.alarm.fell < INF:
 			continue
 		var alarm := o.alarm
 		var to := o.at + alarm.middle - whole
@@ -94,6 +103,49 @@ func _animals(flight: FlightModel, whole: Vector3, land: Cretaceous, run: LowRun
 		out.append({"type": "woken", "kind": alarm.kind, "at": o.at + alarm.middle - land.shift()})
 	if _near.size() > 12:
 		_near.clear()
+
+
+## The player's shots against a T. rex.
+func _hunt(flight: FlightModel, land: Cretaceous, run: LowRun, shots: Array[Duel.Shot], owner: int, out: Array[Dictionary]) -> void:
+	if shots.is_empty():
+		return
+	var prey := {}
+	for ahead: float in [0.0, 500.0]:
+		for o in land.near(flight.position + flight.forward() * ahead):
+			if o.alarm and o.alarm.kind == "rex" and o.alarm.fell == INF:
+				prey[o] = true
+	for o: Surface.Obstacle in prey:
+		var foot := o.at - land.shift()
+		for shot in shots:
+			if shot.owner != owner or shot.life <= 0.0 or shot.position.distance_to(foot) > o.reach + 20.0:
+				continue
+			if not _meets(shot, o, foot):
+				continue
+			shot.life = 0.0
+			shot.solid = false
+			o.alarm.hurt += Blaster.ALL[shot.gun].damage
+			if o.alarm.hurt < REX_TOUGH:
+				out.append({"type": "chipped", "at": shot.position})
+				continue
+			o.alarm.fell = Solid.clock
+			_felled.append(o.alarm)
+			_near.erase(o.alarm)
+			warned = 0.0
+			out.append({"type": "felled", "at": shot.position})
+			var paid := run.prize("rex_down", REX_DOWN, flight.velocity.length())
+			paid.merge({"type": "trick", "who": owner})
+			out.append(paid)
+			break
+
+
+## Does it come close to the animal in this step or the next, before it ends? Its trees don't stop shots.
+func _meets(shot: Duel.Shot, o: Surface.Obstacle, foot: Vector3) -> bool:
+	for part in o.parts:
+		if part.hard and part.motion:
+			for time: float in [-1.0 / 60.0, -0.5 / 60.0, 0.0, 0.5 / 60.0, 1.0 / 60.0]:
+				if part.gap(shot.position + shot.velocity * minf(time, shot.life) - foot).w < AIM_HELP:
+					return true
+	return false
 
 
 func _geysers(flight: FlightModel, land: Cretaceous, run: LowRun, dt: float, out: Array[Dictionary]) -> void:

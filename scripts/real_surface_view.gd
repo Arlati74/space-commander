@@ -146,6 +146,11 @@ func _build(job: Job) -> void:
 			sunny[z * row + x] = _sunlit(from, Vector3(x * cell, heights[(z + 1) * wide + x + 1], z * cell))
 	if skip == 2:
 		_fill_between(sunny, row)
+	var shades := PackedFloat32Array()
+	for z in row:
+		for x in row:
+			shades.append(_land.shade(from.x + x * cell, from.y + z * cell))
+	_roof_over(sunny, shades)
 	job.points.resize(row * row)
 	job.normals.resize(row * row)
 	job.colors.resize(row * row)
@@ -155,7 +160,7 @@ func _build(job: Job) -> void:
 			var h := (z + 1) * wide + x + 1
 			job.points[i] = Vector3(x * cell, heights[h], z * cell)
 			job.normals[i] = Vector3(heights[h - 1] - heights[h + 1], cell * 2.0, heights[h - wide] - heights[h + wide]).normalized()
-			job.colors[i] = Color(1, 1, 1, sunny[i])
+			job.colors[i] = Color(shades[i], shades[i], shades[i], sunny[i])
 	for z in n:
 		for x in n:
 			var i := z * row + x
@@ -335,7 +340,7 @@ func _real_part(job: Job, part: Solid, foot: Vector3, from: Vector2) -> void:
 			rings.append(ring)
 			lights.append(_sunlit(from, middle + Vector3(0, radius + 3.0, 0)))
 	var leaves := ball and part.rough > 0.9
-	_tube(into, rings, lights, part.tint if part.tint.a > 0.0 else Color.WHITE)
+	_tube(into, rings, lights, part.tint if part.tint.a > 0.0 else Color(part.shade, part.shade, part.shade))
 	if part.tint.a > 0.0:
 		into.extra.resize(into.points.size())
 		var first := into.points.size() - rings.size() * rings[0].size()

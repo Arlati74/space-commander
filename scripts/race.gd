@@ -178,7 +178,7 @@ func _step_world(dt: float) -> void:
 		if phase == Phase.FIGHT and f.is_alive():
 			_earn(i, from, dt)
 	if land is Cretaceous and phase == Phase.FIGHT:
-		for e in wilds.step(fighters[seat], land as Cretaceous, runs[seat], dt):
+		for e in wilds.step(fighters[seat], land as Cretaceous, runs[seat], dt, shots, seat):
 			e.who = seat
 			events.append(e)
 		if fighters[seat].is_alive():
@@ -213,7 +213,7 @@ func _strikes(_shot: Shot, _target: Fighter, _span: float, _dt: float) -> bool:
 
 func _crash(who: int, speed: float) -> void:
 	runs[who].bumped()
-	if who == seat and land is Cretaceous and (land as Cretaceous).impact.shelter > 0.0: # blind in the dust
+	if who == seat and land is Cretaceous and (land as Cretaceous).impact.forgives():
 		return
 	if speed >= Surface.CRASH and phase == Phase.FIGHT: # once it is won, nothing can go wrong
 		_lose(who, "crash")

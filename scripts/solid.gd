@@ -5,6 +5,7 @@ extends RefCounted
 
 ## How a moving part goes. Parts that move as one share it.
 class Motion:
+	const FALL_SECONDS := 1.1
 	var drift := Vector3.ZERO ## it slides this far to both sides of its place
 	var pace := 1.0 ## how fast: a full turn there and back takes TAU / pace seconds
 	var phase := 0.0
@@ -25,6 +26,8 @@ class Motion:
 	var attack := 0.4 ## seconds to get there
 	var hold := 1.0 ## to stay
 	var release := 1.0 ## and to go back
+	var topple := Vector3.ZERO ## the line it falls over about, through `hub`, once shot dead
+	var lift := 0.0 ## metres it comes to lie above its feet
 	var tremble := 0.0 ## radians it shakes by meanwhile
 	var lively := false ## too small to be seen moving from far away
 	var _time := NAN ## when `_pose` was
@@ -52,7 +55,11 @@ class Motion:
 	## Where it has got to, waiting a little at both ends of a slide.
 	func _own(time: float) -> Transform3D:
 		if alarm:
-			var out := woken(time)
+			var out := woken(minf(time, alarm.fell)) # the dead stay as they were
+			if topple != Vector3.ZERO and time > alarm.fell:
+				var down := pow(clampf((time - alarm.fell) / FALL_SECONDS, 0.0, 1.0), 2.0)
+				var turned := Basis(topple, 1.5 * down)
+				return Transform3D(turned, hub - turned * hub + drift * out + Vector3(0, lift * down, 0))
 			if swing != 0.0:
 				var turned := Basis(axle, swing * out + tremble * sin(time * 34.0 + phase) * minf(out * 8.0, 1.0))
 				return Transform3D(turned, hub - turned * hub)
@@ -111,6 +118,8 @@ class Alarm:
 	var middle := Vector3.ZERO ## from the obstacle's foot
 	var reach := 0.0 ## metres around it that count
 	var at := INF ## when it went off, by `clock`
+	var hurt := 0.0 ## damage it has taken
+	var fell := INF ## when it was shot dead, by `clock`
 
 static var _alarms := {} ## id -> a weak reference
 static var _alarm_lock := Mutex.new()
@@ -149,6 +158,7 @@ var tint := Color(0, 0, 0, 0) ## clear means the planet's own rock
 var glow := 0.0 ## how much light it gives off, 0 to 1; only with a tint
 var rough := 1.0 ## how uneven: 1 for rock, 0 for things people built
 var sides := 7 ## of a bar, in the low poly look
+var shade := 1.0 ## how bright the planet's own rock is drawn: less where it is roofed over
 var hard := true ## false to fly through it: leaves, light, banners
 var burns := false ## a beam of light that hurts whoever flies through it
 var motion: Motion ## null for what stands still
@@ -206,6 +216,11 @@ func soft() -> Solid:
 ## How far a place is from the surface (negative inside), and the way out: (x, y, z, distance).
 func gap(p: Vector3) -> Vector4:
 	return gap_at(p, clock)
+
+
+## Shot dead: nothing to run into any more.
+func dead() -> bool:
+	return motion != null and motion.alarm != null and motion.alarm.fell <= clock
 
 
 ## The same at another time, for who has to plan ahead.

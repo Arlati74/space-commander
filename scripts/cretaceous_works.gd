@@ -5,7 +5,8 @@ extends RefCounted
 ## 90 m wide, whatever moves.
 
 const KINDS: Array[String] = ["sauropods", "titan", "rex", "redwoods", "fallen_giant", "root_gate", "veil", "boneyard",
-	"geysers", "stampede", "flock", "mosasaurs", "long_necks", "turtles", "sea_stacks"]
+	"geysers", "stampede", "flock", "mosasaurs", "long_necks", "turtles", "sea_stacks",
+	"herd", "vines", "ledges", "hollow_giant", "windfall", "canopy"]
 
 const HIDE: Array[Color] = [Color("a9b782"), Color("d0ab78"), Color("94b0b8"), Color("c49a84")]
 const SADDLE: Array[Color] = [Color("6f8452"), Color("9c6f48"), Color("5c7c8c"), Color("8a5a54")]
@@ -93,6 +94,12 @@ static func make(kind: String, site: Features.Site, rng: RandomNumberGenerator) 
 		"long_necks": _long_necks(out, site, rng)
 		"turtles": _turtles(out, site, rng)
 		"sea_stacks": _sea_stacks(out, site, rng)
+		"herd": _herd(out, site, rng)
+		"vines": _vines(out, site, rng)
+		"ledges": _ledges(out, site, rng)
+		"hollow_giant": _hollow_giant(out, site, rng)
+		"windfall": _windfall(out, site, rng)
+		"canopy": _canopy(out, site, rng)
 	return out
 
 
@@ -201,20 +208,24 @@ static func _rex(out: Array[Solid], site: Features.Site, rng: RandomNumberGenera
 	var alarm := _alarm(site, "rex", foot + inward * 105.0 + Vector3(0, 62, 0))
 	var lunge := Solid.Motion.new()
 	lunge.alarm = alarm
-	lunge.drift = inward * 82.0
+	var there := Landmarks._spot(site, side * (room - 60.0), 0.0) # down the bank, where it comes to stand
+	lunge.drift = inward * 82.0 + Vector3(0, clampf(there.y - foot.y, -24.0, 4.0), 0)
 	lunge.delay = 0.75
 	lunge.attack = 0.5
 	lunge.hold = 1.1
 	lunge.release = 2.2
 	lunge.lively = true
+	lunge.hub = foot # shot dead, it falls on its side
+	lunge.topple = inward * (1.0 if rng.randf() < 0.5 else -1.0)
+	lunge.lift = 10.0
 	var b := Beast.new(out, foot, inward + site.along * rng.randf_range(-0.25, 0.25), SIZE, lunge)
 	var hide := Color("c0703f")
 	var stripe := Color("6e3a30")
 	b.limb(Vector3(0, 5.2, -0.6), Vector3(0, 5.6, 2.4), 1.5, 1.45, hide)
 	b.limb(Vector3(0, 6.0, -0.8), Vector3(0, 6.5, 2.3), 0.95, 0.95, stripe)
 	b.limb(Vector3(0, 4.7, 0.2), Vector3(0, 4.9, 2.6), 1.1, 1.0, BELLY)
-	b.limb(Vector3(0, 5.2, -1.4), Vector3(0, 5.1, -4.8), 1.25, 0.65, hide)
-	b.limb(Vector3(0, 5.1, -4.8), Vector3(0, 5.6, -8.4), 0.62, 0.08, stripe)
+	b.limb(Vector3(0, 5.2, -0.4), Vector3(0, 5.1, -4.8), 1.38, 0.65, hide)
+	b.limb(Vector3(0, 5.1, -4.4), Vector3(0, 5.6, -8.4), 0.66, 0.08, stripe)
 	for x: float in [-1.15, 1.15]:
 		b.limb(Vector3(x, 5.0, -0.1), Vector3(x * 1.1, 2.9, 1.0), 1.0, 0.62, hide)
 		b.limb(Vector3(x * 1.1, 2.9, 1.0), Vector3(x * 1.1, 1.0, -0.4), 0.55, 0.36, hide)
@@ -646,3 +657,216 @@ static func _geysers(out: Array[Solid], site: Features.Site, rng: RandomNumberGe
 			var puff := way * (8.0 + k * 2.6) + Vector3(0, tall + 8.0 - k * k * 0.75, 0)
 			out.append(Solid.ball(base + puff, rng.randf_range(12, 16) - k * 0.9).painted(WATER, 0.9, 0.2).soft().moving(jet))
 		side = -side
+
+
+# What holds the way in: see Cretaceous -------------------------------------------------------------
+
+const GLOWS: Array[Color] = [Color("52f0d0"), Color("7ab8ff"), Color("c68cff"), Color("b6f56a")]
+
+
+## One giant of the forest. Its trunk is hard; its crown starts high and is not.
+static func conifer(rng: RandomNumberGenerator, size: float) -> Array[Solid]:
+	var out: Array[Solid] = []
+	var tall := rng.randf_range(170, 235) * size
+	var thick := rng.randf_range(9.5, 13.5) * size
+	var lean := Vector3(rng.randf_range(-5, 5), 0, rng.randf_range(-5, 5))
+	var top := lean + Vector3(0, tall, 0)
+	var bark := Color("a07a5c").darkened(rng.randf_range(0.0, 0.22))
+	out.append(Solid.bar(Vector3.ZERO, Vector3(0, 22, 0) + lean * 0.1, thick * 1.65, thick).painted(bark, FOREST))
+	out.append(Solid.bar(Vector3(0, 22, 0) + lean * 0.1, top, thick, 2.0).painted(bark, FOREST))
+	var first := rng.randi() % 3
+	for k in 4: # skirts of needles
+		var low := Vector3.ZERO.lerp(top, 0.36 + k * 0.155)
+		var wide := lerpf(35.0, 13.0, k / 3.0) * size * rng.randf_range(0.9, 1.1)
+		var skirt := Solid.drum(low, low + Vector3(0, tall * 0.23, 0), wide, wide * 0.15).painted(LEAVES[(first + k) % 3].darkened(0.10 - k * 0.03), 1.0).soft()
+		skirt.sides = 8
+		out.append(skirt)
+	return out
+
+
+## A piece of a cave's roof over one place on the way, with what grows under it. `from` is
+## the foot that all pieces of a chunk are measured from.
+static func roof(out: Array[Solid], land: Cretaceous, p: Vector2, across: Vector3, from: Vector3, rng: RandomNumberGenerator) -> void:
+	var at := Vector3(p.x, land.height(p.x, p.y), p.y) - from
+	var along := across.cross(Vector3.UP)
+	var room := land.floor_at(p.x, p.y)
+	var half := room + Cretaceous.GORGE_WALL * 1.25
+	var rim := 0.0
+	for side: float in [-1.0, 1.0]:
+		rim += land.height(p.x + across.x * side * half, p.y + across.z * side * half) * 0.5 - from.y * 0.5
+	var high := at.y + rng.randf_range(136, 156)
+	rim = maxf(rim, high + 34.0)
+	var turned := Basis(across, Vector3.UP, across.cross(Vector3.UP))
+	var slab := Solid.block(Vector3(at.x, (rim + high) * 0.5 + 6.0, at.z), Vector3(half, (rim - high) * 0.5, 38), turned)
+	slab.shade = 0.85
+	out.append(slab)
+	var rib := Solid.bar(Vector3(at.x, high + 10.0, at.z) - across * half, Vector3(at.x, high + 10.0, at.z) + across * half, rng.randf_range(21, 30), rng.randf_range(21, 30))
+	rib.shade = 0.7
+	out.append(rib)
+	for side: float in [-1.0, 1.0]: # rounded corners
+		var corner := at + across * side * (room + 16.0)
+		corner.y = high - 18.0
+		var beam := Solid.bar(corner - along * 30.0, corner + along * 30.0, rng.randf_range(21, 27), rng.randf_range(21, 27))
+		beam.shade = 0.7
+		out.append(beam)
+		var foot := at + across * side * rng.randf_range(room * 0.72, room + 8.0) + along * rng.randf_range(-16, 16)
+		foot.y = land.height(from.x + foot.x, from.z + foot.z) - from.y
+		var glow := GLOWS[rng.randi() % 4]
+		if rng.randf() < 0.62: # a cluster of glowing fungi
+			for k in 3:
+				var tall := rng.randf_range(7, 24) / (1.0 + k * 0.4)
+				var stem := foot + across * rng.randf_range(-9, 9) + along * rng.randf_range(-9, 9)
+				out.append(Solid.bar(stem - Vector3(0, 4, 0), stem + Vector3(0, tall, 0), tall * 0.11, tall * 0.08).painted(Color("d8e6d0"), 0.2, 0.25).soft())
+				var cap := Solid.drum(stem + Vector3(0, tall * 0.86, 0), stem + Vector3(0, tall * 1.2, 0), tall * 0.55, tall * 0.12).painted(glow, 0.3, 0.9).soft()
+				cap.sides = 8
+				out.append(cap)
+		if rng.randf() < 0.6: # and what hangs down the wall
+			var up := corner - across * side * rng.randf_range(8, 24) + along * rng.randf_range(-15, 15)
+			var long := rng.randf_range(18, 50)
+			out.append(Solid.bar(up, up - Vector3(0, long, 0), 1.5, 0.7).painted(glow, 0.0, 0.85).soft())
+			out.append(Solid.ball(up - Vector3(0, long, 0), 3.0).painted(glow.lightened(0.3), 0.0, 1.0).soft())
+	if rng.randf() < 0.55: # teeth of stone, out of the way of the middle
+		var hang := Vector3(at.x, high, at.z) + across * rng.randf_range(-1, 1) * room * 0.8 + along * rng.randf_range(-12, 12)
+		var tooth := Solid.bar(hang, hang - Vector3(0, rng.randf_range(16, 34), 0), 9.0, 1.2)
+		tooth.shade = 0.8
+		out.append(tooth)
+
+
+## A herd on the move, the same way or against it: legs and necks on both sides, all along.
+static func _herd(out: Array[Solid], site: Features.Site, rng: RandomNumberGenerator) -> void:
+	var way := site.along * Landmarks._side(rng)
+	var coat := rng.randi() % 4
+	var walk := Solid.Motion.new()
+	walk.drift = way * 24.0
+	walk.pace = 0.16
+	walk.phase = rng.randf() * TAU
+	walk.lively = true
+	for n in 6:
+		var side := 1.0 if n % 2 else -1.0
+		var size := rng.randf_range(3.7, 4.6)
+		var foot := Landmarks._spot(site, side * rng.randf_range(72, 84), (n - 2.5) * 62.0)
+		var facing := way - site.across * side * rng.randf_range(0.1, 0.5) # heads lean in over the way
+		_sauropod(out, foot, facing.normalized(), size, coat, 0.2, rng, walk)
+
+
+## Bridges of rock one after another, hung with creepers. The creepers are soft.
+static func _vines(out: Array[Solid], site: Features.Site, rng: RandomNumberGenerator) -> void:
+	var made: Array[Solid] = []
+	for n in 3:
+		var forward := (n - 1) * 96.0
+		var high := rng.randf_range(112, 150)
+		var cut := RockFeatures.Cut.new(site, forward)
+		var left := cut.flat(cut.edge(-1.0, high * 0.75) - 12.0, high * 0.8)
+		var right := cut.flat(cut.edge(1.0, high * 0.75) + 12.0, high * 0.8, rng.randf_range(-24, 24))
+		RockFeatures._bow(made, left, right, high + rng.randf_range(4, 16), rng.randf_range(9, 13), rng, 6, rng.randf_range(0.4, 0.6))
+		for k in 7:
+			var p := left.lerp(right, (k + rng.randf_range(0.2, 0.8)) / 7.0)
+			p.y = high + 4.0
+			var long := rng.randf_range(22, 78)
+			var foot := p + site.along * rng.randf_range(-7, 7) - Vector3(0, long, 0)
+			out.append(Solid.bar(p, foot, 2.4, 0.9).painted(LEAVES[k % 3], 0.8).soft())
+			for leaf in 2:
+				out.append(Solid.ball(p.lerp(foot, 0.45 + leaf * 0.5), rng.randf_range(3.5, 6)).painted(LEAVES[(k + leaf) % 3].lightened(0.08), 1.0).soft())
+			if k % 2:
+				out.append(Solid.ball(p + Vector3(0, 13, 0), rng.randf_range(9, 15)).painted(LEAVES[k % 3], 1.0).soft())
+	out.append_array(made)
+
+
+## Shoulders of rock that reach in from the walls by turns, with water running off them.
+static func _ledges(out: Array[Solid], site: Features.Site, rng: RandomNumberGenerator) -> void:
+	var side := Landmarks._side(rng)
+	for n in 4:
+		var cut := RockFeatures.Cut.new(site, (n - 1.5) * 112.0)
+		var reach := rng.randf_range(4, 18) # how far short of the middle it ends
+		var low := site.ground(cut.flat(side * site.room * 0.6, 0.0))
+		var high := rng.randf_range(76, 128)
+		var end := cut.flat(side * (reach + 12.0), high)
+		var wall := cut.flat(cut.edge(side, high) + side * 26.0, high - 14.0)
+		out.append(Solid.bar(wall, end, 27.0, 15.0))
+		out.append(Solid.bar(wall - Vector3(0, 40, 0), end.lerp(wall, 0.45) - Vector3(0, 10, 0), 27.0, 15.0))
+		out.append(Solid.ball(end.lerp(wall, 0.3) + Vector3(0, 17, 0), rng.randf_range(12, 17)).painted(LEAVES[n % 3], 1.0).soft())
+		var turned := Basis(cut.across, Vector3.UP, cut.across.cross(Vector3.UP))
+		var fall := Solid.block(end.lerp(wall, 0.18) + cut.along * 15.0 + Vector3(0, (low - high) * 0.5, 0), Vector3(11, (high - low) * 0.5, 0.6), turned).painted(WATER).soft()
+		fall.falls = true
+		out.append(fall)
+		for k in 3:
+			out.append(Solid.ball(Vector3(fall.a.x, low + 3.0, fall.a.z) + cut.across * rng.randf_range(-11, 11), rng.randf_range(6, 10)).painted(WATER, 0.6, 0.35).soft())
+		side = -side
+
+
+## The largest tree there ever was, lying along the lane and hollow: in at one end, out at the other.
+static func _hollow_giant(out: Array[Solid], site: Features.Site, rng: RandomNumberGenerator) -> void:
+	const ROUND := 11
+	const LONG := 34.0
+	var bark := Color("8a5c42")
+	for ring in 6:
+		var cut := RockFeatures.Cut.new(site, (ring - 2.5) * LONG * 1.94)
+		var middle := cut.flat(0.0, 47.0)
+		var wide := 65.0 - ring * 1.2
+		for k in ROUND:
+			var a := TAU * k / ROUND + 0.2
+			if sin(a) < -0.75: # it has sunk into the ground
+				continue
+			if ring in [1, 3, 4] and rng.randf() < 0.24: # holes that let the light in
+				continue
+			var outward := cut.across * cos(a) + Vector3.UP * sin(a)
+			var plate := Solid.block(middle + outward * (wide + 7.0), Vector3(21.5, 8.0, LONG), Basis(outward.cross(cut.along), outward, cut.along).orthonormalized()).painted(bark.darkened(rng.randf_range(0.0, 0.2)), 0.28) # with straight edges, so that it closes
+			out.append(plate)
+			if sin(a) > 0.3 and rng.randf() < 0.5:
+				out.append(Solid.ball(middle + outward * (wide + 17.0), rng.randf_range(10, 17)).painted(MOSS, 1.0).soft())
+			elif rng.randf() < 0.3: # shelves of fungus inside
+				var shelf := Solid.drum(middle + outward * (wide - 3.0), middle + outward * (wide - 3.0) + Vector3(0, 2.5, 0), 8.0, 5.0).painted(GLOWS[k % 4], 0.2, 0.75).soft()
+				out.append(shelf)
+	for end: float in [-1.0, 1.0]: # splinters and roots round the mouths
+		var cut := RockFeatures.Cut.new(site, end * LONG * 5.9)
+		for k in 7:
+			var a := PI * (k + 0.5) / 7.0
+			var outward := cut.across * cos(a) + Vector3.UP * sin(a)
+			var foot := cut.flat(0.0, 47.0) + outward * 72.0
+			out.append(Solid.bar(foot, foot + outward * rng.randf_range(10, 38) + cut.along * end * rng.randf_range(8, 30), 6.5, 1.5).painted(bark.darkened(0.2), FOREST))
+
+
+## Trunks that fell across the lane: some lie low, to fly over, others lean on their neighbours, to fly under.
+static func _windfall(out: Array[Solid], site: Features.Site, rng: RandomNumberGenerator) -> void:
+	var side := Landmarks._side(rng)
+	for n in 4:
+		var cut := RockFeatures.Cut.new(site, (n - 1.5) * 104.0)
+		var low := n % 2 == 0
+		var from := cut.foot(side * 100.0, 8.0 if low else -4.0, rng.randf_range(-30, 0))
+		var to := cut.foot(-side * 104.0, 26.0, rng.randf_range(0, 30)) if low else cut.flat(-side * 92.0, rng.randf_range(168, 196), rng.randf_range(0, 30))
+		var thick := rng.randf_range(11, 15)
+		if not low: # high enough over the middle to pass on its raised side
+			from = cut.foot(side * 78.0, -4.0, rng.randf_range(-20, 0))
+		out.append(Solid.bar(from, to, thick, thick * 0.55).painted(BARK, FOREST))
+		out.append(Solid.bar(from + Vector3(0, thick * 0.4, 0), from.lerp(to, 0.7) + Vector3(0, thick * 0.3, 0), thick * 0.8, thick * 0.5).painted(MOSS, 0.8))
+		var line := (to - from).normalized()
+		for k in 6: # the plate of roots
+			var way := line.cross(cut.along).normalized().rotated(line, TAU * k / 6.0)
+			out.append(Solid.bar(from, from + way * rng.randf_range(20, 32) - line * 7.0, 4.5, 1.2).painted(BARK.darkened(0.2), FOREST).soft())
+		for k in 4: # broken branches with needles left
+			var at := from.lerp(to, 0.35 + k * 0.16)
+			out.append(Solid.ball(at + cut.along * rng.randf_range(-13, 13) + Vector3(0, rng.randf_range(-3, 12), 0), rng.randf_range(8, 14)).painted(LEAVES[(n + k) % 3], 1.0).soft())
+		side = -side
+
+
+## Branches as thick as trees that have closed over the lane: a dim hall with lights in it.
+static func _canopy(out: Array[Solid], site: Features.Site, rng: RandomNumberGenerator) -> void:
+	for n in 5:
+		var cut := RockFeatures.Cut.new(site, (n - 2) * 66.0)
+		var high := rng.randf_range(118, 142)
+		for side: float in [-1.0, 1.0]:
+			var foot := cut.foot(side * 84.0, -6.0, side * 10.0)
+			var elbow := cut.flat(side * 66.0, high * 0.72, side * 6.0)
+			var crown := cut.flat(side * -6.0, high + 10.0, side * -5.0)
+			out.append(Solid.bar(foot, elbow, 13.0, 9.0).painted(BARK, FOREST))
+			out.append(Solid.bar(elbow, crown, 9.0, 5.5).painted(BARK, FOREST))
+			out.append(Solid.ball(cut.flat(side * 58.0, high + 24.0), rng.randf_range(30, 38)).painted(LEAVES[(n + 1) % 3].darkened(0.12), 1.0).soft())
+			var hang := cut.flat(side * rng.randf_range(24, 56), high + 4.0, rng.randf_range(-20, 20))
+			var long := rng.randf_range(24, 62)
+			out.append(Solid.bar(hang, hang - Vector3(0, long, 0), 1.8, 0.8).painted(LEAVES[n % 3], 0.6).soft())
+			out.append(Solid.ball(hang - Vector3(0, long, 0), 3.2).painted(GLOWS[n % 4], 0.0, 1.0).soft())
+			if n % 2:
+				var fungus := cut.foot(side * rng.randf_range(44, 56), 0.0)
+				out.append(Solid.bar(fungus, fungus + Vector3(0, 9, 0), 1.6, 1.2).painted(Color("d8e6d0"), 0.2, 0.25).soft())
+				out.append(Solid.drum(fungus + Vector3(0, 8, 0), fungus + Vector3(0, 12, 0), 7.0, 1.5).painted(GLOWS[(n + 1) % 4], 0.2, 0.9).soft())
+		out.append(Solid.ball(cut.flat(rng.randf_range(-12, 12), high + 34.0), rng.randf_range(34, 42)).painted(LEAVES[n % 3].darkened(0.05), 1.0).soft())

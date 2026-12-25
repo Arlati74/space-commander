@@ -127,5 +127,17 @@ func size() -> float:
 	return deg_to_rad(lerpf(0.8, 6.5, pow(minf(t / PASSING, 1.0), 2.2)) + 9.0 * sin(near * PI * 0.8))
 
 
+## Hitting something now only bumps the ship: in the dust nobody can see, and a chase must never end a run.
+func forgives() -> bool:
+	return shelter > 0.0 or phase == Phase.CHASE and not caught
+
+
+## The ship ran into something. In a chase that means the blast gets it.
+func crashed(place: Vector3) -> void:
+	if phase == Phase.CHASE and not caught:
+		radius = maxf(radius, Vector2(place.x - centre.x, place.z - centre.z).length() + 30.0)
+		time = maxf(time, RACE_THERE)
+
+
 func chasing() -> bool:
 	return phase == Phase.CHASE and time > RACE_THERE and not caught

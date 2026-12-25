@@ -93,7 +93,7 @@ void fragment() {
 	NORMAL = normalize((VIEW_MATRIX * vec4(normalize(n + lean * 2.0), 0.0)).xyz);
 	float dent = mix(f.a, cliff.a, stony);
 	float open = mix(0.45, 1.0, smoothstep(-20.0, depth, place.y)) * mix(1.0, 0.8, steep);
-	ALBEDO = paint * mix(0.62, 1.12, dent);
+	ALBEDO = paint * mix(0.62, 1.12, dent) * COLOR.rgb; // darker under a roof
 	AO = open * mix(0.55, 1.0, smoothstep(0.05, 0.6, dent));
 	ROUGHNESS = mix(rough, 0.92, stony);
 	SPECULAR = 0.4;

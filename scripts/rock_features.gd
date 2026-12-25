@@ -141,8 +141,9 @@ static func _arch(out: Array[Solid], cut: Cut, rng: RandomNumberGenerator) -> vo
 	var thick := rng.randf_range(14, 21)
 	var skew := rng.randf_range(-35, 35)
 	var plain := cut.site.room == 0.0
-	var left := -rng.randf_range(95, 145) if plain else cut.edge(-1.0, rng.randf_range(15, 60))
-	var right := rng.randf_range(95, 145) if plain else cut.edge(1.0, rng.randf_range(15, 60))
+	var up := 45.0 if cut.site.room < 80.0 else 0.0 # a narrow gorge has no room for its feet
+	var left := -rng.randf_range(95, 145) if plain else cut.edge(-1.0, rng.randf_range(15, 60) + up)
+	var right := rng.randf_range(95, 145) if plain else cut.edge(1.0, rng.randf_range(15, 60) + up)
 	var peak := rng.randf_range(0.36, 0.64)
 	var from := cut.foot(left, -8.0, -skew)
 	var to := cut.foot(right, -8.0, skew)

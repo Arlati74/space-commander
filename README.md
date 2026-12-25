@@ -7,7 +7,7 @@ Space duels with six degrees of freedom. Godot 4.8, no plugins.
 - Races in low flying against friends or AIs: everyone earns points for daring, and whoever crashes or falls too far behind is out
 - The Death Star, also for low flying: endless trenches full of machines, with zones where turrets lock on and shoot
 - Atlantis, also for low flying: canals through a marble city full of moving machines, and glass tunnels along the bottom of the sea
-- Cretaceous, also for low flying: river valleys, redwoods and jungle canyons full of dinosaurs, with an asteroid that returns every few minutes and a blast to outrun
+- Cretaceous, also for low flying: winding river gorges, lanes between giant conifers and glowing caves full of dinosaurs (the T. rex can be shot), with an asteroid that returns every few minutes and a blast to outrun
 - Neon Megacity, also for low flying: a retro-futuristic city at night, with space buses to weave through and trains that cross, alleys between skyscrapers and getaway cars to shoot
 - Your pilot walks up and climbs aboard before a match (skip it with any button, or switch it off in settings)
 - Nine decals for each ship, in any three colors you like, and your own number on the hull

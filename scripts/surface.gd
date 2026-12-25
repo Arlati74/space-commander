@@ -105,7 +105,13 @@ func _init(seed_value := 1, on := "mesa") -> void:
 	_ridges.fractal_type = FastNoiseLite.FRACTAL_RIDGED
 	_ridges.fractal_octaves = 3
 	_ridges.fractal_gain = 0.42
+	_tune()
 	spawn = start_near(Vector3.ZERO)
+
+
+## Last changes to the noises, for a land that has its own ways.
+func _tune() -> void:
+	pass
 
 
 ## The land of a planet, the battle station, the drowned city, the megacity or the age of dinosaurs.
@@ -207,6 +213,16 @@ func height(x: float, z: float) -> float:
 func floor_at(x: float, z: float) -> float:
 	var wide := _width.get_noise_2d(x, z)
 	return _floor * (1.0 + smoothstep(0.08, 0.42, absf(wide)) * (0.5 if wide > 0.0 else _narrow - 1.0))
+
+
+## Width of the slope beside that floor.
+func wall_at(_x: float, _z: float) -> float:
+	return _wall
+
+
+## How bright a place is besides the sun: less than 1 under a roof. For drawing only.
+func shade(_x: float, _z: float) -> float:
+	return 1.0
 
 
 ## Metres to the middle of the river, which swings from side to side in the canyon.
@@ -393,8 +409,8 @@ func _feature(chunk: Vector2i) -> Obstacle:
 	var middle := (Vector2(chunk) + Vector2(0.5, 0.5)) * side
 	var site := Features.Site.new()
 	site.land = self
-	site.wall = _wall
 	var spot := _middle(middle)
+	site.wall = wall_at(spot.x, spot.y)
 	if _in_main_canyon(chunk, spot):
 		if rng.randf() > shape.busy or _to_middle(_forks, spot.x, spot.y) < 450.0: # canyons that meet are left open
 			return null
@@ -660,7 +676,7 @@ func room_around(at: Vector3, most := 200.0) -> float:
 		var local := at - (o.at - moved)
 		if local.length() - o.reach < most:
 			for part in o.parts:
-				if part.hard:
+				if part.hard and not part.dead():
 					most = minf(most, part.gap(local).w)
 	return most
 

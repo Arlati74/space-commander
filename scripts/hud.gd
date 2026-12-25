@@ -68,9 +68,9 @@ func hit_marker(kill: bool) -> void:
 ## Points earned by flying low.
 func trick(kind: String, points: int, times: int, rush := 0) -> void:
 	var name: String = {"close": "CLOSE CALL", "thread": "THREADED", "wall": "WALL KISS", "ground": "GROUND KISS", "turret": "TURRET DESTROYED", "port": "EXHAUST PORT HIT", "crystal": "SUN CRYSTAL SHATTERED", "dive": "DEEP DIVE",
-		"rex": "JAWS DODGED", "flock": "FLOCK SCATTERED", "geyser": "GEYSER RIDE", "outrun": "BLAST OUTRUN",
+		"rex": "JAWS DODGED", "rex_down": "T. REX DOWN", "flock": "FLOCK SCATTERED", "geyser": "GEYSER RIDE", "outrun": "BLAST OUTRUN",
 		"traffic": "RUSH HOUR", "alley": "BACK ALLEY", "getaway": "GETAWAY CAR STOPPED"}[kind]
-	_tricks.push_front({"text": "%s%s  +%d" % [RUSH[rush], name, points], "big": kind in ["thread", "turret", "port", "crystal", "dive", "alley", "getaway", "rex", "outrun"] or rush == 2, "times": times, "age": 0.0})
+	_tricks.push_front({"text": "%s%s  +%d" % [RUSH[rush], name, points], "big": kind in ["thread", "turret", "port", "crystal", "dive", "alley", "getaway", "rex", "rex_down", "outrun"] or rush == 2, "times": times, "age": 0.0})
 	if _tricks.size() > 3:
 		_tricks.pop_back()
 	_score_bump = 1.0

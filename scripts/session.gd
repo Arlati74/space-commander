@@ -371,8 +371,8 @@ func _step_match(dt: float) -> void:
 	if online and boarding == null and duel.phase == Duel.Phase.COUNTDOWN and duel.phase_left > Duel.COUNTDOWN and net.all_ready():
 		duel.phase_left = Duel.COUNTDOWN + dt
 	Solid.clock += dt
-	if land is Cretaceous: # in the dust of the blast nobody can see what they hit
-		duel.wreck_speed = INF if land.impact.shelter > 0.0 else Surface.CRASH
+	if land is Cretaceous: # the asteroid never ends a run
+		duel.wreck_speed = INF if land.impact.forgives() else Surface.CRASH
 	duel.step(dt)
 	for who in _leavers:
 		_hud.feed("%s LEFT" % duel.fighters[who].title.to_upper(), Ui.DIM)
@@ -388,7 +388,7 @@ func _step_match(dt: float) -> void:
 		for event in turrets.step(duel, me, land, dt):
 			_show_event(event)
 	if land is Cretaceous:
-		for event in wilds.step(mine(), land, low, dt):
+		for event in wilds.step(mine(), land, low, dt, duel.shots, me):
 			if event.type == "trick":
 				event.who = me
 			_show_event(event)
@@ -658,6 +658,8 @@ func _show_event(e: Dictionary) -> void:
 		"impact":
 			if e.who == me:
 				low.bumped()
+				if land is Cretaceous and e.speed >= Surface.CRASH:
+					land.impact.crashed(mine().flight.position + land.shift())
 				_shake = clampf(e.speed / 90.0, 0.25, 1.0)
 				controls.rumble(0.4, clampf(e.speed / 80.0, 0.2, 1.0), 0.25)
 				if e.speed > Duel.SAFE_IMPACT:
@@ -700,6 +702,11 @@ func _show_event(e: Dictionary) -> void:
 			sounds.play("roar" if e.kind == "rex" else "screech", ear.distance_to(e.at) * (0.15 if e.kind == "rex" else 0.5), randf_range(0.92, 1.08))
 			if e.kind == "rex":
 				controls.rumble(0.35, 0.1, 0.5)
+		"felled":
+			_hud.hit_marker(true)
+			_effects.sparks(e.at, Vector3.ZERO, Color(1.0, 0.55, 0.25), 24, 90.0, 1.4, 0.8)
+			sounds.play("roar", ear.distance_to(e.at) * 0.15, 0.7)
+			controls.rumble(0.5, 0.3, 0.5)
 		"watched":
 			sounds.play("alarm")
 		"locked":

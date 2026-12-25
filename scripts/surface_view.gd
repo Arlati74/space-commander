@@ -349,8 +349,10 @@ func _build(job: Job) -> void:
 	var row := n + 1
 	var spots := PackedVector3Array()
 	var sunny := PackedFloat32Array()
+	var shades := PackedFloat32Array()
 	for z in row:
 		for x in row:
+			shades.append(_land.shade(from.x + x * cell, from.y + z * cell))
 			var p := Vector3(x * cell, _land.height(from.x + x * cell, from.y + z * cell), z * cell)
 			spots.append(p)
 			# Close up, every other point is enough: shadows are soft anyway.
@@ -362,11 +364,12 @@ func _build(job: Job) -> void:
 					var left := x - x % 2
 					var top := z - z % 2
 					sunny[z * row + x] = (sunny[top * row + left] + sunny[top * row + left + x % 2 * 2] + sunny[(top + z % 2 * 2) * row + left] + sunny[(top + z % 2 * 2) * row + left + x % 2 * 2]) / 4.0
+	_roof_over(sunny, shades)
 	for z in n:
 		for x in n:
 			var i := z * row + x
-			_ground(job, spots, sunny, i, i + 1, i + row)
-			_ground(job, spots, sunny, i + row + 1, i + row, i + 1)
+			_ground(job, spots, sunny, shades, i, i + 1, i + row)
+			_ground(job, spots, sunny, shades, i + row + 1, i + row, i + 1)
 	# A hem hanging down all round hides cracks between coarse and fine chunks.
 	for k in n:
 		for edge: Array in [[k, k + 1, row], [n * row + k, n * row + k + 1, -row], [k * row, (k + 1) * row, 1], [k * row + n, (k + 1) * row + n, -1]]:
@@ -377,6 +380,7 @@ func _build(job: Job) -> void:
 			var normal := (spots[edge[0] + edge[2]] - a).cross(b - a).normalized()
 			normal *= signf(normal.y)
 			var tone := _tone((a + b) / 2.0 + Vector3(from.x, 0, from.y), normal.y, 0.0)
+			tone = tone.darkened(1.0 - shades[edge[0]])
 			tone.a = sunny[edge[0]]
 			for p: Vector3 in [a, b, a + drop, b, b + drop, a + drop]:
 				job.points.append(p)
@@ -398,6 +402,13 @@ func _build(job: Job) -> void:
 	_fill_water(job, from, ups, sunny, n, cell)
 	if job.step == 1:
 		_scatter(job, from, ups, sunny, n, cell)
+
+
+## Where the land is in the shade of a roof or of trees, less sun gets there.
+static func _roof_over(sunny: PackedFloat32Array, shades: PackedFloat32Array) -> void:
+	for i in shades.size():
+		if shades[i] < 1.0:
+			sunny[i] *= maxf(1.0 - (1.0 - shades[i]) * 2.4, 0.0)
 
 
 ## What rises from the volcanoes, in whole-world metres. For drawing only.
@@ -494,7 +505,7 @@ func _scatter(job: Job, from: Vector2, ups: PackedFloat32Array, sunny: PackedFlo
 			var z := rng.randf() * SIDE
 			var size := lerpf(rule.size[0], rule.size[1], pow(rng.randf(), 2.5 if rule.size[1] > 2.5 else 1.0))
 			var turn := rng.randf() * TAU
-			var bright := rng.randf_range(0.82, 1.0)
+			var bright := rng.randf_range(0.82, 1.0) * _land.shade(from.x + x, from.y + z)
 			var y := _level(ups, n, cell, x, z)
 			if rule.on == "top" and y < 130.0 or rule.on == "bed" and y > 60.0 or rule.on == "banks" and y > 60.0 and k % 4 or y > Surface.DEPTH + _look.peaks * 0.45 and k % 5:
 				continue
@@ -526,12 +537,13 @@ func _sunlit(from: Vector2, p: Vector3) -> float:
 	return light
 
 
-func _ground(job: Job, spots: PackedVector3Array, sunny: PackedFloat32Array, i: int, j: int, k: int) -> void:
+func _ground(job: Job, spots: PackedVector3Array, sunny: PackedFloat32Array, shades: PackedFloat32Array, i: int, j: int, k: int) -> void:
 	var a := spots[i]
 	var b := spots[j]
 	var c := spots[k]
 	var normal := (c - a).cross(b - a).normalized()
 	var tone := _tone((a + b + c) / 3.0 + Vector3(job.chunk.x, 0, job.chunk.y) * SIDE, normal.y, fposmod(sin(a.x * 12.9 + c.z * 78.2 + b.y) * 437.5, 1.0) - 0.5)
+	tone = tone.darkened(1.0 - (shades[i] + shades[j] + shades[k]) / 3.0)
 	for corner: int in [i, j, k]:
 		job.points.append(spots[corner])
 		job.normals.append(normal)
@@ -720,4 +732,4 @@ static func _curtain(into: Shape, part: Solid, foot: Vector3) -> void:
 func _part_tone(part: Solid, on_top: bool, y: float, n: int) -> Color:
 	if part.tint.a > 0.0:
 		return part.tint.darkened(0.07 * (n % 3)) if part.glow < 0.5 else part.tint
-	return _paint[0] if on_top else _paint[3 + posmod(floori(y / 27.0) + n % 2, 3)]
+	return _paint[0] if on_top else _paint[3 + posmod(floori(y / 27.0) + n % 2, 3)].darkened(1.0 - part.shade)

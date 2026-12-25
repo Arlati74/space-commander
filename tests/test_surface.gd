@@ -140,29 +140,39 @@ func _follow(planet: String, ship: String, boost: bool) -> void:
 
 ## Every kind of obstacle, many times over: is there a way through that is 90 m wide
 ## or high (and 40 m the other way), without sharp turns, and does it keep to its place?
+## Where a land has several kinds of canyon, each with things of its own, those are looked at one by one.
 func _ways_through(planet: String) -> void:
+	for zone: String in ["canyon", "gorge", "wood"]:
+		if Planets.ALL[planet].has(zone):
+			_ways_through_a(planet, zone)
+
+
+func _ways_through_a(planet: String, zone: String) -> void:
 	var land := Surface.make(12, planet)
 	land.set_detailed(detailed)
 	land.shape = land.shape.duplicate(true)
 	land.shape.busy = 1.0
-	var kinds: Dictionary = land.shape.canyon.duplicate()
+	var kinds: Dictionary = land.shape[zone].duplicate()
 	for all: Dictionary in Planets.ALL.values():
-		for kind: String in all.canyon if not land is Station else {}:
+		for kind: String in all.canyon if not land is Station and not land is Cretaceous else {}:
 			if kind in RockFeatures.KINDS:
 				kinds[kind] = 1.0
 	var plain: Dictionary = land.shape.open
 	var chunks: Array[Vector2i] = []
 	land.shape.open = {}
-	land.shape.canyon = {kinds.keys()[0]: 1.0}
+	for other: String in ["canyon", "gorge", "wood"]:
+		if land.shape.has(other):
+			land.shape[other] = {}
+	land.shape[zone] = {kinds.keys()[0]: 1.0}
 	for n in 900:
 		var chunk := Vector2i(n % 30 - 15, n / 30 - 15)
-		if land.obstacles(chunk).any(func(o: Surface.Obstacle) -> bool: return o.kind != ""):
+		if land.obstacles(chunk).any(func(o: Surface.Obstacle) -> bool: return o.kind == kinds.keys()[0]):
 			chunks.append(chunk)
 	var widest := 0.0
 	var most := 0
 	var slowest := 0.0
 	for kind: String in kinds:
-		land.shape.canyon = {kind: 1.0}
+		land.shape[zone] = {kind: 1.0}
 		var closed := PackedInt32Array()
 		var tried := 0
 		var spent := 0
@@ -182,9 +192,9 @@ func _ways_through(planet: String) -> void:
 				if not _open_way(land, made):
 					closed.append(land.dice)
 		slowest = maxf(slowest, spent / 14000.0)
-		check(tried > 3 and closed.is_empty(), "%s: a clear way through every %s, %d tried, closed: %s" % [planet, kind, tried, closed])
+		check(tried > 3 and closed.is_empty(), "%s: a clear way through every %s, %d tried, closed: %s" % [planet if zone == "canyon" else zone, kind, tried, closed])
 	for kind: String in plain:
-		land.shape.canyon = {}
+		land.shape[zone] = {}
 		land.shape.open = {kind: 1.0}
 		for n in 250:
 			for o in land.obstacles(Vector2i(n % 25 - 12, n / 25 - 5)):
@@ -206,7 +216,7 @@ func _open_way(land: Surface, o: Surface.Obstacle) -> bool:
 	var across := land._slope(Vector2(o.at.x, o.at.z)).normalized()
 	site.land = land
 	site.at = o.at
-	site.room = land.shape.floor
+	site.room = land.floor_at(o.at.x, o.at.z)
 	site.across = Vector3(across.x, 0, across.y)
 	site.along = site.across.cross(Vector3.UP)
 	var could := {} # where the opening may be: lying or standing, column, row

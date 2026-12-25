@@ -151,7 +151,7 @@ func _obstacles(from: Vector3, to: Vector3, forward: Vector3, length: float, spe
 		var above := INF
 		var below := INF
 		for part in o.parts:
-			if not part.hard:
+			if not part.hard or part.dead():
 				continue
 			var g := part.gap(b)
 			if g.w > ABOVE + shape.reach:

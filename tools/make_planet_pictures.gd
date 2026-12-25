@@ -30,13 +30,17 @@ func _run() -> void:
 		root.add_child(view)
 		var from := land.spawn.translated(Vector3(0, 95 if land is Station else 230, 0))
 		var start := from
-		if land is Cretaceous: # with some of its animals
-			for n in 900:
-				for o in land.obstacles(Vector2i(n % 30 - 15, n / 30 - 15)):
-					if o.kind == "sauropods" and from == start:
+		var shown: Surface.Obstacle
+		if land is Cretaceous: # a T. rex breaking out of the forest
+			for n in 2500:
+				for o in land.obstacles(Vector2i(n % 50 - 25, n / 50 - 25)):
+					if o.kind == "rex" and from == start and land.wood(o.at.x, o.at.z) > 0.9:
 						var way := land.canyon_ahead(o.at, Vector3.FORWARD, 60.0) - o.at
-						way = Vector3(way.x, 0, way.z).normalized()
-						from = Transform3D(Basis.looking_at(way), land.canyon_ahead(o.at, -way, 290.0) + Vector3(0, 95, 0))
+						var stand := land.canyon_ahead(o.at, -way, 175.0)
+						stand.y = land.height(stand.x, stand.z) + 48.0
+						from = Transform3D(Basis.looking_at(o.at + Vector3(0, 58, 0) - stand), stand)
+						o.alarm.at = Solid.clock - 1.6
+						shown = o # keeps its alarm alive
 		view.fill(from.origin)
 		view.show_arena(false)
 		camera.transform = from * Transform3D(Basis(Vector3.RIGHT, -0.06), Vector3.ZERO)
