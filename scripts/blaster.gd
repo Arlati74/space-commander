@@ -25,7 +25,8 @@ const ALL := {
 		"damage": 1.65, "rate": 1.7, "speed": 700.0, "range": 450.0, "spread": 0.9, "pellets": 7, "drain": 8.0,
 		"color": Color(0.50, 1.0, 0.45), "size": Vector3(0.24, 0.24, 4.0),
 	},
-	# Not for ships: what the battle station shoots with.
+	# Not for ships: what the battle station shoots with. Its damage only sets how hard a hit
+	# shakes the view: see Turrets.bolt_damage.
 	"turret": {
 		"name": "TURRET", "blurb": "",
 		"damage": 30.0, "rate": 3.0, "speed": 1500.0, "range": 2400.0, "spread": 0.0, "pellets": 1, "drain": 1.0,

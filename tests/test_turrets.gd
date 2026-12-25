@@ -12,7 +12,7 @@ func check(ok: bool, what: String) -> void:
 
 
 func _initialize() -> void:
-	_locks(); _dodges(); _breaks(); _burns(); _moves()
+	_locks(); _three_hits(); _dodges(); _breaks(); _burns(); _moves()
 	print("%d failed" % failures)
 	quit(1 if failures else 0)
 
@@ -63,7 +63,25 @@ func _locks() -> void:
 					dead_at = t * DT
 		check(absf(locked_at - 0.5) < 0.05, "zone %d: locked on after half a second: %.2f" % [with, locked_at])
 		check(hit_at > locked_at and hit_at < locked_at + 0.6, "and hit soon after: %.2f" % hit_at)
-		check(dead_at > 1.8 and dead_at < 4.5, "staying is deadly, but not at once: %.2f" % dead_at)
+		check(dead_at > hit_at + 0.5 and dead_at < hit_at + 0.8, "two bolts later it is over: %.2f" % dead_at)
+
+
+## Three hits destroy any ship, from full shield and hull, and two do not.
+func _three_hits() -> void:
+	for ship in ShipStats.IDS:
+		var set_up := _set_up()
+		var land: Station = set_up[0]
+		var pilot := Fighter.new(ship, ["pulse"] as Array[String], 0, "A")
+		pilot.retune(Surface.tuned(ship))
+		var duel := Duel.new(land, [pilot] as Array[Fighter], 1, true)
+		var guard := Turrets.new()
+		pilot.flight.position = set_up[3]
+		pilot.flight.velocity = Vector3.ZERO
+		var hits := 0
+		for t in 60 * 6:
+			if pilot.is_alive():
+				hits += _kinds(guard.step(duel, 0, land, DT)).count("hit")
+		check(hits == 3 and not pilot.is_alive(), "three hits destroy a %s: %d" % [ship, hits])
 
 
 func _dodges() -> void:

@@ -9,6 +9,7 @@ const SIZE := 9.0 ## radius of a turret's ball
 const LOCK_SECONDS := 0.5 ## in a zone before the turret has its aim
 const LOSE_SECONDS := 0.4 ## outside it before it has to start over
 const RATE := 0.3 ## seconds between bolts
+const HITS := 3 ## that destroy any ship, however tough, from full shield and hull
 const TOUGH := 20.0 ## damage a turret takes
 const AIM_HELP := 7.0 ## metres a shot may miss a turret by: they go by fast
 const TURRET_POINTS := 400
@@ -118,7 +119,7 @@ func _step_bolts(duel: Duel, who: int, dt: float, out: Array[Dictionary]) -> voi
 		var span := minf(dt, bolt.life)
 		if target.is_alive():
 			if Duel.strikes(bolt, target, span, dt, Blaster.ALL[GUN].size.x * 0.5 + Duel.GRAZE):
-				_strike(duel, who, bolt.position, bolt.velocity.normalized(), Blaster.ALL[GUN].damage, false, out)
+				_strike(duel, who, bolt.position, bolt.velocity.normalized(), bolt_damage(target.stats), false, out)
 				continue
 		bolt.position += bolt.velocity * span
 		bolt.life -= dt
@@ -127,6 +128,11 @@ func _step_bolts(duel: Duel, who: int, dt: float, out: Array[Dictionary]) -> voi
 		elif bolt.solid:
 			out.append({"type": "spark", "at": bolt.position})
 	bolts = kept
+
+
+## A little over the share of one hit, so that rounding never leaves a splinter flying.
+static func bolt_damage(stats: ShipStats) -> float:
+	return (stats.shield + stats.hull) / HITS + 0.1
 
 
 func _strike(duel: Duel, who: int, at: Vector3, from: Vector3, damage: float, beam: bool, out: Array[Dictionary]) -> void:
