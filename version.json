@@ -1,12 +1,12 @@
 {
-  "version": "0.51",
-  "url": "https://raw.githubusercontent.com/Arlati74/space-commander/e519650b028688777e5bbd9616a988b594df4f90/SpaceCommander.zip",
-  "size": 91751402,
-  "sha256": "42a376da3bb670f47972271c04ec8ccc365e35351d7bfad0a1005e6dac252549",
+  "version": "0.51.1",
+  "url": "https://raw.githubusercontent.com/Arlati74/space-commander/c888f6eb9e861c8ce4b918b03953f0031aa0c9aa/SpaceCommander.zip",
+  "size": 91760406,
+  "sha256": "45f16b0bd80e39e4c5dca35ad218e061f7d5935870f268d483a5c43448c1afbb",
   "notes": [
-    "Ice caves on North Pole and Frost Peaks: mind the falling icicles",
-    "North Pole: no more empty canyons",
-    "North Pole: a small mark over bears and walruses instead of the big red warning"
+    "AI pilots in Low Flying races and chases no longer crash right away",
+    "AI pilots cost your computer about ten times less, so matches with them should stutter far less",
+    "Hunters in a Chase find their own safe way, and still shoot when they have you in sight"
   ],
   "launcher": {
     "version": "2.1",
@@ -15,6 +15,14 @@
     "sha256": "2d94ed30f2aefc0408e9e2ef5821f35303fcaa150a75af0b18198dd572d160c0"
   },
   "history": [
+    {
+      "version": "0.51",
+      "notes": [
+        "Ice caves on North Pole and Frost Peaks: mind the falling icicles",
+        "North Pole: no more empty canyons",
+        "North Pole: a small mark over bears and walruses instead of the big red warning"
+      ]
+    },
     {
       "version": "0.50",
       "notes": [
@@ -229,13 +237,6 @@
       "version": "0.30.1",
       "notes": [
         "The scatter gun does twice the damage again"
-      ]
-    },
-    {
-      "version": "0.30",
-      "notes": [
-        "Open lobbies: set WHO CAN JOIN to ANYONE and all players can find yours",
-        "Join them from the MULTIPLAYER list, no code needed"
       ]
     }
   ]
