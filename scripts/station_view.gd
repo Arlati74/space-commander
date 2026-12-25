@@ -13,6 +13,7 @@ const RUN := 48.0 ## metres of a zone drawn as one straight piece
 class Deck extends Shape:
 	var more := PackedVector2Array()
 	var layers := {} ## name -> another Deck, drawn with a material of its own
+	var plain := false ## far off: round things get fewer corners
 	var suns := {} ## place -> how much sun reaches it, for a layer that is lit corner by corner
 
 	func layer(name: String) -> Deck:
@@ -38,7 +39,9 @@ var turrets: Turrets ## whose zones to colour; null in pictures
 var _guards := {} ## zone id -> Guard
 var _ports := {}
 var _bits := {} ## kind of small machinery -> mesh
+var _far_bits := {} ## and a plainer one for farther off, if there is one
 var _station: Station
+var _one_sided := false ## every face gets its front on the side of its normal, for shaders that leave out the backs
 var _gone: Dictionary
 
 
@@ -315,6 +318,7 @@ func _finish(job: Job) -> void:
 func _place_extras(job: Job, piece: MeshInstance3D) -> void:
 	for old in piece.get_children():
 		old.queue_free()
+	_plants.erase(job.chunk)
 	var plating := job as Plating
 	var movers: Array[Mover] = []
 	for motion: Solid.Motion in plating.moving:
@@ -329,18 +333,7 @@ func _place_extras(job: Job, piece: MeshInstance3D) -> void:
 	else:
 		_movers.erase(job.chunk)
 	for kind: String in job.scenery:
-		var multi := MultiMesh.new()
-		multi.transform_format = MultiMesh.TRANSFORM_3D
-		multi.use_colors = true
-		multi.mesh = _bits[kind]
-		multi.instance_count = job.scenery[kind].size() / 16
-		multi.buffer = job.scenery[kind]
-		var node := MultiMeshInstance3D.new()
-		node.multimesh = multi
-		node.material_override = _ground_material
-		node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		node.visibility_range_end = 1500.0
-		piece.add_child(node)
+		_crowd(piece, job.chunk, job.scenery[kind], _bits[kind], _far_bits.get(kind, _bits[kind]), _ground_material, 1500.0)
 
 
 static func _deck_mesh(deck: Deck) -> ArrayMesh:
@@ -443,6 +436,7 @@ func _build(job: Job) -> void:
 			if part.motion:
 				if not plating.moving.has(part.motion):
 					plating.moving[part.motion] = Deck.new()
+					plating.moving[part.motion].plain = deck.plain
 					plating.feet[part.motion] = foot
 				into = plating.moving[part.motion]
 			elif part.glow < 0.5:
@@ -523,7 +517,10 @@ func _quad(deck: Deck, a: Vector3, b: Vector3, c: Vector3, d: Vector3, normal: V
 	deck.extra.append(Vector2(uv1.x, uv0.y))
 	deck.extra.append(uv1)
 	deck.extra.append(Vector2(uv0.x, uv1.y))
-	deck.order.append_array([i, i + 1, i + 2, i, i + 2, i + 3])
+	if _one_sided and (c - a).cross(d - b).dot(normal) > 0.0:
+		deck.order.append_array([i, i + 2, i + 1, i, i + 3, i + 2])
+	else:
+		deck.order.append_array([i, i + 1, i + 2, i, i + 2, i + 3])
 
 
 ## One solid part, with its corners where it is solid.
@@ -547,10 +544,11 @@ func _piece(deck: Deck, part: Solid, foot: Vector3, sun: float) -> void:
 	var way := Vector3.UP if ball else (part.b - part.a).normalized()
 	var right := way.cross(Vector3.UP if absf(way.y) < 0.9 else Vector3.RIGHT).normalized()
 	var up := right.cross(way)
-	var sides := part.sides * 2 if Style.realistic and maxf(part.ra, part.rb) > 4.0 else part.sides
+	var fine := Style.realistic and not deck.plain
+	var sides := part.sides * 2 if fine and maxf(part.ra, part.rb) > 4.0 else part.sides
 	var bands := 1
 	if ball:
-		bands = 8 if Style.realistic else 5
+		bands = 8 if fine else 4 if deck.plain else 5
 	var length := part.a.distance_to(part.b)
 	var kind := 0.0 if part.glow >= 0.5 or part.ra < 9.0 else 1.0
 	var more := Vector2(part.glow, kind + 0.57)
@@ -585,6 +583,10 @@ func _piece(deck: Deck, part: Solid, foot: Vector3, sun: float) -> void:
 				normal = -normal
 			var i := deck.points.size()
 			_quad(deck, a, b, c, d, normal, tone, tone, Vector2(round_ * side / sides, length * level / bands), Vector2(round_ * (side + 1) / sides, length * (level + 1) / bands), more)
+			if ball and (level == 0 or level == bands - 1): # at the poles one triangle is enough
+				var kept := deck.order.slice(-3) if level == 0 else deck.order.slice(-6, -3)
+				deck.order.resize(deck.order.size() - 6)
+				deck.order.append_array(kept)
 			if Style.realistic: # rounded
 				for n in 4:
 					var p := deck.points[i + n]
@@ -594,6 +596,8 @@ func _piece(deck: Deck, part: Solid, foot: Vector3, sun: float) -> void:
 	if ball:
 		return
 	for end: int in [0, 1]:
+		if part.buried & (1 << end) or part.buried == 4 and deck.plain:
+			continue
 		var out := -way if end == 0 else way
 		var i := deck.points.size()
 		for p in rings[end * bands]:
@@ -603,8 +607,9 @@ func _piece(deck: Deck, part: Solid, foot: Vector3, sun: float) -> void:
 			var flat := p - foot - part.a
 			deck.extra.append(Vector2(flat.dot(right), flat.dot(up)))
 			deck.more.append(more)
+		var back := _one_sided and (deck.points[i + 1] - deck.points[i]).cross(deck.points[i + 2] - deck.points[i]).dot(out) > 0.0
 		for n in range(1, sides - 1):
-			deck.order.append_array([i, i + n, i + n + 1])
+			deck.order.append_array([i, i + n + 1, i + n] if back else [i, i + n, i + n + 1])
 
 
 # Small machinery ----------------------------------------------------------------------------------

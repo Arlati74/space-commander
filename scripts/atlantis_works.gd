@@ -33,6 +33,7 @@ func _ring(middle: Vector3, radius: float, thick: float, color := GOLD, n := 12,
 			spots.append(middle + way * radius)
 		var s := _pipe(spots[0], spots[1], thick, color, glow)
 		s.sides = 6
+		s.buried = 4 # inside the next ones, but for a slit
 		if glow > 0.0:
 			s.soft()
 		if how:
@@ -41,10 +42,10 @@ func _ring(middle: Vector3, radius: float, thick: float, color := GOLD, n := 12,
 
 ## A column with its foot and head.
 func _column(aside: float, low: float, high: float, forward: float, radius: float, how: Solid.Motion = null) -> void:
-	var made: Array[Solid] = [_pipe(Vector3(aside, low, forward), Vector3(aside, high, forward), radius, MARBLE, 0.0, radius * 0.84),
+	var made: Array[Solid] = [_pipe(Vector3(aside, low, forward), Vector3(aside, high, forward), radius, MARBLE, 0.0, radius * 0.84).with_buried(3),
 		_box(aside, low + radius * 0.4, forward, Vector3(radius * 1.35, radius * 0.5, radius * 1.35), SHADE),
 		_box(aside, high - radius * 0.3, forward, Vector3(radius * 1.35, radius * 0.4, radius * 1.35), MARBLE),
-		_pipe(Vector3(aside, high - radius * 1.3, forward), Vector3(aside, high - radius * 0.8, forward), radius * 1.02, GOLD)]
+		_pipe(Vector3(aside, high - radius * 1.3, forward), Vector3(aside, high - radius * 0.8, forward), radius * 1.02, GOLD).with_buried(4)]
 	if how:
 		for s in made:
 			s.moving(how)
@@ -95,6 +96,7 @@ func _flash(middle: Vector3, line: Vector3, beat: float, phase: float, charge :=
 ## A person in stone or metal, `size` metres tall, looking against the way. Not its arms.
 func _person(aside: float, low: float, forward: float, size: float, color := MARBLE) -> void:
 	var u := size / 10.0
+	var first := parts.size()
 	for side: float in [-1.0, 1.0]:
 		_pipe(Vector3(aside + side * u * 0.75, low, forward), Vector3(aside + side * u * 0.7, low + u * 4.4, forward), u * 0.62, color, 0.0, u * 0.8)
 		_box(aside + side * u * 0.75, low + u * 0.25, forward - u * 0.4, Vector3(u * 0.6, u * 0.3, u * 1.1), color)
@@ -112,6 +114,8 @@ func _person(aside: float, low: float, forward: float, size: float, color := MAR
 	for k in 5:
 		var a := PI * k / 4.0
 		_pipe(Vector3(aside + cos(a) * u, low + u * 9.6, forward - sin(a) * u), Vector3(aside + cos(a) * u * 1.25, low + u * 10.5, forward - sin(a) * u * 1.25), u * 0.16, GOLD, 0.0, u * 0.05)
+	for n in range(first, parts.size()): # one limb hides the end of the next
+		parts[n].buried = 4
 
 
 ## Water that falls. Fly through it.
@@ -283,7 +287,7 @@ func _aqueduct() -> void:
 		var gap := room * 2.0 / 3.0
 		for k in 4:
 			var x := (k - 1.5) * gap
-			if n == 1 and k in [1, 2]: # one wide arch
+			if k in [1, 2] and (n == 1 or gap < 90.0): # one wide arch, and always where the canal is narrow
 				continue
 			_box(x, up * 0.5 - 6.0, f, Vector3(9, up * 0.5 + 2.0, 15), MARBLE)
 			_box(x, 4, f, Vector3(14, 9, 20), SHADE)

@@ -1,7 +1,7 @@
 shader_type spatial;
-render_mode cull_disabled;
+render_mode cull_back;
 // The drowned city in the realistic style. See marble.gdshader for UV and UV2.
-uniform sampler2D noise : repeat_enable, filter_linear_mipmap_anisotropic;
+uniform sampler2D noise : repeat_enable, filter_linear_mipmap; // too soft to need more
 uniform sampler2D stone : repeat_enable, filter_linear_mipmap_anisotropic;
 uniform sampler2D plate : repeat_enable, filter_linear_mipmap_anisotropic;
 varying float sun;
@@ -16,21 +16,37 @@ float roll(vec2 p) {
 	return fract((p.x + p.y) * p.x * 57.31);
 }
 
+const vec4 NOISE = vec4(0.494, 0.488, 0.670, 0.497);
+const vec4 STONE = vec4(0.500, 0.500, 0.461, 0.450);
+const vec4 PLATE = vec4(0.500, 0.500, 0.473, 0.812);
+
+// Reading textures costs the most here, so none is read where it would come out as its mean.
+vec4 some(sampler2D t, vec2 uv, vec2 dx, vec2 dy, bool shows, vec4 mean) {
+	return shows ? textureGrad(t, uv, dx, dy) : mean;
+}
+
+vec4 cloud(vec2 uv, vec2 dx, vec2 dy, bool shows) {
+	return shows ? textureGrad(noise, uv, dx, dy) : NOISE;
+}
+
 void fragment() {
 	vec3 paint = pow(COLOR.rgb, vec3(2.2));
 	float kind = floor(UV2.y + 0.001);
 	float own = floor(fract(UV2.y + 0.001) * 100.0);
-	float blur = max(length(vec2(dFdx(UV.x), dFdy(UV.x))), length(vec2(dFdx(UV.y), dFdy(UV.y))));
-	vec4 wide = texture(noise, UV / 90.0 + own * 0.13);
-	vec4 fine = texture(noise, UV / 21.0 + own * 0.37);
+	vec2 dx = dFdx(UV);
+	vec2 dy = dFdy(UV);
+	float blur = max(length(vec2(dx.x, dy.x)), length(vec2(dx.y, dy.y)));
+	bool stony = kind < 2.5;
+	vec4 fine = cloud(UV / 21.0 + own * 0.37, dx / 21.0, dy / 21.0, blur < 8.0 && (stony || kind > 4.5));
 	float rough = 0.42;
 	float metal = 0.0;
 	float hollow = 1.0;
 	vec3 lamp = vec3(0.0);
-	if (kind < 2.5) {
+	if (stony) {
+		vec4 wide = cloud(UV / 90.0 + own * 0.13, dx / 90.0, dy / 90.0, blur < 40.0);
 		// Veins in the marble, and dirt washed down it
 		float vein = 1.0 - smoothstep(0.0, 0.05, abs(wide.r * 0.6 + fine.g * 0.4 - 0.5));
-		float grain = texture(stone, UV / 13.0 + own * 0.21).b;
+		float grain = some(stone, UV / 13.0 + own * 0.21, dx / 13.0, dy / 13.0, blur < 5.0, STONE).b;
 		paint *= mix(0.93, 1.06, wide.g * 0.5 + grain * 0.5);
 		paint = mix(paint, paint * vec3(0.55, 0.60, 0.66), vein * 0.22 * step(0.5, kind) * (1.0 - smoothstep(0.6, 3.0, blur)));
 		rough = 0.36 + grain * 0.3;
@@ -45,7 +61,7 @@ void fragment() {
 		paint *= 1.0 + (roll(cell + own) - 0.5) * 0.09 * (1.0 - smoothstep(3.0, 9.0, blur));
 		hollow *= 1.0 - 0.26 * (1.0 - smoothstep(0.10, 0.10 + max(blur, 0.04) * 1.5, min(edge.x, edge.y))) * (1.0 - smoothstep(0.8, 3.0, blur));
 		if (kind > 1.5) {
-			paint *= 1.0 - 0.10 * smoothstep(0.45, 0.8, texture(noise, vec2(UV.x / 26.0, UV.y / 260.0) + own * 0.21).r);
+			paint *= 1.0 - 0.10 * smoothstep(0.45, 0.8, cloud(vec2(UV.x / 26.0, UV.y / 260.0) + own * 0.21, dx / vec2(26.0, 260.0), dy / vec2(26.0, 260.0), blur < 10.0).r);
 			vec2 bay = vec2(24.0, 58.0);
 			vec2 which = floor(UV / bay);
 			vec2 p = fract(UV / bay) * bay - vec2(12.0, 14.0);
@@ -72,7 +88,7 @@ void fragment() {
 			metal = max(metal, line * key * 0.4);
 		}
 	} else if (kind > 2.5 && kind < 3.5) {
-		float worn = texture(plate, UV / 24.0 + own * 0.17).b;
+		float worn = some(plate, UV / 24.0 + own * 0.17, dx / 24.0, dy / 24.0, blur < 9.0, PLATE).b;
 		paint *= mix(0.85, 1.12, worn);
 		metal = 0.42;
 		lamp = paint * 0.10;
@@ -83,7 +99,7 @@ void fragment() {
 		paint = mix(paint, vec3(0.80, 0.94, 0.92), smoothstep(0.55, 0.8, run * 0.6 + drops * 0.4));
 		rough = 0.12;
 	} else if (kind > 4.5) {
-		float bunch = texture(stone, UV / 6.0 + own * 0.3).b * 0.6 + fine.g * 0.4;
+		float bunch = some(stone, UV / 6.0 + own * 0.3, dx / 6.0, dy / 6.0, blur < 2.5, STONE).b * 0.6 + fine.g * 0.4;
 		paint *= mix(0.30, 1.35, smoothstep(0.3, 0.75, bunch));
 		rough = 0.9;
 	}

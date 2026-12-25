@@ -154,7 +154,7 @@ var basis := Basis.IDENTITY ## which way a box is turned
 
 # Looks
 var tint := Color(0, 0, 0, 0) ## clear means the planet's own rock
-var buried := 0 ## ends that nobody can see and are not drawn: 1 for a, 2 for b, 3 for both
+var buried := 0 ## ends that nobody can see and are not drawn: 1 for a, 2 for b, 3 for both; 4 if both are hard to see from afar
 var glow := 0.0 ## how much light it gives off, 0 to 1; only with a tint
 var rough := 1.0 ## how uneven: 1 for rock, 0 for things people built
 var sides := 7 ## of a bar, in the low poly look
