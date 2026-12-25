@@ -15,7 +15,6 @@ const GORGE_WALL := 62.0 ## and the width of its slopes
 const WOODED := 112.0 ## half the width of the valley floor in a forest
 const LANE := 63.0 ## metres from the middle of a lane to the nearest trunks
 const LOW := 0.36 ## how much of its height the land keeps in a forest
-const CELLS := 12 ## a chunk is searched for its piece of the way in so many squares each way
 const ROOF := 0.31 ## noise above this is roofed over, in a gorge
 
 var impact := Impact.new() ## for the ship flown here; the AIs' copies never use theirs
@@ -387,24 +386,6 @@ func _growth(chunk: Vector2i) -> Array[Obstacle]:
 		_grown.clear()
 	_grown[chunk] = out
 	_lock.unlock()
-	return out
-
-
-## Places on the middle line of the main canyon, some 40 m apart: each belongs to one chunk.
-func _along_the_way(chunk: Vector2i) -> Array[Vector2]:
-	var out: Array[Vector2] = []
-	var wide := CHUNK * CELL / CELLS
-	for x in CELLS:
-		for z in CELLS:
-			var low := (Vector2(chunk) * CELLS + Vector2(x, z)) * wide
-			var p := low + Vector2(wide, wide) * 0.5
-			if absf(_paths.get_noise_2d(p.x, p.y)) > 0.05:
-				continue
-			p = _middle(p)
-			if p.x < low.x or p.y < low.y or p.x >= low.x + wide or p.y >= low.y + wide or absf(_paths.get_noise_2d(p.x, p.y)) > 0.005:
-				continue
-			if not out.any(func(o: Vector2) -> bool: return o.distance_squared_to(p) < 576.0):
-				out.append(p)
 	return out
 
 

@@ -55,6 +55,7 @@ var _scenery_material: ShaderMaterial
 var _falls_material: ShaderMaterial
 var _impact: ImpactView ## the asteroid, where there is one
 var _grip: GripView ## the arms of the maw, where there is one
+var _sleigh: SleighView ## Santa, where he flies
 var _scenery := {} ## kind -> mesh
 var _fine_scenery := {} ## better meshes for chunks close by, if there are any
 var _mix: Array[Color] = [] ## second colours of plain and canyon bed
@@ -107,6 +108,9 @@ static func make(land: Surface) -> SurfaceView:
 	if land is Mine:
 		view._grip = GripView.new(view._paint_material)
 		view.add_child(view._grip)
+	if land is NorthPole:
+		view._sleigh = SleighView.new(view)
+		view.add_child(view._sleigh)
 	return view
 
 
@@ -148,7 +152,7 @@ func _add_sky() -> void:
 	var dome := SphereMesh.new()
 	dome.radius = 10500.0
 	dome.height = 21000.0
-	_show_sky(dome, _material(preload("res://shaders/day_sky.gdshader"), {"horizon": horizon, "zenith": Color(_look.zenith), "sun_light": Color(_look.light), "sun": _sun}))
+	_show_sky(dome, _material(preload("res://shaders/day_sky.gdshader"), {"horizon": horizon, "zenith": Color(_look.zenith), "sun_light": Color(_look.light), "sun": _sun, "aurora": _look.get("aurora", 0.0) * 0.55}))
 	# A pale daytime moon, washed out by the air in front of it
 	var noise := FastNoiseLite.new()
 	noise.seed = _land.dice
@@ -178,6 +182,12 @@ func show_grip(perils: Perils, ship: Transform3D, size: float) -> void:
 		_grip.show_grip(perils, ship, size, _land.shift())
 
 
+## Santa and what he has lost, where he flies.
+func show_yule(yule: Yule) -> void:
+	if _sleigh:
+		_sleigh.show_yule(yule, _land.shift())
+
+
 func show_arena(value: bool) -> void:
 	_dust_node.visible = value
 
@@ -196,6 +206,8 @@ func follow(eye: Vector3, velocity: Vector3) -> void:
 	_move_parts()
 	if _impact:
 		_impact.follow(eye)
+	if _sleigh:
+		_sleigh.follow(eye)
 
 
 ## Puts what turns or slides where it has got to, smoothly between two physics steps.
@@ -294,6 +306,27 @@ func _finish(job: Job) -> void:
 		_pieces[job.chunk].position = _corner(job.chunk)
 	_place_extras(job, _pieces[job.chunk])
 	_steps[job.chunk] = job.step
+
+
+## One mesh of painted parts, for something that isn't part of the land. In full sun.
+func mesh_of(parts: Array[Solid]) -> ArrayMesh:
+	const UP := Vector3(0, 5000, 0) # where nothing stands between them and the sun
+	var job := Job.new()
+	job.step = 1
+	_shape_up(job)
+	for part in parts:
+		_draw_part(job, part, UP)
+	for n in job.painted.points.size():
+		job.painted.points[n] -= UP
+	return _mesh_of(job.painted)
+
+
+func _shape_up(_job: Job) -> void:
+	pass
+
+
+func _draw_part(job: Job, part: Solid, foot: Vector3) -> void:
+	_part(job, part, foot, Vector2.ZERO)
 
 
 static func _mesh_of(shape: Shape) -> ArrayMesh:

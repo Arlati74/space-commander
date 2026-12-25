@@ -15,6 +15,8 @@ class Motion:
 	var swing := 0.0 ## or it swings about that line, so many radians to both sides
 	var course := Vector3.ZERO ## or it goes from one side of its place to the other, over and over,
 	var sink := 0.0 ## coming up from this far below and going down again at the end
+	var path := PackedVector3Array() ## or its hub goes from place to place along this, then starts over
+	var faces := Vector3.ZERO ## which way it looks at rest, if it is to look where the path goes
 	var beat := 0.0 ## seconds from one flash of light to the next; it is hot for a `share` of them
 	var share := 0.3
 	var charge := false ## not the flash itself, but the light that swells before it
@@ -72,11 +74,22 @@ class Motion:
 		if swing != 0.0:
 			var turned := Basis(axle, swing * sin(time * pace + phase))
 			return Transform3D(turned, hub - turned * hub)
+		if path:
+			return _on_path(fposmod((time * pace + phase) / TAU, 1.0) * (path.size() - 1))
 		if course != Vector3.ZERO:
 			var t := fposmod((time * pace + phase) / TAU, 1.0)
 			var up := smoothstep(0.0, 0.16, t) * (1.0 - smoothstep(0.84, 1.0, t))
 			return Transform3D(Basis.IDENTITY, course * (t * 2.0 - 1.0) + Vector3(0, -sink * (1.0 - up), 0))
 		return Transform3D(Basis.IDENTITY, drift * clampf(sin(time * pace + phase) * 1.4, -1.0, 1.0))
+
+	func _on_path(along: float) -> Transform3D:
+		var n := mini(int(along), path.size() - 2)
+		var turned := Basis.IDENTITY
+		if faces != Vector3.ZERO: # bends are shared out between the places on both sides
+			var before := path[n + 1] - path[maxi(n - 1, 0)]
+			var after := path[mini(n + 2, path.size() - 1)] - path[n]
+			turned = Basis(Quaternion(faces, before.lerp(after, along - n).normalized()))
+		return Transform3D(turned, path[n].lerp(path[n + 1], along - n) - turned * hub)
 
 	## Does a flash burn right now?
 	func hot(time: float) -> bool:
@@ -107,6 +120,12 @@ class Motion:
 		var middle := Vector3(ball.x, ball.y, ball.z)
 		if spin != 0.0 or swing != 0.0:
 			ball = Vector4(hub.x, hub.y, hub.z, ball.w + middle.distance_to(hub))
+		elif path:
+			var box := AABB(path[0], Vector3.ZERO)
+			for p in path:
+				box = box.expand(p)
+			var centre := box.get_center()
+			ball = Vector4(centre.x, centre.y, centre.z, ball.w + middle.distance_to(hub) + box.size.length() * 0.5)
 		else:
 			ball.w += drift.length() + Vector2(course.length(), sink).length()
 		return rides.widened(ball) if rides else ball
@@ -307,6 +326,11 @@ func reach() -> float:
 			var turned := Basis(motion.axle, (absf(motion.swing) + motion.tremble) * (n / 4.0 - 1.0))
 			far = maxf(far, _reach(motion.hub - turned.inverse() * motion.hub))
 		return minf(far + _reach(motion.hub) * motion.swing / 8.0, motion.hub.length() + _reach(motion.hub))
+	if motion.path:
+		var far := 0.0
+		for p in motion.path:
+			far = maxf(far, p.length())
+		return far + _reach(motion.hub)
 	if motion.course != Vector3.ZERO:
 		return minf(maxf(_reach(motion.course), _reach(-motion.course)) + motion.sink, _reach(Vector3.ZERO) + Vector2(motion.course.length(), motion.sink).length())
 	return maxf(_reach(motion.drift), _reach(-motion.drift))

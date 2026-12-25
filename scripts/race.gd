@@ -32,6 +32,7 @@ var dropped: Array[int] = [] ## times out by falling behind
 var runs: Array[LowRun] = []
 var guards: Array[Turrets] = []
 var perils := Perils.new() ## for the player here too
+var yule := Yule.new() ## and here
 var wilds := Wilds.new() ## for the player here: AIs know no way to outrun a blast
 var killer: Array[int] = [] ## who shot each down, or -1. Only in a Chase can that happen
 var _reports: Array[Array] = [] ## host: what guests said of their own end
@@ -127,6 +128,8 @@ func place_fighters() -> void:
 		wilds.reset(land)
 	if land is Mine:
 		perils.reset(land)
+	if land is NorthPole:
+		yule.reset()
 	if land is Megacity:
 		land.keep_free(land.spawn.origin, 0.0)
 
@@ -212,6 +215,17 @@ func _step_world(dt: float) -> void:
 		for e in perils.step(fighters[seat], land as Mine, runs[seat], dt):
 			if e.type == "destroyed":
 				_lose(seat, "eaten")
+				continue
+			e.who = seat
+			if e.type == "trick":
+				reward(seat, e)
+			events.append(e)
+		if fighters[seat].is_alive():
+			_credit(seat)
+	if seat >= 0 and land is NorthPole and phase == Phase.FIGHT:
+		for e in yule.step(fighters[seat], land as NorthPole, runs[seat], dt, shots, seat):
+			if e.type == "destroyed":
+				_lose(seat, "crash")
 				continue
 			e.who = seat
 			if e.type == "trick":

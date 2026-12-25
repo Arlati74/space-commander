@@ -91,7 +91,7 @@ func _add_sky() -> void:
 	var dome := SphereMesh.new()
 	dome.radius = 10500.0
 	dome.height = 21000.0
-	_sky_material = _material(load("res://shaders/real_day_sky.gdshader"), {"horizon": horizon, "zenith": zenith, "sun_light": Color(_real.sun), "sun": _sun, "cover": _real.cover, "noise": Style.texture("noise")})
+	_sky_material = _material(load("res://shaders/real_day_sky.gdshader"), {"horizon": horizon, "zenith": zenith, "sun_light": Color(_real.sun), "sun": _sun, "cover": _real.cover, "aurora": _look.get("aurora", 0.0) * 0.7, "noise": Style.texture("noise")})
 	_show_sky(dome, _sky_material)
 	var ball := SphereMesh.new()
 	ball.radius = _look.get("moon_size", 1250.0) * 0.88
@@ -117,6 +117,15 @@ func _place_extras(job: Job, piece: MeshInstance3D) -> void:
 			_crowd(piece, job.chunk, job.extras[n], _tree, _tree, _tree_material, 0.0)
 		else:
 			_crowd(piece, job.chunk, job.extras[n], _stones[n], _far_stones[n], _stone_material, STONES_SEEN)
+
+
+func _shape_up(job: Job) -> void:
+	job.indexed = true
+	job.painted.indexed = true
+
+
+func _draw_part(job: Job, part: Solid, foot: Vector3) -> void:
+	_real_part(job, part, foot, Vector2.ZERO)
 
 
 # On other threads ----------------------------------------------------------------------------------

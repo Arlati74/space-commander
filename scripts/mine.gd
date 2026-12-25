@@ -9,7 +9,6 @@ const DIP := 130.0 ## metres a canyon sinks by on its way into a shaft
 const SINKS := Vector2(0.12, 0.44) ## noise where that begins and ends
 const ROOF := 0.36 ## and where the tunnel begins
 const PIT_STEPS := 5.0
-const CELLS := 12 ## a chunk is searched for its piece of the way in so many squares each way
 
 var held := false ## the ship is in the grip of the maw: nothing else can hit it
 var _shafts := FastNoiseLite.new()
@@ -203,24 +202,6 @@ func _tunnel(chunk: Vector2i) -> Array[Obstacle]:
 		_dug.clear()
 	_dug[chunk] = out
 	_lock.unlock()
-	return out
-
-
-## Places on the middle line of the main canyon, some 40 m apart: each belongs to one chunk.
-func _along_the_way(chunk: Vector2i) -> Array[Vector2]:
-	var out: Array[Vector2] = []
-	var wide := CHUNK * CELL / CELLS
-	for x in CELLS:
-		for z in CELLS:
-			var low := (Vector2(chunk) * CELLS + Vector2(x, z)) * wide
-			var p := low + Vector2(wide, wide) * 0.5
-			if absf(_paths.get_noise_2d(p.x, p.y)) > 0.05:
-				continue
-			p = _middle(p)
-			if p.x < low.x or p.y < low.y or p.x >= low.x + wide or p.y >= low.y + wide or absf(_paths.get_noise_2d(p.x, p.y)) > 0.005:
-				continue
-			if not out.any(func(o: Vector2) -> bool: return o.distance_squared_to(p) < 576.0):
-				out.append(p)
 	return out
 
 

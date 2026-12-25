@@ -24,6 +24,9 @@ const KINDS := {
 	"stump": {"size": [0.6, 1.3], "steep": 0.6, "on": "top", "clumps": 0.5, "seen": 1500.0},
 	"ore": {"size": [0.7, 2.4], "steep": 0.8, "on": "any", "clumps": 0.4, "seen": 1400.0},
 	"pitlamp": {"size": [1.0, 1.5], "steep": 0.5, "on": "bed", "clumps": 0.0, "seen": 1800.0},
+	"little_cane": {"size": [0.8, 1.5], "steep": 0.6, "on": "any", "clumps": 0.25, "seen": 1500.0},
+	"gift": {"size": [0.7, 1.6], "steep": 0.5, "on": "bed", "clumps": 0.25, "seen": 1300.0},
+	"lantern": {"size": [1.0, 1.3], "steep": 0.5, "on": "bed", "clumps": 0.0, "seen": 1800.0},
 	"ember": {"size": [0.7, 3.0], "steep": 0.9, "on": "bed", "clumps": 0.0, "seen": 1500.0},
 }
 
@@ -282,3 +285,43 @@ func _pitlamp(_look: Dictionary) -> void:
 	_shine = 1.0
 	_ball(Vector3(1.7, 7.6, 0), Vector3(0.75, 0.5, 0.75), Color("ffd070"), 0.0)
 	_shine = 0.0
+
+
+## A candy cane stuck in the snow.
+func _little_cane(_look: Dictionary) -> void:
+	var last := Vector3(0, -0.6, 0)
+	for n in range(1, 11):
+		var p := Vector3(0, n * 1.0 - 0.6, 0) if n < 6 else Vector3(1.3 * (1.0 - cos((n - 5) * 0.66)), 4.4 + 1.3 * sin((n - 5) * 0.66), 0)
+		_bar(last, p, 0.42, 0.42, Color("f8f6f2") if n % 2 else Color("d8303c"), 5, n == 10)
+		last = p
+
+
+## A present that fell off the sleigh.
+func _gift(_look: Dictionary) -> void:
+	var paper := Color("d8303c")
+	for part: Array in [[Vector3(1.6, 1.5, 1.6), paper], [Vector3(0.28, 1.56, 1.66), Color("f8f6f2")], [Vector3(1.66, 1.56, 0.28), Color("f8f6f2")]]:
+		var h: Vector3 = part[0]
+		var c := Vector3(0, 1.2, 0)
+		for axis in 3:
+			for side: float in [-1.0, 1.0]:
+				var out := Vector3.ZERO
+				out[axis] = side * h[axis]
+				var u := Vector3.ZERO
+				u[(axis + 1) % 3] = h[(axis + 1) % 3]
+				var v := Vector3.ZERO
+				v[(axis + 2) % 3] = h[(axis + 2) % 3]
+				var fine := _fine
+				_fine = false # keeps its edges in both looks
+				_tri(c + out - u - v, c + out + u - v, c + out + u + v, part[1], c)
+				_tri(c + out - u - v, c + out + u + v, c + out - u + v, part[1], c)
+				_fine = fine
+
+
+## A street lamp of the elves.
+func _lantern(_look: Dictionary) -> void:
+	_bar(Vector3(0, -0.8, 0), Vector3(0, 7.0, 0), 0.3, 0.22, Color("2f6f52"), 5, false)
+	_bar(Vector3(0, 6.8, 0), Vector3(0, 7.2, 0), 0.9, 0.9, Color("2f6f52"), 5)
+	_shine = 1.0
+	_ball(Vector3(0, 8.1, 0), Vector3(0.85, 1.0, 0.85), Color("ffc766"), 0.0)
+	_shine = 0.0
+	_bar(Vector3(0, 9.0, 0), Vector3(0, 10.0, 0), 1.2, 0.1, Color("f8f6f2"), 5)

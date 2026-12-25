@@ -142,7 +142,7 @@ func _follow(planet: String, ship: String, boost: bool) -> void:
 ## or high (and 40 m the other way), without sharp turns, and does it keep to its place?
 ## Where a land has several kinds of canyon, each with things of its own, those are looked at one by one.
 func _ways_through(planet: String) -> void:
-	for zone: String in ["canyon", "gorge", "wood"]:
+	for zone: String in ["canyon", "gorge", "wood", "hall"]:
 		if Planets.ALL[planet].has(zone):
 			_ways_through_a(planet, zone)
 
@@ -154,14 +154,14 @@ func _ways_through_a(planet: String, zone: String) -> void:
 	land.shape.busy = 1.0
 	var kinds: Dictionary = land.shape[zone].duplicate()
 	for all: Dictionary in Planets.ALL.values():
-		for kind: String in all.canyon if not land is Station and not land is Cretaceous and not land is Mine else {}:
+		for kind: String in all.canyon if not land is Station and not land is Cretaceous and not land is Mine and not land is NorthPole else {}:
 			if kind in RockFeatures.KINDS:
 				kinds[kind] = 1.0
 	var plain: Dictionary = land.shape.open
 	land.shape.shaft = {}
 	var chunks: Array[Vector2i] = []
 	land.shape.open = {}
-	for other: String in ["canyon", "gorge", "wood"]:
+	for other: String in ["canyon", "gorge", "wood", "hall"]:
 		if land.shape.has(other):
 			land.shape[other] = {}
 	land.shape[zone] = {kinds.keys()[0]: 1.0}

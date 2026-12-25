@@ -70,9 +70,10 @@ func trick(kind: String, points: int, times: int, rush := 0) -> void:
 	var name: String = {"close": "CLOSE CALL", "thread": "THREADED", "wall": "WALL KISS", "ground": "GROUND KISS", "turret": "TURRET DESTROYED", "port": "EXHAUST PORT HIT", "crystal": "SUN CRYSTAL SHATTERED", "dive": "DEEP DIVE",
 		"rex": "JAWS DODGED", "rex_down": "T. REX DOWN", "flock": "FLOCK SCATTERED", "geyser": "GEYSER RIDE", "outrun": "BLAST OUTRUN",
 		"roll": "BARREL ROLL", "trick_roll": "TRICK ROLL", "traffic": "RUSH HOUR", "alley": "BACK ALLEY", "getaway": "GETAWAY CAR STOPPED",
-		"drill": "UNDER THE DRILL", "digger": "THROUGH THE DIGGER", "breach": "BLASTED THROUGH", "maw": "TENTACLES DODGED"}[kind]
+		"drill": "UNDER THE DRILL", "digger": "THROUGH THE DIGGER", "breach": "BLASTED THROUGH", "maw": "TENTACLES DODGED",
+		"workshop": "THROUGH THE WORKSHOP", "bear": "UNDER THE PAW", "walrus": "WALRUSES DODGED", "gift": "PRESENT UNWRAPPED", "gift_by": "PRESENT DODGED"}[kind]
 	var worth := "+%d" % points if session.chase == null else "+BOOST"
-	_tricks.push_front({"text": "%s%s  %s" % [RUSH[rush], name, worth], "big": kind in ["thread", "trick_roll", "turret", "port", "crystal", "dive", "alley", "getaway", "rex", "rex_down", "outrun", "drill", "digger", "breach", "maw"] or rush == 2, "times": times, "age": 0.0})
+	_tricks.push_front({"text": "%s%s  %s" % [RUSH[rush], name, worth], "big": kind in ["thread", "trick_roll", "turret", "port", "crystal", "dive", "alley", "getaway", "rex", "rex_down", "outrun", "drill", "digger", "breach", "maw", "workshop", "bear", "walrus", "gift"] or rush == 2, "times": times, "age": 0.0})
 	if _tricks.size() > 3:
 		_tricks.pop_back()
 	_score_bump = 1.0
@@ -140,6 +141,9 @@ func _draw() -> void:
 				_predator(session.wilds.warned, session.wilds.hunter, "T. REX")
 			elif session.land is Mine and not session.perils.gripped:
 				_predator(session.perils.warned, session.perils.lair, "THE MAW")
+			elif session.land is NorthPole:
+				_predator(session.yule.warned, session.yule.beast, session.yule.title)
+				_gifts()
 			_callouts(mid)
 		elif session.duel.practice:
 			_gate_marker(mid)
@@ -611,6 +615,23 @@ func _predator(left: float, whole: Vector3, title: String) -> void:
 	for turn: float in [0.25, 1.75, 3.35, 4.9]:
 		draw_arc(spot, wide, turn, turn + 1.0, 16, Color(Ui.RED, 0.95 if blink else 0.55), 6.0, true)
 	_text(spot + Vector2(0, -wide - 16), title, 34, Ui.RED, 0.5, Ui.TITLE)
+
+
+## Presents in the way, which can be shot.
+func _gifts() -> void:
+	var ship := session.mine().flight
+	for gift in session.yule.gifts:
+		var at := gift.at - session.land.shift()
+		var away := at.distance_to(ship.position)
+		var spot: Variant = _on_screen(at)
+		if spot == null or away > 1900.0 or (at - ship.position).dot(ship.velocity) < 0.0:
+			continue
+		var wide := clampf(16000.0 / away, 18.0, 120.0)
+		var tone := Color(Ui.ORANGE, 0.85 * smoothstep(1900.0, 1500.0, away))
+		for x: float in [-1.0, 1.0]:
+			for y: float in [-1.0, 1.0]:
+				var corner: Vector2 = spot + Vector2(x, y) * wide
+				draw_polyline(PackedVector2Array([corner - Vector2(x * wide * 0.4, 0), corner, corner - Vector2(0, y * wide * 0.4)]), tone, 3.0, true)
 
 
 ## Names each trick high above the aim, clear of the warnings.
