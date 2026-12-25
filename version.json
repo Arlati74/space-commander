@@ -1,13 +1,11 @@
 {
-  "version": "0.24",
-  "url": "https://raw.githubusercontent.com/Arlati74/space-commander/ce8fd9a556c4d403b9099d01729fe4893cb915af/SpaceCommander.zip",
-  "size": 87558276,
-  "sha256": "c4ec8b547d93a6ee8dae34bf8270741f8c7cc1dbf3d556199cc4ef41b86417a6",
+  "version": "0.24.1",
+  "url": "https://raw.githubusercontent.com/Arlati74/space-commander/caa6b1cf0e45e2f196b7e3b4289c917efee7de06/SpaceCommander.zip",
+  "size": 87558283,
+  "sha256": "e476815a32664e3d7d1919c483a7872d96f052439936ca82a08680258a964b15",
   "notes": [
-    "Online leaderboards: see who is best on every map",
-    "Low Flying score and distance, and Free Flight laps",
-    "The best scores you already have count too",
-    "Don't want to share yours? Switch it off in settings"
+    "The scatter gun does twice the damage",
+    "Its burst is one and a half times as wide"
   ],
   "launcher": {
     "version": "2.0.1",
@@ -16,6 +14,15 @@
     "sha256": "941161a891ee4dd6f0c2132bec65927f12e4d48e3850dfaf69e69101203ae899"
   },
   "history": [
+    {
+      "version": "0.24",
+      "notes": [
+        "Online leaderboards: see who is best on every map",
+        "Low Flying score and distance, and Free Flight laps",
+        "The best scores you already have count too",
+        "Don't want to share yours? Switch it off in settings"
+      ]
+    },
     {
       "version": "0.23.2",
       "notes": [
@@ -232,13 +239,6 @@
       "notes": [
         "The ships now have a real cockpit inside: seat, walls, screens, stick and throttle",
         "The view from the seat has instruments to match"
-      ]
-    },
-    {
-      "version": "0.10.0",
-      "notes": [
-        "Your pilot walks up and climbs into the ship before a match",
-        "Skip it with any button, or turn it off in settings"
       ]
     }
   ]
