@@ -810,7 +810,7 @@ func _watch(dt: float) -> void:
 		var behind := Transform3D(Basis(_chase_rotation), place.origin + _chase_rotation * WATCH_AWAY)
 		if race:
 			camera.fov = settings.fov
-			behind.origin.y = maxf(behind.origin.y, land.ground(behind.origin.x, behind.origin.z).w + 3.0)
+			behind.origin.y = maxf(behind.origin.y, land.ground_below(behind.origin).w + 3.0)
 			if camera.position.distance_to(behind.origin) > 300.0:
 				camera.transform = behind
 		camera.transform = camera.transform.interpolate_with(behind, 1.0 - exp(-6.0 * dt)).orthonormalized()
@@ -899,10 +899,10 @@ func _film_wreck(dt: float) -> void:
 	if clear < far:
 		stand = _wreck_focus + way * maxf(clear - 3.0, 10.0) + Vector3.UP * 2.0
 	if land:
-		stand.y = maxf(stand.y, land.ground(stand.x, stand.z).w + 4.0)
+		stand.y = maxf(stand.y, land.ground_below(stand).w + 4.0)
 	var here := stand if _wreck_cut < 0.1 else (camera.position + core.velocity * live).lerp(stand, 1.0 - exp(-7.0 * dt))
 	if land:
-		here.y = maxf(here.y, land.ground(here.x, here.z).w + 3.0)
+		here.y = maxf(here.y, land.ground_below(here).w + 3.0)
 	var jolt := Vector3(randf_range(-1, 1), randf_range(-1, 1), 0) * minf(_shake * _shake, 1.6) * 0.022
 	camera.transform = Transform3D(Basis.IDENTITY, here).looking_at(_wreck_focus + Vector3.UP * 1.5)
 	camera.basis = camera.basis * Basis.from_euler(jolt)
@@ -935,4 +935,4 @@ func _place_camera(dt: float) -> void:
 		var basis := Basis(_chase_rotation) * look
 		camera.transform = Transform3D(basis, places[me].origin + basis * (mine().stats.chase + jolt * 0.8))
 		if land:
-			camera.position.y = maxf(camera.position.y, land.ground(camera.position.x, camera.position.z).w + 3.0)
+			camera.position.y = maxf(camera.position.y, land.ground_below(camera.position).w + 3.0)

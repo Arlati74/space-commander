@@ -13,6 +13,7 @@ const RUN := 48.0 ## metres of a zone drawn as one straight piece
 class Deck extends Shape:
 	var more := PackedVector2Array()
 	var layers := {} ## name -> another Deck, drawn with a material of its own
+	var suns := {} ## place -> how much sun reaches it, for a layer that is lit corner by corner
 
 	func layer(name: String) -> Deck:
 		if not layers.has(name):

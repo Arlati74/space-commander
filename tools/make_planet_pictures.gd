@@ -1,6 +1,7 @@
 extends SceneTree
 ## Takes the pictures shown in the planet menu. Needs a display.
-## godot --path . --resolution 1100x590 -s tools/make_planet_pictures.gd [-- real]
+## godot --path . --resolution 1100x590 -s tools/make_planet_pictures.gd [-- real] [ids]
+## With ids, only those are taken and the mixed one is left alone.
 
 
 var style := ""
@@ -21,7 +22,8 @@ func _run() -> void:
 	camera.fov = 66.0
 	root.add_child(camera)
 	var strips: Array[Image] = []
-	for id in Planets.IDS:
+	var some := Array(OS.get_cmdline_user_args()).filter(func(a: String) -> bool: return a in Planets.IDS)
+	for id: String in Planets.IDS if some.is_empty() else some:
 		var land := Surface.make(12, id)
 		land.set_detailed(Style.realistic)
 		var view: SurfaceView = SurfaceView.make(land)
@@ -41,6 +43,9 @@ func _run() -> void:
 		strips.append(picture)
 		view.queue_free()
 		await process_frame
+	if not some.is_empty():
+		quit()
+		return
 	# Random: a slice of each
 	var mixed := Image.create_empty(550, 295, false, Image.FORMAT_RGB8)
 	for y in 295:

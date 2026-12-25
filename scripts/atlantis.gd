@@ -223,6 +223,15 @@ func _starts_well(spot: Vector2) -> bool:
 	return true
 
 
+## Whoever crashes in a passage starts again before its nearer end.
+func start_near(at: Vector3) -> Transform3D:
+	var whole := at + shift()
+	var into := passage_at(_trench_at(whole), whole.z)
+	if into >= 0.0:
+		at.z += LONG - into + 340.0 if into > LONG * 0.5 else -into - 340.0
+	return super(at)
+
+
 func canyon_ahead(at: Vector3, heading: Vector3, distance: float) -> Vector3:
 	var out := super(at, heading, distance)
 	var whole := out + shift()

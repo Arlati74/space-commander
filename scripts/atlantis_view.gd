@@ -31,7 +31,7 @@ func _dress_up() -> void:
 	var wet := lit.duplicate()
 	wet.merge({"tone": Color(w.tone), "deep": Color(w.deep), "glow": 0.0, "shine": 0.5, "seen_below": 1.0}, true)
 	if Style.realistic:
-		wet.merge({"noise": noise, "shine": 0.85, "sun_light": Color(_look.real.sun), "sky_light": Color(_look.real.ambient), "horizon": Color(_look.real.air[1]), "zenith": Color(_look.real.air[0])}, true)
+		wet.merge({"noise": noise, "shine": 0.62, "tone": Color("7fe6d6"), "deep": Color("35bcbc"), "sun_light": Color(_look.real.sun), "sky_light": Color(_look.real.ambient) * 1.3, "horizon": Color(_look.real.air[1]), "zenith": Color(_look.real.air[0])}, true)
 	_layers = {
 		"water": _material(load("res://shaders/real_water.gdshader" if Style.realistic else "res://shaders/water.gdshader"), wet),
 		"glass": _material(load("res://shaders/tunnel.gdshader")),
@@ -187,6 +187,14 @@ func _build(job: Job) -> void:
 		_sea(job as Plating, part)
 
 
+## How much sun reaches a corner of the water.
+func _corner_sun(water: Deck, chunk: Vector2i, corner: Vector3) -> float:
+	var key := Vector2i(corner.round().x, corner.round().z)
+	if not water.suns.has(key):
+		water.suns[key] = _sunlit(Vector2(chunk) * SIDE, corner + Vector3(0, 0.5, 0))
+	return water.suns[key]
+
+
 func _top_face(deck: Deck, chunk: Vector2i, bends: PackedFloat32Array, x0: int, x1: int, z0: int, z1: int, y: float, sun: float, _trench: bool, _cross: bool) -> void:
 	const C := Surface.CELL
 	if y < 0.0: # under a ramp
@@ -204,6 +212,7 @@ func _top_face(deck: Deck, chunk: Vector2i, bends: PackedFloat32Array, x0: int, 
 		# UV.x is how deep it is, UV.y sets facets apart
 		var deep := 5.0 if y == Atlantis.WATER else 2.5
 		var parts := x1 - x0
+		var smooth := Style.realistic and z1 - z0 == 1 # no hard edges to the shade then
 		for n in parts: # triangles that zigzag
 			var p := a.lerp(b, float(n) / parts)
 			var q := a.lerp(b, float(n + 1) / parts)
@@ -212,10 +221,11 @@ func _top_face(deck: Deck, chunk: Vector2i, bends: PackedFloat32Array, x0: int, 
 			for tri: Array in ([[p, q, s], [q, r, s]] if (ix + n + iz) % 2 else [[p, q, r], [p, r, s]]):
 				facet = fposmod(facet + 0.377, 1.0)
 				for corner: Vector3 in tri:
+					var light := _corner_sun(into, chunk, corner) if smooth else sun
 					into.order.append(into.points.size())
 					into.points.append(corner)
 					into.normals.append(Vector3.UP)
-					into.colors.append(Color(1, 1, 1, sun))
+					into.colors.append(Color(1, 1, 1, light))
 					into.extra.append(Vector2(deep, facet))
 					into.more.append(Vector2.ZERO)
 		return

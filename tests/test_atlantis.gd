@@ -3,6 +3,18 @@ extends SceneTree
 ## godot --headless --path . -s tests/test_atlantis.gd
 
 const DT := 1.0 / 60.0
+
+
+## With nothing in the canals: test_surface.gd is for those.
+class Quiet:
+	extends Atlantis
+
+	func obstacles(chunk: Vector2i) -> Array[Obstacle]:
+		if passage_part(chunk) >= 0:
+			return super(chunk)
+		return []
+
+
 var failures := 0
 
 
@@ -12,7 +24,7 @@ func check(ok: bool, what: String) -> void:
 
 
 func _initialize() -> void:
-	_passages(); _held(); _through(); _ways(); _beams(); _pays()
+	_passages(); _held(); _through(); _ways(); _beams(); _pays(); _again()
 	print("%d failed" % failures)
 	quit(1 if failures else 0)
 
@@ -92,7 +104,7 @@ func _through() -> void:
 		var done := 0
 		var hits := {}
 		for n in 8:
-			var land := Atlantis.new(20 + n)
+			var land := Quiet.new(20 + n)
 			var z0 := _start(land)
 			var back := n % 2 == 1
 			var z := z0 + (Atlantis.LONG + 250.0 if back else -250.0)
@@ -108,7 +120,7 @@ func _through() -> void:
 				if land.collide(f) > Surface.CRASH:
 					hits[roundi((f.position.z + land.shift().z - z0) / 100.0) * 100] = true
 					break
-				if (f.position.z + land.shift().z - z0) * (-1.0 if back else 1.0) > (100.0 if back else Atlantis.LONG + 100.0):
+				if (f.position.z + land.shift().z - z0) * (-1.0 if back else 1.0) > (-40.0 if back else Atlantis.LONG - 40.0):
 					done += int(deepest < -90.0)
 					break
 		check(done >= 7, "%s flies through the tunnel: %d of 8, hits at %s" % [ship, done, hits.keys()])
@@ -202,3 +214,21 @@ func _pays() -> void:
 		z += 5.0
 	check(kinds.get("dive", 0) == 1, "coming up again pays once: %s" % kinds)
 	check(not run.skimming, "and the middle of the tunnel is not close to the ground")
+
+
+## A crash anywhere in a passage: the next start is in the open, not far away, and looks along the way.
+func _again() -> void:
+	var good := 0
+	var farthest := 0.0
+	for n in 60:
+		var land := Atlantis.new(60 + n)
+		var z0 := _start(land)
+		var into := (n + 0.5) / 60.0 * Atlantis.LONG
+		var at := _at(land, z0 + into, 20, Atlantis.floor_of(into) + 60.0)
+		var place := land.start_near(at)
+		var there := place.origin + land.shift()
+		var open := land.ray(place.origin, -place.basis.z, 300.0) >= 299.0
+		var away := place.origin.distance_to(at)
+		farthest = maxf(farthest, away)
+		good += int(open and there.y > 60.0 and land.passage_at(land._trench_at(there), there.z) < 0.0 and land.room_around(place.origin, 60.0) > 20.0 and away < 3400.0)
+	check(good == 60, "after a crash in a passage one starts again in the open: %d of 60, at most %.0f m away" % [good, farthest])

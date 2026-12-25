@@ -240,7 +240,7 @@ func _colossus() -> void:
 	_person(x, 20, 0, 190)
 	# The arm on the wall's side rests; the other one sweeps, low to high
 	_pipe(Vector3(x + side * 35.0, 160, 0), Vector3(x + side * 42.0, 95, -8), 11, MARBLE, 0.0, 9)
-	var how := _swing(Vector3(x - side * 34.0, 160, 0), Vector3.BACK, 0.75, rng.randf_range(0.7, 0.95), rng.randf() * TAU)
+	var how := _swing(Vector3(x - side * 34.0, 160, 0), Vector3.BACK, 0.75, rng.randf_range(0.5, 0.7), rng.randf() * TAU)
 	var hand := Vector3(x - side * 74.0, 118, -4)
 	_pipe(Vector3(x - side * 34.0, 160, 0), hand, 11, MARBLE, 0.0, 8).moving(how)
 	parts.append(Solid.ball(_spot(hand.x, hand.y, hand.z), 10.0).painted(GOLD).moving(how))
@@ -600,13 +600,13 @@ func _temple_gate(way: float) -> void:
 func _iris() -> void:
 	for n in 2:
 		var f := (n - 0.5) * 190.0
-		var how := _spin(Vector3(0, 0, f), Vector3.BACK, rng.randf_range(0.45, 0.7) * (1.0 if n else -1.0))
-		for k in 6: # bars side by side, as long as the round allows
-			var y := 10.0 + k * 12.0
+		var how := _spin(Vector3(0, 0, f), Vector3.BACK, rng.randf_range(0.3, 0.48) * (1.0 if n else -1.0))
+		for k in 5: # bars side by side, as long as the round allows
+			var y := 22.0 + k * 12.0
 			var half := sqrt(maxf(76.0 * 76.0 - (y + 5.0) * (y + 5.0), 0.0))
 			_box(0, y, f, Vector3(half, 5.8, 3.5), [BRONZE, GOLD][k % 2]).moving(how)
-		_box(0, 3.4, f, Vector3(76, 2.4, 5), GOLD).moving(how)
-		_light(0, 0.4, f, Vector3(74, 0.8, 4), CRYSTAL).moving(how)
+		_box(0, 15.4, f, Vector3(74, 2.4, 5), GOLD).moving(how)
+		_light(0, 12.4, f, Vector3(72, 0.8, 4), CRYSTAL).moving(how)
 		_ring(Vector3(0, 0, f), 78, 4, GOLD, 18)
 
 

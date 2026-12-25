@@ -6,6 +6,7 @@ Space duels with six degrees of freedom. Godot 4.8, no plugins.
 - Low flying over endless canyons and mountains on five planets, with arches, wrecks and other things to fly through, and a score for close calls
 - Races in low flying against friends or AIs: everyone earns points for daring, and whoever crashes or falls too far behind is out
 - The Death Star, also for low flying: endless trenches full of machines, with zones where turrets lock on and shoot
+- Atlantis, also for low flying: canals through a marble city full of moving machines, and glass tunnels along the bottom of the sea
 - Your pilot walks up and climbs aboard before a match (skip it with any button, or switch it off in settings)
 - Nine decals for each ship, in any three colors you like, and your own number on the hull
 - Two looks: low poly (the default) or realistic, switched on the title page or in settings
@@ -32,12 +33,13 @@ Picture and sound:
 - `skins.gd` the decals; `paint.gd` the colours to choose from, and how a decal takes them on; `liveries.gd` the shapes on each; `livery.gd` cuts them, and the player's number, into the hull
 - `ship_model.gd`, `mesh_kit.gd` meshes built in code; `space_view.gd` scenery (`map_view.gd` is the shared part); `effects.gd`; `sounds.gd`
 - `station.gd` the Death Star's trenches, walls and turret zones; `station_works.gd` what is built there; `turrets.gd` who shoots; `station_view.gd` draws it
+- `atlantis.gd` the drowned city, built on the Death Star's grid, and its passages under the sea; `atlantis_works.gd` its machines; `atlantis_view.gd` draws it
 - `surface_view.gd` draws the land for low flying in chunks, built on other threads
 - `boarding.gd` the opening scene; `pilot_figure.gd` the pilot, posed in code
 - `wreck.gd` what is left of a destroyed ship: its hull cut into burning pieces; `blaze.gd` fire and smoke
 - `style.gd` switches between the two looks; `real_surface_view.gd` and `shaders/real_*` draw the realistic one
 
-Tests (also `test_livery.gd`, `test_race.gd`, `test_low_run.gd`, `test_turrets.gd`, `test_surface.gd`, and `test_low.gd` with a display): `godot --headless --path . -s tests/test_flight.gd` and `tests/test_duel.gd`. `test_surface.gd -- PLANET real` tests the finer ground of the realistic look. With a display:
+Tests (also `test_livery.gd`, `test_race.gd`, `test_low_run.gd`, `test_turrets.gd`, `test_atlantis.gd`, `test_surface.gd`, and `test_low.gd` with a display): `godot --headless --path . -s tests/test_flight.gd` and `tests/test_duel.gd`. `test_surface.gd -- PLANET real` tests the finer ground of the realistic look. With a display:
 `-s tests/test_play.gd -- PICTURE_FOLDER` plays from the title page to the results, and
 `-s tests/test_controls.gd -- PICTURE_FOLDER` covers the controller, settings and rebinding, and
 `-s tests/test_style.gd -- PICTURE_FOLDER` switches looks everywhere, and
