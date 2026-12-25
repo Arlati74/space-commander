@@ -1,10 +1,12 @@
 {
-  "version": "0.44.1",
-  "url": "https://raw.githubusercontent.com/Arlati74/space-commander/a3bfce8226a5f02d10adcae8456ece6d0f7d8ea2/SpaceCommander.zip",
-  "size": 90342245,
-  "sha256": "10c9b9fd91262f6068fd4780c220ea1b0996048f343706c76ab99cf2503c6230",
+  "version": "0.45",
+  "url": "https://raw.githubusercontent.com/Arlati74/space-commander/35e3c3c3aa6f47bcd0e113148992088533609fe6/SpaceCommander.zip",
+  "size": 90342983,
+  "sha256": "dc007182cd2770a711b0dad703c1c789284fdd111202bc318e38307128269cf2",
   "notes": [
-    "Low Flying: tricks done during a barrel roll make the roll worth more, as a TRICK ROLL"
+    "Sunset Megacity: the turning billboards are smaller, so you can fly around, over or under them",
+    "Billboards and rockets now stand on the side strips of grass too, not only the middle",
+    "To play online together, everyone needs this version"
   ],
   "launcher": {
     "version": "2.1",
@@ -13,6 +15,12 @@
     "sha256": "2d94ed30f2aefc0408e9e2ef5821f35303fcaa150a75af0b18198dd572d160c0"
   },
   "history": [
+    {
+      "version": "0.44.1",
+      "notes": [
+        "Low Flying: tricks done during a barrel roll make the roll worth more, as a TRICK ROLL"
+      ]
+    },
     {
       "version": "0.44",
       "notes": [
@@ -229,15 +237,6 @@
       "version": "0.23.1",
       "notes": [
         "Death Star turrets now destroy any ship in three hits"
-      ]
-    },
-    {
-      "version": "0.23",
-      "notes": [
-        "Shots now hit exactly the ship you see: nose, wings, fins and guns",
-        "Crashes and near misses follow the real hull and wingtips too",
-        "Guns hit harder, so duels last as long as before",
-        "To play together, everyone needs 0.23"
       ]
     }
   ]
