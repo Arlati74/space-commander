@@ -32,6 +32,7 @@ var dropped: Array[int] = [] ## times out by falling behind
 var runs: Array[LowRun] = []
 var guards: Array[Turrets] = []
 var wilds := Wilds.new() ## for the player here: AIs know no way to outrun a blast
+var killer: Array[int] = [] ## who shot each down, or -1. Only in a Chase can that happen
 var _reports: Array[Array] = [] ## host: what guests said of their own end
 
 
@@ -50,6 +51,7 @@ func _init(on: Surface, everyone: Array[Fighter], own_seat: int, flown: Array[in
 		ahead.append(-1)
 		limit.append(gap)
 		fate.append("")
+		killer.append(-1)
 		total.append(0.0)
 		best.append(0.0)
 		crashes.append(0)
@@ -112,6 +114,7 @@ func place_fighters() -> void:
 		ahead[i] = -1
 		limit[i] = gap
 		fate[i] = ""
+		killer[i] = -1
 		runs[i].reset()
 		guards[i].reset()
 		if f.gone:
@@ -187,8 +190,8 @@ func _step_world(dt: float) -> void:
 		var f := fighters[i]
 		if not f.is_alive():
 			continue
-		if not here[i]: # on as it was, until there is word of it
-			f.flight.step(f.input, dt)
+		if not here[i]:
+			_step_stranger(i, dt)
 			continue
 		var from := f.flight.position
 		_step_fighter(i, dt)
@@ -197,10 +200,27 @@ func _step_world(dt: float) -> void:
 	if seat >= 0 and land is Cretaceous and phase == Phase.FIGHT:
 		for e in wilds.step(fighters[seat], land as Cretaceous, runs[seat], dt, shots, seat):
 			e.who = seat
+			if e.type == "trick":
+				reward(seat, e)
 			events.append(e)
 		if fighters[seat].is_alive():
-			points[seat] = runs[seat].score
+			_credit(seat)
 	_step_shots(dt)
+
+
+## A ship flown elsewhere goes on as it was, until there is word of it.
+func _step_stranger(i: int, dt: float) -> void:
+	fighters[i].flight.step(fighters[i].input, dt)
+
+
+## What daring flying is worth here.
+func _credit(i: int) -> void:
+	points[i] = runs[i].score
+
+
+## Someone flown here did a trick.
+func reward(_i: int, _trick: Dictionary) -> void:
+	pass
 
 
 func _earn(i: int, from: Vector3, dt: float) -> void:
@@ -208,7 +228,8 @@ func _earn(i: int, from: Vector3, dt: float) -> void:
 	for trick in runs[i].step(from, f.flight.position, land, f.stats.shape, dt, f.stats.cruise_speed, f.stats.boost_speed, Basis(f.flight.rotation)):
 		trick.merge({"type": "trick", "who": i})
 		events.append(trick)
-	points[i] = runs[i].score
+		reward(i, trick)
+	_credit(i)
 	if not land is Station or here[i] and i != seat: # the AIs know no way to dodge turrets
 		return
 	for e in guards[i].step(self, i, land as Station, dt):
@@ -224,7 +245,11 @@ func is_foe(_i: int, _other: int) -> bool:
 	return false
 
 
-func _strikes(_shot: Shot, _target: Fighter, _span: float, _dt: float) -> bool:
+func _strikes(shot: Shot, target: Fighter, span: float, dt: float) -> bool:
+	return _may_hit(shot, target) and super(shot, target, span, dt)
+
+
+func _may_hit(_shot: Shot, _target: Fighter) -> bool:
 	return false
 
 
@@ -246,7 +271,7 @@ func _lose(who: int, why: String) -> void:
 		dropped[who] += 1
 	elif why != "left":
 		crashes[who] += 1
-	events.append({"type": "destroyed", "who": who, "by": -1, "why": why})
+	events.append({"type": "destroyed", "who": who, "by": killer[who], "why": why})
 
 
 # Judging, on the host ------------------------------------------------------------------------
@@ -308,7 +333,7 @@ func _rank() -> void:
 
 
 ## A guest's word that their own ship is gone.
-func report(who: int, round_number: int, why: String, earned: float) -> void:
+func report(who: int, round_number: int, why: String, earned: float, _by := -1) -> void:
 	if round_number == round_index and why in ["crash", "shot"]:
 		_reports.append([who, why, earned])
 
@@ -464,8 +489,12 @@ func get_flight(b: StreamPeerBuffer, allowed: Callable) -> int:
 	f.shield = clampf(shield, 0.0, f.stats.shield)
 	f.input = input
 	if phase == Phase.FIGHT:
-		points[i] = clampf(earned, 0.0, 1e9)
+		_hear_points(i, clampf(earned, 0.0, 1e9))
 	return i
+
+
+func _hear_points(i: int, earned: float) -> void:
+	points[i] = earned
 
 
 ## Everything goes along when the world is moved under the ships.

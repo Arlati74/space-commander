@@ -257,12 +257,13 @@ func show_pick() -> void:
 	var had := _focused_key() if again else ""
 	_open("pick", false, _unpick)
 	var racing := Net.racing(net.lobby.mode)
+	var chase: bool = net.lobby.mode == "chase"
 	var stats := ShipStats.by_id(settings.ship)
 	var ready := _all_set
 	if between:
 		_heading(_round_title, _standing)
 	else:
-		_heading("GET READY" if not net.watching() else "SPECTATING", "%s: %s" % ["LOW FLYING RACE" if racing else "DUEL", "RANDOM MAP" if _place_title(net.lobby) == "RANDOM" else _place_title(net.lobby)])
+		_heading("GET READY" if not net.watching() else "SPECTATING", "%s: %s" % ["LOW FLYING CHASE" if chase else "LOW FLYING RACE" if racing else "DUEL", "RANDOM MAP" if _place_title(net.lobby) == "RANDOM" else _place_title(net.lobby)])
 	_clock = Ui.label("", 130, Ui.ORANGE, Ui.TITLE)
 	_clock.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	_clock.size.x = 300
@@ -283,7 +284,7 @@ func show_pick() -> void:
 		settings.ship = ShipStats.IDS[posmod(ShipStats.IDS.find(settings.ship) + way, ShipStats.IDS.size())]
 		show_pick.call_deferred())
 	rows.append(_keyed(ship, "ship"))
-	if not racing: # nothing to shoot at down there
+	if not racing or chase: # nothing to shoot at in a race
 		for i in stats.gun_slots.size():
 			var gun := OptionRow.new("GUN %d" % (i + 1), func() -> String: return Blaster.ALL[settings.guns[i]].name)
 			gun.stepped.connect(func(way: int) -> void:
@@ -331,11 +332,11 @@ func show_roster() -> void:
 	for child in _roster.get_children():
 		child.queue_free()
 	var y := 0.0
-	var solo: bool = net.lobby.mode == "solo"
+	var solo := Net.alone(net.lobby.mode)
 	var mine: int = maxi(net.me().get("team", 0), 0)
 	for side: int in [0] if solo else [mine, 1 - mine]:
 		var ours: bool = side == mine
-		_put(Ui.label("ALL RACERS" if solo else "TEAM %d" % (side + 1) if net.watching() else "YOUR TEAM" if ours else "ENEMY TEAM", 34, Ui.ORANGE if solo else Hud.FRIEND if ours else Ui.RED, Ui.TITLE), Vector2(-y * Ui.SLANT, y), _roster)
+		_put(Ui.label(("ALL PILOTS" if net.lobby.mode == "chase" else "ALL RACERS") if solo else "TEAM %d" % (side + 1) if net.watching() else "YOUR TEAM" if ours else "ENEMY TEAM", 34, Ui.ORANGE if solo else Hud.FRIEND if ours else Ui.RED, Ui.TITLE), Vector2(-y * Ui.SLANT, y), _roster)
 		y += 46
 		var seats: Array = net.players() if solo else net.team(side)
 		for n: int in net.lobby.size * (2 if solo else 1):
@@ -683,6 +684,7 @@ func show_results(won: bool, duel: Duel, me: int, online := false, prize := {}) 
 	var watched := me < 0
 	var ours := duel.fighters[me].team if not watched else 0
 	var solo := race != null and race.solo
+	var chase := duel as Chase
 	var order := range(duel.fighters.size())
 	if solo:
 		var walkover: bool = duel.score.max() < duel.wins # everyone else has left
@@ -691,10 +693,15 @@ func show_results(won: bool, duel: Duel, me: int, online := false, prize := {}) 
 				return duel.fighters[b].gone
 			return race.total[a] > race.total[b] if duel.score[a] == duel.score[b] else duel.score[a] > duel.score[b])
 	_put(Ui.label("MATCH OVER" if watched else "VICTORY" if won else "%s PLACE" % Hud.nth(order.find(me) + 1) if solo else "DEFEATED", 150, Ui.ORANGE if won else Ui.RED, Ui.TITLE), Vector2(110, 40))
-	_put(Ui.label("%s     %s TIME %s" % [("WON BY %s" % duel.fighters[order[0]].title.to_upper() if solo else _score_line(duel)) if watched else ("WON BY %s" % duel.fighters[order[0]].title.to_upper() if not won else "%d ROUNDS WON" % duel.score[me] if duel.score[me] != 1 else "1 ROUND WON") if solo else "%d - %d" % [duel.score[ours], duel.score[1 - ours]], "RACE" if race else "FIGHT", Hud.clock_text(duel.clock)], 48, Ui.WHITE, Ui.TITLE), Vector2(122, 212))
+	var story: String = ("WON BY %s" % duel.fighters[order[0]].title.to_upper() if solo else _score_line(duel)) if watched else ("WON BY %s" % duel.fighters[order[0]].title.to_upper() if not won else "%d ROUNDS WON" % duel.score[me] if duel.score[me] != 1 else "1 ROUND WON") if solo else "%d - %d" % [duel.score[ours], duel.score[1 - ours]]
+	if chase and not watched: # one round, so there are none to count
+		story = "%s ON THE RUN" % Hud.short_time(floori(race.total[me])) if won else "WON BY %s" % duel.fighters[order[0]].title.to_upper()
+	_put(Ui.label("%s     %s TIME %s" % [story, "CHASE" if chase else "RACE" if race else "FIGHT", Hud.clock_text(duel.clock)], 48, Ui.WHITE, Ui.TITLE), Vector2(122, 212))
 	var columns := {"KILLS": 620.0, "DEATHS": 770.0, "DAMAGE": 930.0, "ACCURACY": 1110.0}
 	if race:
 		columns = {"POINTS": 620.0, "ROUNDS WON" if solo else "BEST ROUND": 790.0, "CRASHES": 970.0, "LEFT BEHIND": 1110.0}
+	if chase:
+		columns = {"ON THE RUN": 620.0, "LONGEST RUN": 790.0, "TAKEDOWNS": 970.0, "LOST": 1130.0}
 	for title: String in columns:
 		_put(Ui.label(title, 27, Ui.DIM, Ui.STRONG), Vector2(columns[title], 300))
 	var y := 340.0
@@ -711,6 +718,8 @@ func show_results(won: bool, duel: Duel, me: int, online := false, prize := {}) 
 			var numbers := ["%d" % f.kills, "%d" % f.deaths, "%d" % roundi(f.damage_dealt), "%d%%" % roundi(_accuracy(f))]
 			if race:
 				numbers = ["%d" % roundi(race.total[i]), "%d" % (duel.score[i] if solo else roundi(race.best[i])), "%d" % race.crashes[i], "%d" % race.dropped[i]]
+			if chase:
+				numbers = [Hud.short_time(floori(race.total[i])), Hud.short_time(floori(race.best[i])), "%d" % f.kills, "%d" % race.crashes[i]]
 			for n in 4:
 				_put(Ui.label(numbers[n], 36, Ui.WHITE, Ui.STRONG), Vector2(columns.values()[n], y))
 			y += 46

@@ -5,6 +5,7 @@ Space duels with six degrees of freedom. Godot 4.8, no plugins.
 - Free flight and race courses on nine space maps, from a relay station to a shattered dome city, a warship in six pieces, a clockwork station whose rings turn around you, and twin black holes that pull in debris and ships
 - Low flying over endless canyons and mountains on five planets, with arches, wrecks and other things to fly through, and a score for close calls. There is gravity, which coupled flight makes up for by itself
 - Races in low flying against friends or AIs: everyone earns points for daring, and whoever crashes or falls too far behind is out, in teams or up to eight pilots each for themselves
+- Chases in low flying: one pilot flees and up to seven others hunt them. Whoever takes the runner down is on the run next, and the longest time on the run wins
 - The Death Star, also for low flying: endless trenches full of machines, with zones where turrets lock on and shoot
 - Atlantis, also for low flying: canals through a marble city full of moving machines, and glass tunnels along the bottom of the sea
 - Cretaceous, also for low flying: winding river gorges, lanes between giant conifers and glowing caves full of dinosaurs (the T. rex can be shot), with an asteroid that returns every few minutes and a blast to outrun
@@ -31,6 +32,7 @@ Rules (no nodes, so they can run on a server or in tests):
 - `surface.gd` the endless land for low flying; `planets.gd` shape and colours of each planet
 - `features.gd` picks the obstacles there; `rock_features.gd` and `landmarks.gd` make them out of `solid.gd` parts; `low_run.gd` scores the flying
 - `race.gd` races between players in low flying; `ai_racer.gd` flies for the AIs, with `canyon_pilot.gd` finding the way
+- `chase.gd` the chase, a race with guns: whose copy decides what, who is on the run and where pilots come back; `ai_chaser.gd` flees and hunts for the AIs
 - `scenery.gd` small things on the land that are not solid
 - `net.gd` lobbies and matches; `wire.gd` what is sent; `internet.gd` finds players by code and connects them through home routers, with `stun.gd`; `open_lobbies.gd` lists the lobbies anyone can join; `meeting/` is the small service they meet at
 - `online.gd` tells that service what the player is doing and hears who else is online; `online_list.gd` shows it on the title page, and `launcher/online.go` in the launcher
@@ -50,7 +52,7 @@ Picture and sound:
 - `wreck.gd` what is left of a destroyed ship: its hull cut into burning pieces; `blaze.gd` fire and smoke
 - `style.gd` switches between the two looks; `real_surface_view.gd` and `shaders/real_*` draw the realistic one
 
-Tests (also `test_livery.gd`, `test_race.gd`, `test_movers.gd`, `test_clockwork.gd`, `test_horizon.gd`, `test_low_run.gd`, `test_turrets.gd`, `test_atlantis.gd`, `test_megacity.gd`, `test_cretaceous.gd`, `test_surface.gd`, and `test_low.gd` with a display): `godot --headless --path . -s tests/test_flight.gd` and `tests/test_duel.gd`. `test_surface.gd -- PLANET real` tests the finer ground of the realistic look. With a display:
+Tests (also `test_livery.gd`, `test_race.gd`, `test_chase.gd`, `test_movers.gd`, `test_clockwork.gd`, `test_horizon.gd`, `test_low_run.gd`, `test_turrets.gd`, `test_atlantis.gd`, `test_megacity.gd`, `test_cretaceous.gd`, `test_surface.gd`, and `test_low.gd` with a display): `godot --headless --path . -s tests/test_flight.gd` and `tests/test_duel.gd`. `test_surface.gd -- PLANET real` tests the finer ground of the realistic look. With a display:
 `-s tests/test_play.gd -- PICTURE_FOLDER` plays from the title page to the results, and
 `-s tests/test_controls.gd -- PICTURE_FOLDER` covers the controller, settings and rebinding, and
 `-s tests/test_style.gd -- PICTURE_FOLDER` switches looks everywhere, and
@@ -58,7 +60,7 @@ Tests (also `test_livery.gd`, `test_race.gd`, `test_movers.gd`, `test_clockwork.
 `-s tests/test_boarding.gd -- PICTURE_FOLDER` plays the opening scene.
 Balance: `-s tests/balance.gd -- ships 1` (or `guns`, `skill`) lets the AI fight itself.
 Leaderboards: `tests/test_scores.gd`, against a copy of the service (its first lines explain how).
-LAN match between several copies: `tools/net_match.sh GODOT FOLDER` (add `MODE=race` in front for a race, or `MODE=solo` for a free-for-all). Internet match between two pretend homes: `tools/home_routers.sh`. Open lobbies: `tests/test_open_lobby.gd` (its first lines explain how).
+LAN match between several copies: `tools/net_match.sh GODOT FOLDER` (add `MODE=race` in front for a race, `MODE=solo` for a free-for-all, or `MODE=chase CHASE_SECONDS=60` for a chase). Internet match between two pretend homes: `tools/home_routers.sh`. Open lobbies: `tests/test_open_lobby.gd` (its first lines explain how).
 Menu pictures come from `tools/make_map_pictures.gd` and `tools/make_planet_pictures.gd` (add `-- real` for the realistic ones, and names of maps to redo only those).
 See all paint jobs side by side: `tools/make_skin_pictures.gd` (its first lines explain how).
 Textures come from `tools/make_textures.py`.

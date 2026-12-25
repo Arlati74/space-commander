@@ -4,6 +4,7 @@ extends SceneTree
 ## godot --path . -s tests/play_net.gd -- join NAME PORT [PICTURE_FOLDER]
 ## With CODE_FILE set, the host writes its join code there and guests use it.
 ## With MODE=race or MODE=solo they race in low flying, and GAP sets the points between them;
+## with MODE=chase one flees and the others hunt, for CHASE_SECONDS;
 ## with DIVE one team is out after five seconds, so that rounds end soon.
 ## Whoever finds every seat taken watches.
 ## tools/net_match.sh runs a set of them.
@@ -96,8 +97,10 @@ func _run() -> void:
 		await process_frame
 	print("FIGHT %s after %.1f s, seated %s" % [args[1], (Time.get_ticks_msec() - opened) / 1000.0, session.boarding == null])
 	var ai := AiPilot.new("ace", hash(args[1]))
-	var racer := AiRacer.new("pilot", session.land) if session.race else null
+	var racer := AiChaser.new("pilot", session.land) if session.chase else AiRacer.new("pilot", session.land) if session.race else null
 	session.fly = func(duel: Duel, dt: float) -> ShipInput: return racer.think(session.race, session.me) if racer else ai.think(duel, session.me, dt)
+	if hosting and session.chase and OS.has_environment("CHASE_SECONDS"):
+		session.chase.left = float(OS.get_environment("CHASE_SECONDS"))
 	var slips: Array[float] = []
 	var foes: Array[float] = []
 	var taken := 0
@@ -156,7 +159,10 @@ func _run() -> void:
 	if session.spectating():
 		print("WATCHED %s, %.0f m from %s" % [args[1], session.camera.position.distance_to(session.places[session.eye()].origin), session.mine().title])
 	print("SHIPS %s %s after %d breaks" % [args[1], d.fighters.map(func(f: Fighter) -> String: return f.stats.id), breaks])
-	if session.race:
+	if session.chase:
+		print("CHASE %s time %s longest %s takedowns %s lost %s" % [args[1], session.chase.total, session.chase.best, d.fighters.map(func(f: Fighter) -> int: return f.kills), session.chase.crashes])
+		racer.stop()
+	elif session.race:
 		print("RACE %s points %s best %s crashes %s left behind %s" % [args[1], session.race.total, session.race.best, session.race.crashes, session.race.dropped])
 		racer.stop()
 	if hosting:

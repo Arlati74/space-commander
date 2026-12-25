@@ -319,7 +319,7 @@ func add_shots(i: int, slot: int, count: int, from: Vector3, aim: Vector3, drift
 		var speed := shot.velocity.length()
 		shot.life = gun.range / gun.speed
 		# Most scenery never moves, so where the shot would hit it is worked out once.
-		var wall := arena.solids.ray(from, shot.velocity / speed, speed * shot.life)
+		var wall := _free_way(i, from, shot.velocity / speed, speed * shot.life)
 		shot.solid = wall < speed * shot.life
 		var swallowed := arena.well_ray(from, shot.velocity / speed, wall)
 		if swallowed < wall: # it vanishes without a spark
@@ -332,6 +332,11 @@ func add_shots(i: int, slot: int, count: int, from: Vector3, aim: Vector3, drift
 		if shot.life > 0.0:
 			shot.movers = arena.movers_along(shot.position, shot.velocity, shot.life)
 			shots.append(shot)
+
+
+## Metres a shot of this fighter can go before it meets something that never moves.
+func _free_way(_i: int, from: Vector3, way: Vector3, reach: float) -> float:
+	return arena.solids.ray(from, way, reach)
 
 
 ## A gun looks along its gimbal, and crosses the nose line at the target's distance.

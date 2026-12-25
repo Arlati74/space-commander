@@ -161,17 +161,17 @@ func _run() -> void:
 	await frames(4)
 	check(main.menu.page == "lobby" and net.watching(), "still a spectator in the lobby")
 
-	# AIs alone, and both kinds of race
+	# AIs alone, in every mode
 	for id: Net in [rex, ben]:
 		id.leave()
 	await until(func() -> bool: return net.lobby.members.size() == 1)
 	net.configure("fill", "pilot")
 	net.configure("wins", 1)
-	for mode: String in ["duel", "race", "solo"]:
+	for mode: String in ["duel", "race", "solo", "chase"]:
 		net.configure("mode", mode)
 		if mode != "duel":
 			net.configure("map", "mesa")
-		if mode == "solo":
+		if mode in ["solo", "chase"]:
 			net.configure("size", 2)
 		net.start_match()
 		await until(func() -> bool: return session.running and session.duel.phase == Duel.Phase.FIGHT, 25.0)
@@ -180,7 +180,9 @@ func _run() -> void:
 		await save("w_" + mode)
 		for f in session.duel.fighters:
 			if f.team > 0:
-				if session.race:
+				if session.chase: # there everyone comes back, so the clock ends it
+					session.chase.left = 0.0
+				elif session.race:
 					session.race._lose(session.duel.fighters.find(f), "crash")
 				else:
 					f.hull = 0.0

@@ -104,7 +104,7 @@ func _activity() -> Array:
 	if session.duel == null:
 		return [("open" if net.lobby.get("open") == true else "lobby") if net.in_lobby() else "menu", "", looking]
 	var place := Planets.title(session.land.planet) if session.land else Maps.title(world.arena.map)
-	var what := ("race" if session.race else "duel") if session.online else ("low" if session.land else "free") if session.duel.practice else "ai"
+	var what := ("chase" if session.chase else "race" if session.race else "duel") if session.online else ("low" if session.land else "free") if session.duel.practice else "ai"
 	return ["watch" if session.spectating() else what, place, looking]
 
 

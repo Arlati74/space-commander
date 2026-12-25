@@ -36,6 +36,7 @@ var lap := -1.0
 var land: Surface ## when flying low over a planet, else null
 var run := 0.0 ## metres flown low since the last crash
 var race: Race ## the same as `duel` while racing low, else null
+var chase: Chase ## the same as `race` when one is on the run, else null
 var low := LowRun.new() ## points for daring, while flying low
 var turrets := Turrets.new() ## what shoots at whoever flies low over the battle station
 var wilds := Wilds.new() ## what the Cretaceous does to whoever flies there
@@ -82,9 +83,12 @@ func _init(game_settings: GameSettings, maps: World, eye: Camera3D, sound: Sound
 	net.player_left.connect(func(id: int) -> void:
 		if duel and online and _ids.has(id):
 			_leavers.append(_ids.find(id)))
-	net.pilot_lost.connect(func(id: int, round_number: int, why: String, points: float) -> void:
+	net.pilot_lost.connect(func(id: int, round_number: int, why: String, points: float, by: int) -> void:
 		if race and race.judge and _ids.has(id):
-			race.report(_ids.find(id), round_number, why, points))
+			race.report(_ids.find(id), round_number, why, points, by))
+	net.shots_hit.connect(func(id: int, hits: Variant) -> void:
+		if chase and chase.judge and _ids.has(id):
+			chase.hear_claims(_ids.find(id), hits))
 
 
 func set_hud(hud: Hud) -> void:
@@ -159,7 +163,7 @@ func begin_online(spec: Dictionary) -> void:
 		if who.id == net.my_id:
 			seat = i
 		elif who.id == 0 and net.is_host():
-			_ais[i] = AiRacer.new(spec.fill, land) if racing else AiPilot.new(spec.fill, randi() % 100000)
+			_ais[i] = AiChaser.new(spec.fill, land) if spec.mode == "chase" else AiRacer.new(spec.fill, land) if racing else AiPilot.new(spec.fill, randi() % 100000)
 		if racing:
 			everyone[i].retune(Surface.tuned(who.ship))
 	var match_up: Duel
@@ -168,7 +172,11 @@ func begin_online(spec: Dictionary) -> void:
 		if seat >= 0:
 			flown.append(seat)
 		flown.append_array(_ais.keys())
-		race = Race.new(land, everyone, seat, flown, net.is_host(), spec.gap, spec.mode == "solo")
+		if spec.mode == "chase":
+			chase = Chase.new(land, everyone, seat, flown, net.is_host(), spec.minutes, spec.first)
+			race = chase
+		else:
+			race = Race.new(land, everyone, seat, flown, net.is_host(), spec.gap, spec.mode == "solo")
 		match_up = race
 		if seat >= 0:
 			low = race.runs[seat]
@@ -233,6 +241,7 @@ static func _skin_of(f: Fighter) -> Dictionary:
 func end() -> void:
 	if race: # its points are not a record of low flying alone
 		race = null
+		chase = null
 		low = LowRun.new()
 		turrets = Turrets.new()
 		wilds = Wilds.new()
@@ -463,6 +472,8 @@ func _step_race(dt: float) -> void:
 	else:
 		race.follow(dt)
 		net.tell_flight(race)
+		if chase:
+			net.tell_hits(chase)
 	for event in race.events:
 		_show_event(event)
 		if not running:
@@ -732,7 +743,7 @@ func _show_event(e: Dictionary) -> void:
 			_hud.shout("%d" % e.left)
 			sounds.play("count")
 		"go":
-			_hud.shout("GO" if race else "FIGHT", Ui.ORANGE)
+			_hud.shout(("RUN" if chase.runner == me else "HUNT") if chase and me >= 0 else "GO" if race else "FIGHT", Ui.ORANGE)
 			sounds.play("go")
 		"shot":
 			_models[e.who].show_shot(e.slot)
@@ -740,6 +751,15 @@ func _show_event(e: Dictionary) -> void:
 			sounds.play(e.gun, away, randf_range(0.94, 1.06))
 		"hit":
 			_show_hit(e)
+		"struck":
+			e.at = duel.fighters[e.who].flight.position + e.off
+			_show_hit(e)
+		"runner":
+			_tell_runner(e.who)
+		"loose":
+			_hud.toast("NOBODY IS ON THE RUN", Ui.WHITE, 2.5)
+		"respawn":
+			_show_return(e.who)
 		"lock":
 			if e.who == me:
 				_hud.lock_changed(e.on)
@@ -776,7 +796,9 @@ func _show_event(e: Dictionary) -> void:
 			_tell_loss(e.who, e.by, e.get("swallowed") == true)
 			if e.get("swallowed") and e.who == me:
 				_hud.toast("SWALLOWED BY THE BLACK HOLE", Ui.RED, WRECK_WATCH)
-			if race:
+			if chase:
+				_tell_fate_in_chase(e.who, e.by)
+			elif race:
 				_tell_fate(e.who)
 			elif land:
 				low.crash()
@@ -818,15 +840,19 @@ func _show_event(e: Dictionary) -> void:
 			sounds.play("explosion", ear.distance_to(e.at) * 0.4, 0.8 if e.port else 1.1)
 			var prize := low.prize(("getaway" if land is Megacity else "crystal" if land is Atlantis else "port") if e.port else "turret", e.points, mine().flight.velocity.length())
 			_hud.trick(prize.kind, prize.points, prize.combo, prize.rush)
+			if chase:
+				chase.reward(me, prize)
 			sounds.play("combo", 0.0, 1.5 if e.port else 1.2)
 		"round_over":
+			if chase and e.get("early") == true:
+				_hud.toast("NOBODY CAN CATCH UP ANY MORE", Ui.WHITE, 3.0)
 			if me < 0:
 				_hud.shout(("DEAD HEAT" if race else "DOUBLE KILL") if e.winner < 0 else "%s WINS" % side_name(e.winner), Ui.WHITE if e.winner < 0 else Ui.ORANGE, 2.6)
 				return
 			var won: bool = e.winner == mine().team
-			_hud.shout(("DEAD HEAT" if race else "DOUBLE KILL") if e.winner < 0 else "ROUND WON" if won else "ROUND LOST", Ui.WHITE if e.winner < 0 else Ui.ORANGE if won else Ui.RED, 2.6)
+			_hud.shout(("DEAD HEAT" if race else "DOUBLE KILL") if e.winner < 0 else ("CHASE WON" if won else "CHASE OVER") if chase else "ROUND WON" if won else "ROUND LOST", Ui.WHITE if e.winner < 0 else Ui.ORANGE if won else Ui.RED, 2.6)
 			if race and race.solo and e.winner >= 0 and not won:
-				_hud.feed("%s WINS THE ROUND" % duel.fighters[e.winner].title.to_upper(), Ui.ORANGE)
+				_hud.feed("%s WINS%s" % [duel.fighters[e.winner].title.to_upper(), "" if chase else " THE ROUND"], Ui.ORANGE)
 		"finished":
 			running = false
 			sounds.set_engine(false)
@@ -853,6 +879,50 @@ func _show_asteroid(what: String) -> void:
 			_shake = 1.6
 		"clear":
 			_hud.toast("THE LAND IS GREEN AGAIN", Ui.ICE, 2.5)
+
+
+## Someone new is on the run.
+func _tell_runner(who: int) -> void:
+	if who == me:
+		_hud.shout("RUN", Ui.ORANGE, 1.4)
+		_hud.toast("THEY ARE COMING FOR YOU", Ui.ORANGE, 2.5)
+		sounds.play("alarm")
+		controls.rumble(0.6, 0.4, 0.4)
+	else:
+		_hud.toast("%s IS ON THE RUN" % duel.fighters[who].title.to_upper(), Ui.ORANGE, 2.5)
+		sounds.play("go")
+
+
+## A pilot is back in the chase, somewhere else.
+func _show_return(who: int) -> void:
+	_slips[who] = Vector3.ZERO
+	_twists[who] = Quaternion.IDENTITY
+	_old[who] = _place(who)
+	places[who] = _old[who]
+	if who != me:
+		return
+	_old_aims.clear()
+	_wreck = null
+	crash_age = -1.0
+	watching = -1
+	_shake = 0.0
+	_chase_rotation = mine().flight.rotation
+	_free_look = Vector2.ZERO
+	pilot.reset()
+	if chase.runner != me:
+		_hud.toast("BACK IN THE HUNT", Ui.ICE, 1.6)
+
+
+func _tell_fate_in_chase(who: int, by: int) -> void:
+	var lost := duel.fighters[who].title.to_upper()
+	if who == me:
+		_hud.toast("SHOT DOWN BY %s" % duel.fighters[by].title.to_upper() if by >= 0 else "SHOT DOWN" if race.fate[who] == "shot" else "YOU CRASHED", Ui.RED, WRECK_WATCH)
+	elif by == me:
+		_hud.feed("YOU TOOK DOWN %s" % lost, Ui.ORANGE)
+	elif by >= 0:
+		_hud.feed("%s  >  %s" % [duel.fighters[by].title.to_upper(), lost], Ui.ICE)
+	else:
+		_hud.feed({"crash": "%s CRASHED", "shot": "%s WAS SHOT DOWN"}.get(race.fate[who], "%s IS OUT") % lost, Ui.ICE)
 
 
 ## Why someone is out of a race.
