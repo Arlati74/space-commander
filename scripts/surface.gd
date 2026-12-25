@@ -689,7 +689,7 @@ func _collide_things(ship: FlightModel, start: Vector3) -> float:
 		if ship.position.distance_squared_to(foot) > (o.reach + near_by) * (o.reach + near_by):
 			continue
 		for part in o.parts:
-			if part.hard and part.gap(ship.position - foot).w < near_by:
+			if part.hard and not part.dead() and part.gap(ship.position - foot).w < near_by:
 				impact = maxf(impact, _press(ship, start, func(p: Vector3) -> Vector4: return part.gap(p - foot)))
 	return impact
 
@@ -741,7 +741,7 @@ func _ray_things(from: Vector3, direction: Vector3, reach: float) -> float:
 			if (foot + direction * pass_by).length() > o.reach:
 				continue
 			for part in o.parts:
-				if not part.hard:
+				if not part.hard or part.dead():
 					continue
 				var t := maxf(pass_by - o.reach, 0.0)
 				var end := minf(pass_by + o.reach, reach)

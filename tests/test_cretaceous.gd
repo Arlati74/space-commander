@@ -16,7 +16,7 @@ func _initialize() -> void:
 	# Each part can be asked for alone, so that they can run side by side.
 	var only := OS.get_cmdline_user_args()
 	if only.is_empty() or "rules" in only:
-		_rounds(); _begin(); _shelter(); _forgiven(); _rex(); _hunt(); _geyser(); _shores()
+		_rounds(); _afresh(); _begin(); _shelter(); _forgiven(); _rex(); _hunt(); _far_shot(); _geyser(); _shores()
 	for ship in ShipStats.IDS:
 		if only.is_empty() or ship in only:
 			_chase(ship)
@@ -34,6 +34,24 @@ func _set_up(seed_value: int, ship := "kestrel") -> Array:
 	pilot.reset(land.spawn)
 	pilot.flight.velocity = pilot.flight.forward() * 250.0
 	return [land, pilot]
+
+
+## A run that ends in burnt land leaves nothing of it to the next one.
+func _afresh() -> void:
+	var set_up := _set_up(3)
+	var land: Cretaceous = set_up[0]
+	var pilot: Fighter = set_up[1]
+	var run := LowRun.new()
+	var wilds := Wilds.new()
+	land.impact.phase = Impact.Phase.CHASE
+	land.impact.time = Impact.SECONDS[Impact.Phase.CHASE]
+	for t in 60 * 5:
+		wilds.step(pilot, land, run, DT)
+	var before := land.impact.gloom
+	wilds.reset(land)
+	var now := land.impact
+	check(before > 0.5 and now.gloom == 0.0 and now.burnt == 0.0 and now.phase == Impact.Phase.CALM, "after a crash the sky is clear again: gloom %.1f, then %.1f" % [before, now.gloom])
+	check(absf(Impact.SECONDS[Impact.Phase.CALM] - now.time - Impact.FIRST) < 0.1, "and the asteroid starts over")
 
 
 ## The asteroid comes back for as long as one flies, and never harms the ship.
@@ -203,6 +221,42 @@ func _hunt() -> void:
 		check(lying.y < 45.0, "and falls over: its body is at %.0f m" % lying.y)
 		wilds.reset(land)
 		check(not body.dead(), "and it is back in the next run")
+
+
+## A hit counts however far ahead of the ship the T. rex still is.
+func _far_shot() -> void:
+	var found := _find("rex")
+	var land: Cretaceous = found[0]
+	var o: Surface.Obstacle = found[1]
+	Solid.clock = 100.0
+	o.alarm.at = INF
+	o.alarm.fell = INF
+	land._near.clear() # of the land as it was before `_find` changed it
+	for far: float in [300.0, 900.0, 1400.0, 2000.0]:
+		var pilot := Fighter.new("kestrel", ["pulse"] as Array[String], 0, "A")
+		pilot.reset(land.spawn)
+		var middle := Vector3.ZERO
+		for part in o.parts:
+			if part.hard and part.motion:
+				middle = o.at - land.shift() + (part.a + part.b) / 2.0
+				break
+		var way := (Vector3(0.6, 0, 0.8) + Vector3.DOWN * 0.1).normalized()
+		pilot.flight.position = middle - way * far
+		var shot := Duel.Shot.new()
+		shot.owner = 0
+		shot.gun = "pulse"
+		shot.position = middle - way * 60.0
+		shot.velocity = way * 1200.0
+		shot.life = 60.0 / 1200.0
+		var wilds := Wilds.new()
+		var kinds := PackedStringArray()
+		for t in 3:
+			for e in wilds.step(pilot, land, LowRun.new(), DT, [shot] as Array[Duel.Shot], 0):
+				kinds.append(e.type)
+			shot.position += shot.velocity * DT
+			shot.life -= DT
+		check("felled" in kinds, "a hit from %.0f m away brings it down" % far)
+		wilds.reset(land)
 
 
 ## Hitting something while the blast is behind the ship only lets the blast get there.

@@ -5,7 +5,7 @@ extends RefCounted
 
 ## How a moving part goes. Parts that move as one share it.
 class Motion:
-	const FALL_SECONDS := 1.1
+	const FALL_SECONDS := 0.55 ## quick, so that it is seen to be dead before the ship has gone by
 	var drift := Vector3.ZERO ## it slides this far to both sides of its place
 	var pace := 1.0 ## how fast: a full turn there and back takes TAU / pace seconds
 	var phase := 0.0
@@ -30,6 +30,8 @@ class Motion:
 	var release := 1.0 ## and to go back
 	var topple := Vector3.ZERO ## the line it falls over about, through `hub`, once shot dead
 	var lift := 0.0 ## metres it comes to lie above its feet
+	var dies: Alarm ## what it belongs to: once that is shot dead it hangs still and folds by `droop` more
+	var droop := 0.0 ## radians
 	var tremble := 0.0 ## radians it shakes by meanwhile
 	var lively := false ## too small to be seen moving from far away
 	var _time := NAN ## when `_pose` was
@@ -42,7 +44,7 @@ class Motion:
 	## The other way: from a place to where it would be on the part at rest. Asked many
 	## times over for the same moment, by one thread for each land.
 	func _undo(time: float) -> void:
-		if time != _time or alarm or glide != Vector3.ZERO:
+		if time != _time or alarm or dies or glide != Vector3.ZERO:
 			_pose = pose(time)
 			_back = _pose.affine_inverse()
 			_time = time
@@ -72,7 +74,10 @@ class Motion:
 			var turned := Basis(axle, fposmod(time * spin + phase, TAU))
 			return Transform3D(turned, hub - turned * hub)
 		if swing != 0.0:
-			var turned := Basis(axle, swing * sin(time * pace + phase))
+			var turn := swing * sin(time * pace + phase)
+			if dies and time > dies.fell:
+				turn = lerpf(swing * sin(dies.fell * pace + phase), droop, smoothstep(0.0, FALL_SECONDS, time - dies.fell))
+			var turned := Basis(axle, turn)
 			return Transform3D(turned, hub - turned * hub)
 		if path:
 			return _on_path(fposmod((time * pace + phase) / TAU, 1.0) * (path.size() - 1))
@@ -245,7 +250,7 @@ func gap(p: Vector3) -> Vector4:
 
 ## Shot dead: nothing to run into any more.
 func dead() -> bool:
-	return motion != null and motion.alarm != null and motion.alarm.fell <= clock
+	return motion != null and (motion.alarm != null and motion.alarm.fell <= clock or motion.dies != null and motion.dies.fell <= clock)
 
 
 ## The same at another time, for who has to plan ahead.

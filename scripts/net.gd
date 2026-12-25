@@ -23,7 +23,7 @@ signal shots_hit(id: int, hits: Variant) ## host: what a guest says they have hi
 
 enum Role { NONE, JOINING, GUEST, HOST }
 
-const VERSION := 23 ## raise when older games can no longer play along
+const VERSION := 24 ## raise when older games can no longer play along
 const ASK_PORTS: Array[int] = [47801, 47802, 47803, 47804]
 const GAME_PORTS: Array[int] = [47820, 47821, 47822, 47823]
 const ASK := "SPACE COMMANDER?"
