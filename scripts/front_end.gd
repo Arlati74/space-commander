@@ -352,8 +352,9 @@ func show_maps(back: Callable, go: Callable, planets := false) -> void:
 	var ids: Array[String] = [Planets.RANDOM if planets else "random"]
 	ids.append_array(Planets.IDS if planets else Maps.IDS)
 	var tiles: Array[Button] = []
-	var across := 3 if ids.size() <= 6 else 4 # two rows
-	var wide := 550.0 if across == 3 else 414.0
+	var across := 3 if ids.size() <= 6 else 4 if ids.size() <= 8 else 5 # two rows
+	var wide: float = {3: 550.0, 4: 414.0, 5: 328.0}[across]
+	var tall: float = {3: 254.0, 4: 222.0, 5: 174.0}[across] # of the picture
 	for i in ids.size():
 		var id := ids[i]
 		var known := all.has(id)
@@ -363,10 +364,10 @@ func show_maps(back: Callable, go: Callable, planets := false) -> void:
 		note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		note.size = Vector2(wide - (50 if across == 3 else 70), 60)
 		note.add_theme_constant_override("line_spacing", -4)
-		_put(note, Vector2(12, 312 if across == 3 else 286), tile)
+		_put(note, Vector2(12, 312 if across == 3 else tall + 64), tile)
 		_tint_on_focus(tile, note, Ui.ICE)
-		tile.get_child(1).position.y = 262 if across == 3 else 232
-		tile.get_child(0).size.y = 254 if across == 3 else 222
+		tile.get_child(1).position.y = tall + (8 if across == 3 else 10)
+		tile.get_child(0).size.y = tall
 		tile.pressed.connect(go.bind(id))
 		tiles.append(tile)
 	for i in tiles.size():
