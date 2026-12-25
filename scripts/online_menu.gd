@@ -162,7 +162,7 @@ func show_lobbies(problem := "") -> void:
 		var b := _button("", Vector2(620 - i * 16, 250 + i * 104), Vector2(1180, 92), func() -> void: _enter(l))
 		_keyed(b, "lobby %d" % l.uid)
 		var state := "OTHER GAME VERSION" if not same else "IN A MATCH" if l.playing else "FULL" if l.players >= l.size * 2 else ""
-		for part: Array in [[l.name.to_upper(), 40, 28, Ui.WHITE], ["%dV%d" % [l.size, l.size], 36, 560, Ui.ICE], [_place_title(l), 30, 650, Ui.ICE],
+		for part: Array in [[l.name.to_upper(), 40, 28, Ui.WHITE], ["SOLO" if l.mode == "solo" else "%dV%d" % [l.size, l.size], 36, 560, Ui.ICE], [_place_title(l), 30, 650, Ui.ICE],
 				["%d / %d" % [l.players, l.size * 2], 36, 860, Ui.WHITE], ["PASSWORD" if l.locked else "OPEN", 30, 960, Ui.ORANGE if l.locked else Ui.ICE]]:
 			var text := Ui.label(part[0], part[1], part[3], Ui.STRONG)
 			_put(text, Vector2(part[2], 46 - part[1] * 0.62), b)
@@ -171,7 +171,7 @@ func show_lobbies(problem := "") -> void:
 			var far := Ui.label("ONLINE", 20, Hud.FRIEND, Ui.STRONG)
 			_put(far, Vector2(28, 62), b)
 			_tint_on_focus(b, far, Hud.FRIEND)
-		if l.mode == "race":
+		if Net.racing(l.mode):
 			var what := Ui.label("LOW FLYING RACE", 20, Ui.ORANGE, Ui.STRONG)
 			_put(what, Vector2(640, 60), b)
 			_tint_on_focus(b, what, Ui.ORANGE)
@@ -281,7 +281,8 @@ func show_lobby() -> void:
 
 	# Settings, which only the host can change
 	var picture := TextureRect.new()
-	var racing: bool = l.mode == "race"
+	var racing := Net.racing(l.mode)
+	var solo: bool = l.mode == "solo"
 	picture.texture = Planets.picture(l.map, settings.realistic) if racing else Maps.picture(l.map, settings.realistic)
 	picture.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	picture.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
@@ -291,8 +292,8 @@ func show_lobby() -> void:
 	maps.append_array(Planets.IDS if racing else Maps.IDS)
 	var fills := {"empty": "LEFT EMPTY", "cadet": "CADET AI", "rookie": "ROOKIE AI", "pilot": "PILOT AI", "ace": "ACE AI"}
 	var rows := [
-		["mode", "MODE", "RACE" if racing else "DUEL", func(w: int) -> void: net.configure("mode", step.call(Net.MODES, l.mode, w))],
-		["size", "TEAMS", "%dV%d" % [l.size, l.size], func(w: int) -> void: net.configure("size", step.call([1, 2, 3, 4], l.size, w))],
+		["mode", "MODE", {"duel": "DUEL", "race": "TEAM RACE", "solo": "FREE FOR ALL RACE"}[l.mode], func(w: int) -> void: net.configure("mode", step.call(Net.MODES, l.mode, w))],
+		["size", "RACERS" if solo else "TEAMS", "%d" % (l.size * 2) if solo else "%dV%d" % [l.size, l.size], func(w: int) -> void: net.configure("size", step.call([1, 2, 3, 4], l.size, w))],
 		["map", "PLANET" if racing else "MAP", _place_title(l), func(w: int) -> void: net.configure("map", step.call(maps, l.map, w))],
 		["wins", "ROUNDS TO WIN", "%d" % l.wins, func(w: int) -> void: net.configure("wins", step.call(MATCH_WINS, l.wins, w))],
 		["fill", "EMPTY SEATS", fills[l.fill], func(w: int) -> void: net.configure("fill", step.call(Net.FILLS, l.fill, w))],
@@ -330,8 +331,11 @@ func show_lobby() -> void:
 	for side in 2:
 		var x := 850.0 + side * 500.0
 		var color := Hud.FRIEND if net.me().get("team") == side else Ui.RED
-		_put(Ui.label("YOUR TEAM" if net.me().get("team") == side else "ENEMY TEAM", 44, color, Ui.TITLE), Vector2(x, 222))
-		var seats: Array = net.team(side)
+		if not solo:
+			_put(Ui.label("YOUR TEAM" if net.me().get("team") == side else "ENEMY TEAM", 44, color, Ui.TITLE), Vector2(x, 222))
+		elif side == 0:
+			_put(Ui.label("EVERYONE FOR THEMSELVES", 44, Ui.ORANGE, Ui.TITLE), Vector2(x, 222))
+		var seats: Array = l.members.slice(side * l.size) if solo else net.team(side)
 		for n in l.size:
 			var card := Panel.new()
 			card.mouse_filter = MOUSE_FILTER_IGNORE
@@ -352,7 +356,7 @@ func show_lobby() -> void:
 				_put(Ui.label("HOST", 24, Ui.DIM, Ui.STRONG), Vector2(390, 14), card)
 
 	if racing:
-		_put(Ui.label("SCORE FOR DARING FLYING. CRASH, OR FALL TOO FAR BEHIND, AND YOU ARE OUT", 26, Ui.ICE, Ui.STRONG), Vector2(850, 780))
+		_put(Ui.label("SCORE FOR DARING FLYING. CRASH, OR FALL TOO FAR BEHIND %s, AND YOU ARE OUT" % ("THE RACER AHEAD" if solo else "THE OTHERS"), 26, Ui.ICE, Ui.STRONG), Vector2(850, 780))
 	var why := net.not_ready()
 	var first: Button
 	if hosting:
@@ -366,9 +370,10 @@ func show_lobby() -> void:
 	var ship := _keyed(_button("CHANGE SHIP", Vector2(850, 850), Vector2(330, 84), func() -> void:
 		net.update_me(settings.player(), true)
 		choose_ship("lobby")), "ship")
-	var actions: Array[Button] = [ship,
-		_keyed(_button("SWITCH TEAM", Vector2(1195, 850), Vector2(330, 84), net.switch_team), "switch"),
-		_keyed(_button("LEAVE", Vector2(1540, 850), Vector2(270, 84), _ask_leave), "leave")]
+	var actions: Array[Button] = [ship]
+	if not solo:
+		actions.append(_keyed(_button("SWITCH TEAM", Vector2(1195, 850), Vector2(330, 84), net.switch_team), "switch"))
+	actions.append(_keyed(_button("LEAVE", Vector2(1195 if solo else 1540, 850), Vector2(270, 84), _ask_leave), "leave"))
 	if first and why == "":
 		actions.push_front(first)
 	_join_groups(options, actions)
@@ -401,7 +406,7 @@ func _join_groups(options: Array[Button], actions: Array[Button]) -> void:
 
 
 static func _place_title(l: Dictionary) -> String:
-	return Planets.title(l.map) if l.mode == "race" else Maps.title(l.map)
+	return Planets.title(l.map) if Net.racing(l.mode) else Maps.title(l.map)
 
 
 ## Shows for a moment that it worked, and then the code again.

@@ -3,7 +3,7 @@ extends SceneTree
 ## godot --path . -s tests/play_net.gd -- host NAME SIZE FILL PLAYERS [PICTURE_FOLDER]
 ## godot --path . -s tests/play_net.gd -- join NAME PORT [PICTURE_FOLDER]
 ## With CODE_FILE set, the host writes its join code there and guests use it.
-## With MODE=race they race in low flying, and GAP sets the points between them;
+## With MODE=race or MODE=solo they race in low flying, and GAP sets the points between them;
 ## with DIVE one team crashes on purpose, so that rounds end soon.
 ## tools/net_match.sh runs a set of them.
 
@@ -35,6 +35,7 @@ func _run() -> void:
 		net.configure("wins", int(OS.get_environment("WINS")) if OS.has_environment("WINS") else 1)
 		if OS.has_environment("MODE"):
 			net.configure("mode", OS.get_environment("MODE"))
+			net.configure("size", int(args[2])) # a solo race has twice as many seats
 		if OS.has_environment("GAP"):
 			net.configure("gap", int(OS.get_environment("GAP")))
 		if OS.has_environment("MAP"):
@@ -108,7 +109,7 @@ func _run() -> void:
 		await physics_frame
 		if session.duel == null:
 			break
-		if diving and session.race and session.race.phase == Duel.Phase.FIGHT and session.mine().team == 1:
+		if diving and session.race and session.race.phase == Duel.Phase.FIGHT and session.mine().team == 1: # in a solo race this is one player
 			dive += 1
 			if dive > 60 * 5: # five seconds into every round
 				dive = 0

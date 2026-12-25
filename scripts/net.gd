@@ -22,12 +22,12 @@ signal pilot_lost(id: int, round_number: int, why: String, points: float) ## hos
 
 enum Role { NONE, JOINING, GUEST, HOST }
 
-const VERSION := 14 ## raise when older games can no longer play along
+const VERSION := 15 ## raise when older games can no longer play along
 const ASK_PORTS: Array[int] = [47801, 47802, 47803, 47804]
 const GAME_PORTS: Array[int] = [47820, 47821, 47822, 47823]
 const ASK := "SPACE COMMANDER?"
 const MAX_TEAM := 4
-const MODES: Array[String] = ["duel", "race"]
+const MODES: Array[String] = ["duel", "race", "solo"] ## solo is a race of everyone for themselves, with twice `size` seats
 const FILLS: Array[String] = ["empty", "cadet", "rookie", "pilot", "ace"]
 const JOIN_SECONDS := 6.0
 const CODE_SECONDS := 24.0 ## with a code there is more to try
@@ -92,6 +92,7 @@ var _state: PackedByteArray ## guest: newest state not yet used
 var _state_tick := -1
 var _tick := 0 ## host: steps shared so far, over all matches
 var _shots: Array[Dictionary] = []
+var _team_size := 1 ## host: to go back to after a solo race
 var _flights := {} ## in a race: sender -> [number, packet], the newest not yet used
 var _flight_heard := {} ## and the number of the last one
 
@@ -407,11 +408,17 @@ func configure(key: String, value: Variant) -> void:
 		return
 	if key == "size":
 		value = maxi(clampi(value, 1, MAX_TEAM), ceili(lobby.members.size() / 2.0))
+	var before: Variant = lobby[key]
 	lobby[key] = value
 	if key == "mode":
-		lobby.map = Planets.RANDOM if value == "race" else "random"
-	if key == "size":
-		_even_out()
+		if racing(value) != racing(before):
+			lobby.map = Planets.RANDOM if racing(value) else "random"
+		if value == "solo" and before != "solo":
+			_team_size = lobby.size
+			lobby.size = MAX_TEAM
+		elif before == "solo" and value != "solo":
+			lobby.size = maxi(_team_size, ceili(lobby.members.size() / 2.0))
+	_even_out()
 	_share_lobby()
 
 
@@ -444,15 +451,25 @@ func team(side: int) -> Array:
 	return lobby.members.filter(func(m: Dictionary) -> bool: return m.team == side)
 
 
+static func racing(mode: String) -> bool:
+	return mode in ["race", "solo"]
+
+
 ## Why the match cannot start yet, or "" if it can.
 func not_ready() -> String:
 	if lobby.playing:
 		return "MATCH IN PROGRESS"
 	if lobby.get("picking") == true:
 		return "PLAYERS ARE CHOOSING"
-	if lobby.fill == "empty" and (team(0).is_empty() or team(1).is_empty()):
-		return "BOTH TEAMS NEED A PLAYER"
+	if _too_few():
+		return "A RACE NEEDS TWO PLAYERS" if lobby.mode == "solo" else "BOTH TEAMS NEED A PLAYER"
 	return ""
+
+
+func _too_few() -> bool:
+	if lobby.fill != "empty":
+		return false
+	return lobby.members.size() < 2 if lobby.mode == "solo" else team(0).is_empty() or team(1).is_empty()
 
 
 ## Host: gives everyone some time to choose a ship. The match begins when it is
@@ -513,7 +530,7 @@ func _pick(dt: float) -> void:
 	if lobby.playing: # between rounds; the match itself notices who has left
 		if pick_left <= -PICK_GRACE or lobby.members.all(func(m: Dictionary) -> bool: return not m.choosing):
 			_stop_choosing()
-	elif lobby.fill == "empty" and (team(0).is_empty() or team(1).is_empty()):
+	elif _too_few():
 		stop_picking() # the others have left
 	elif pick_left <= -PICK_GRACE or lobby.members.all(func(m: Dictionary) -> bool: return not m.choosing):
 		begin_match()
@@ -530,21 +547,25 @@ func begin_match() -> void:
 		_share_lobby()
 		return
 	var fighters := []
-	for side in 2:
-		var seats := team(side)
+	var solo: bool = lobby.mode == "solo"
+	for side in 1 if solo else 2:
+		var seats: Array = lobby.members if solo else team(side)
 		for m: Dictionary in seats:
 			fighters.append({"id": m.id, "name": m.name, "team": side, "ship": m.ship, "guns": m.guns, "skin": m.skin, "colors": m.get("colors", Paint.NONE), "number": m.get("number", 0)})
 		if lobby.fill != "empty":
-			for n in lobby.size - seats.size():
+			for n in lobby.size * (2 if solo else 1) - seats.size():
 				var ship: String = ShipStats.IDS.pick_random()
 				var guns := []
 				for slot in 4:
 					guns.append("pulse" if slot % 3 == 0 else ["pulse", "repeater", "cannon"].pick_random())
 				fighters.append({"id": 0, "name": "%s %d" % [AiPilot.SKILLS[lobby.fill].name, n + 1], "team": side, "ship": ship, "guns": guns,
 					"skin": Skins.BY_SHIP[ship].pick_random().id, "number": randi_range(1, Skins.HIGHEST)})
-	var racing: bool = lobby.mode == "race"
-	var spec := {"seed": randi(), "mode": lobby.mode, "map": Planets.resolve(lobby.map) if racing else Maps.resolve(lobby.map), "wins": lobby.wins, "fill": lobby.fill, "fighters": fighters, "opening": opening}
-	if racing:
+	if solo:
+		for i in fighters.size():
+			fighters[i].team = i
+	var low := racing(lobby.mode)
+	var spec := {"seed": randi(), "mode": lobby.mode, "map": Planets.resolve(lobby.map) if low else Maps.resolve(lobby.map), "wins": lobby.wins, "fill": lobby.fill, "fighters": fighters, "opening": opening}
+	if low:
 		spec.gap = lobby.gap
 		spec.start = Race.find_start(Surface.make(spec.seed, spec.map), Vector3.ZERO)
 	lobby.playing = true
@@ -594,7 +615,7 @@ func _apply_player(id: int, player: Dictionary) -> void:
 
 
 func _switch(id: int) -> void:
-	if lobby.picking:
+	if lobby.picking or lobby.mode == "solo":
 		return
 	for m: Dictionary in lobby.members:
 		if m.id == id and team(1 - m.team).size() < lobby.size:
@@ -886,13 +907,15 @@ static func picking_in(l: Dictionary) -> bool:
 static func check_spec(s: Dictionary) -> bool:
 	if not _fits(s, {"seed": TYPE_INT, "mode": TYPE_STRING, "map": TYPE_STRING, "wins": TYPE_INT, "fighters": TYPE_ARRAY}):
 		return false
-	if s.mode == "race":
+	if racing(s.mode):
 		if not s.map in Planets.IDS or not s.get("gap") is int or s.gap <= 0 or not Race.good_start(s.get("start")):
 			return false
 	elif not s.map in Maps.IDS:
 		return false
+	if s.mode == "solo" and not range(s.fighters.size()).all(func(i: int) -> bool: return s.fighters[i] is Dictionary and s.fighters[i].get("team") is int and s.fighters[i].team == i):
+		return false
 	return s.fighters.size() in range(2, MAX_TEAM * 2 + 1) \
-		and s.fighters.all(func(f: Variant) -> bool: return f is Dictionary and f.get("id") is int and f.get("team") in [0, 1] and check_player(f) != null)
+		and s.fighters.all(func(f: Variant) -> bool: return f is Dictionary and f.get("id") is int and (s.mode == "solo" or f.get("team") in [0, 1]) and check_player(f) != null)
 
 
 # During a match: guest ------------------------------------------------------------------------

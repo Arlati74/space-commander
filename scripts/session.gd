@@ -123,7 +123,7 @@ func begin(ship: String, guns: Array[String], foe_ship := "", skill := "", map :
 ## A match from a lobby, hosted here or elsewhere. See Net.start_match for `spec`.
 func begin_online(spec: Dictionary) -> void:
 	end()
-	var racing: bool = spec.mode == "race"
+	var racing := Net.racing(spec.mode)
 	if racing:
 		world.use(spec.map, spec.seed, spec.start)
 		land = world.arena as Surface
@@ -150,7 +150,7 @@ func begin_online(spec: Dictionary) -> void:
 	if racing:
 		var flown: Array[int] = [seat]
 		flown.append_array(_ais.keys())
-		race = Race.new(land, everyone, seat, flown, net.is_host(), spec.gap)
+		race = Race.new(land, everyone, seat, flown, net.is_host(), spec.gap, spec.mode == "solo")
 		match_up = race
 		low = race.runs[seat]
 		turrets = race.guards[seat]
@@ -793,6 +793,8 @@ func _show_event(e: Dictionary) -> void:
 		"round_over":
 			var won: bool = e.winner == mine().team
 			_hud.shout(("DEAD HEAT" if race else "DOUBLE KILL") if e.winner < 0 else "ROUND WON" if won else "ROUND LOST", Ui.WHITE if e.winner < 0 else Ui.ORANGE if won else Ui.RED, 2.6)
+			if race and race.solo and e.winner >= 0 and not won:
+				_hud.feed("%s WINS THE ROUND" % duel.fighters[e.winner].title.to_upper(), Ui.ORANGE)
 		"finished":
 			running = false
 			sounds.set_engine(false)
@@ -825,7 +827,7 @@ func _show_asteroid(what: String) -> void:
 func _tell_fate(who: int) -> void:
 	var why := race.fate[who]
 	if who == me:
-		_hud.toast({"crash": "YOU CRASHED", "shot": "SHOT DOWN", "gap": "LEFT BEHIND BY MORE THAN %d POINTS" % race.gap}.get(why, "OUT"), Ui.RED, WRECK_WATCH)
+		_hud.toast({"crash": "YOU CRASHED", "shot": "SHOT DOWN", "gap": "LEFT BEHIND BY MORE THAN %d POINTS" % (race.limit[who] if race.solo else float(race.gap))}.get(why, "OUT"), Ui.RED, WRECK_WATCH)
 	else:
 		var text: String = {"crash": "%s CRASHED", "shot": "%s WAS SHOT DOWN", "gap": "%s WAS LEFT BEHIND"}.get(why, "%s IS OUT") % duel.fighters[who].title.to_upper()
 		if duel.fighters.size() > 2:
