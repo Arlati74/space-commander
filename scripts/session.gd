@@ -235,6 +235,7 @@ func end() -> void:
 func apply_view() -> void:
 	if _models and boarding == null:
 		_models[me].set_cockpit_view(settings.cockpit_view)
+		_models[me].fit_frame(settings.fov, _screen_shape())
 
 
 ## Straight to the seat.
@@ -511,6 +512,7 @@ func _process(dt: float) -> void:
 		if running:
 			camera.transform = places[me] * boarding.view
 			camera.fov = boarding.lens
+			_models[me].fit_frame(settings.fov, _screen_shape())
 	elif running:
 		_place_camera(dt)
 	var flight := mine().flight
@@ -909,6 +911,12 @@ func _film_wreck(dt: float) -> void:
 	camera.fov = lerpf(62.0, 54.0, smoothstep(0.0, 1.8, crash_age))
 
 
+## Width over height.
+func _screen_shape() -> float:
+	var size := get_viewport().get_visible_rect().size
+	return size.x / maxf(size.y, 1.0)
+
+
 func _place_camera(dt: float) -> void:
 	_shake = move_toward(_shake, 0.0, dt * 2.0)
 	if not land and crash_age >= 0.0:
@@ -930,6 +938,7 @@ func _place_camera(dt: float) -> void:
 		# The pilot's head lags a little behind the thrusters.
 		_sway = _sway.lerp(-mine().flight.acceleration * 0.0007, 1.0 - exp(-7.0 * dt))
 		camera.transform = places[me] * Transform3D(look, mine().stats.eye + _sway + jolt * 0.05)
+		_models[me].fit_frame(camera.fov, _screen_shape())
 	else:
 		_chase_rotation = _chase_rotation.slerp(places[me].basis.get_rotation_quaternion(), 1.0 - exp(-7.0 * dt)).normalized()
 		var basis := Basis(_chase_rotation) * look

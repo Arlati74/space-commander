@@ -121,6 +121,17 @@ func _run() -> void:
 		var stats := ShipStats.by_id(id)
 		var model := ShipModel.new(stats, guns, {}, true)
 		root.add_child(model)
+		var straight := true
+		for lens: float in [60.0, 75.0, 110.0]:
+			for shape: float in [1.5, 16.0 / 9.0, 21.0 / 9.0]:
+				model.fit_frame(lens, shape)
+				var corner := Vector3(tan(deg_to_rad(lens * 0.5)) * shape, tan(deg_to_rad(lens * 0.5)), -1.0)
+				for side in 2:
+					var bar: Node3D = model._frame.get_child(side)
+					var foot := bar.position + model._frame.position
+					var line := foot.cross(bar.transform.basis.y).normalized() # from the eye, all of the bar lies in this plane
+					straight = straight and absf(line.dot(corner * Vector3(1 - 2 * side, 1, 1))) < 0.001
+		check(straight, "%s: the frame's bars run straight to the screen's top corners" % id)
 		var b := Boarding.new(stats, Skins.BY_SHIP[id][0], model, main.sounds, main.settings)
 		root.add_child(b)
 		var turn := 0.0

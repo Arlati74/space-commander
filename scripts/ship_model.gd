@@ -41,7 +41,8 @@ var _outside := Node3D.new()
 var _material := Style.hull(0.35)
 var _canopy: MeshInstance3D ## only while boarding
 var _seat: MeshInstance3D ## the cockpit in the hull, while it can be seen
-var _frame := MeshInstance3D.new() ## the canopy seen from the seat
+var _frame := Node3D.new() ## the canopy seen from the seat: two side bars and one overhead
+var _frame_fit := Vector2.ZERO
 var _skin := {}
 var _plumes := {} ## local thrust direction -> material
 var _levels := {}
@@ -77,14 +78,19 @@ func _init(stats: ShipStats, loadout: Array[String], skin := {}, with_cockpit :=
 		cockpit.position = stats.eye
 		cockpit.visible = false
 		add_child(cockpit)
-		_frame.mesh = _cached("frame %s %s" % [stats.id, skin.id], func() -> ArrayMesh:
+		var bar := _cached("frame %s %s" % [stats.id, skin.id], func() -> ArrayMesh:
 			var kit := MeshKit.new()
 			Skins.dress(kit, skin)
-			return _build_frame(kit, stats))
-		_frame.material_override = _material
-		_frame.layers = 2 # out of the cockpit light's reach
+			return _build_bar(kit))
+		for n in 3:
+			var part := MeshInstance3D.new()
+			part.mesh = bar
+			part.material_override = _material
+			part.layers = 2 # out of the cockpit light's reach
+			_frame.add_child(part)
 		_frame.position.z = FRAME_HINGE
 		cockpit.add_child(_frame)
+		fit_frame(75.0, 16.0 / 9.0)
 	var bubble := SphereMesh.new()
 	bubble.radial_segments = 20
 	bubble.rings = 10
@@ -166,6 +172,37 @@ func set_cockpit_view(seated: bool) -> void:
 		if part != hull and part != _guns and part != _seat and part != _bubble:
 			part.visible = not seated
 	_bubble.layers = 0 if seated else 1
+
+
+## Runs the frame's side bars dead straight from the hull beside the dashboard to
+## the top corners of the screen, for a view this many degrees high and this wide
+## for its height. The bar that joins them overhead stays out of view.
+func fit_frame(lens: float, shape: float) -> void:
+	if _frame_fit.is_equal_approx(Vector2(lens, shape)):
+		return
+	_frame_fit = Vector2(lens, shape)
+	const PAST := 1.3 # how far beyond the corner they go on
+	var foot := frame_foot(_stats)
+	var up := tan(deg_to_rad(lens * 0.5))
+	var corner := Vector3(up * shape, up, -1.0) * 0.6
+	var end := foot.lerp(corner, PAST)
+	_lay_bar(_frame.get_child(0), foot, end)
+	_lay_bar(_frame.get_child(1), foot * Vector3(-1, 1, 1), end * Vector3(-1, 1, 1))
+	_lay_bar(_frame.get_child(2), end, end * Vector3(-1, 1, 1))
+
+
+## Where the right side bar grows out of the hull, from the pilot's eye.
+static func frame_foot(stats: ShipStats) -> Vector3:
+	const AHEAD := 1.05
+	var z := stats.eye.z - AHEAD
+	return Vector3(canopy_size(stats.id, z).x * 0.5, decking(stats.id, z) - 0.06 - stats.eye.y, -AHEAD)
+
+
+## Both ends are seen from the eye.
+static func _lay_bar(bar: Node3D, from: Vector3, to: Vector3) -> void:
+	var along := to - from
+	var flat := (-from).slide(along.normalized()).normalized() # faces the pilot
+	bar.transform = Transform3D(Basis(along.cross(flat).normalized(), along, flat), from - Vector3(0, 0, FRAME_HINGE))
 
 
 ## Swings the canopy, 0 shut to 1 open, with a seat to see underneath.
@@ -651,35 +688,16 @@ static func _build_condor(k: MeshKit, open := false) -> ArrayMesh:
 	return k.commit()
 
 
-## The canopy's frame as the pilot sees it, measured from the eye with the hinge
-## at zero. On each side a slim pillar grows out of the hull's edge beside the
-## dashboard and leans out to a knee; from there the top bar comes across at an
-## angle to a short bridge above the pilot.
-static func _build_frame(k: MeshKit, stats: ShipStats) -> ArrayMesh:
-	const AHEAD := 1.05
-	var hinge := Vector3(0, 0, FRAME_HINGE)
-	var z := stats.eye.z - AHEAD
-	var foot := Vector3(canopy_size(stats.id, z).x * 0.5, decking(stats.id, z) - 0.06 - stats.eye.y, -AHEAD)
-	var knee := Vector3(maxf(foot.x + 0.12, 0.86), 0.30, -0.80)
-	var bridge := Vector3(0.17, 0.80, -0.60)
-	var line := PackedVector3Array([foot, foot.lerp(knee, 0.45) + Vector3(0.05, 0, 0), knee.lerp(foot, 0.10),
-		knee.lerp(bridge, 0.10), bridge.lerp(knee, 0.07), Vector3(bridge.x - 0.05, bridge.y + 0.01, bridge.z), Vector3(0, bridge.y + 0.01, bridge.z)])
-	var widths := [0.075, 0.046, 0.036, 0.036, 0.028, 0.028, 0.028] # it flares into the hull
+## One bar of the canopy's frame: straight up from the origin, 1 long, with the
+## same width all along. Its face is towards +Z.
+static func _build_bar(k: MeshKit) -> ArrayMesh:
 	var rings := []
-	for n in line.size():
-		var at := line[n]
-		var along := (line[mini(n + 1, line.size() - 1)] - line[maxi(n - 1, 0)]).normalized()
-		if n == line.size() - 1:
-			along = Vector3.LEFT # so that both halves meet flat
-		var inward := (Vector3(0, 0, -0.4) - at).slide(along).normalized()
-		var across: Vector3 = along.cross(inward) * widths[n]
-		inward *= 0.012
-		at -= hinge
-		rings.append(PackedVector3Array([at + across, at + across * 0.35 + inward, at - across * 0.35 + inward, at - across, at - inward]))
+	const WIDE := 0.036
+	for y: float in [0.0, 1.0]:
+		rings.append(PackedVector3Array([Vector3(WIDE, y, 0), Vector3(WIDE * 0.35, y, 0.012), Vector3(-WIDE * 0.35, y, 0.012),
+			Vector3(-WIDE, y, 0), Vector3(0, y, -0.012)]))
 	k.zone = "spine"
-	k.mirror = true
 	k.loft(rings, SHADE)
-	k.mirror = false
 	return k.commit()
 
 
