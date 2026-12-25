@@ -4,7 +4,7 @@ extends SceneTree
 ## godot --path . -s tests/play_net.gd -- join NAME PORT [PICTURE_FOLDER]
 ## With CODE_FILE set, the host writes its join code there and guests use it.
 ## With MODE=race they race in low flying, and GAP sets the points between them;
-## with DIVE one team crashes on purpose, so that rounds end soon.
+## with DIVE one team is out after five seconds, so that rounds end soon.
 ## tools/net_match.sh runs a set of them.
 
 var main: Node
@@ -113,6 +113,12 @@ func _run() -> void:
 			if dive > 60 * 5: # five seconds into every round
 				dive = 0
 				session.mine().flight.velocity = Vector3(0, -500, 0)
+		if diving and hosting and session.race == null and session.duel.phase == Duel.Phase.FIGHT:
+			dive += 1
+			if dive > 60 * 5:
+				dive = 0
+				for f in session.duel.fighters:
+					f.hull = 0.0 if f.team == 1 else f.hull
 		if main.menu.page == "pick" and not main.menu._all_set and net.picking(): # in another ship every round
 			breaks += 1
 			main.settings.ship = ShipStats.IDS[(ShipStats.IDS.find(main.settings.ship) + 1) % 3]
