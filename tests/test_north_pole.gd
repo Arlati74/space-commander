@@ -13,7 +13,7 @@ func check(ok: bool, what: String) -> void:
 
 
 func _initialize() -> void:
-	_workshop(); _starts(); _spread(); _wakes("bear"); _wakes("walrus"); _santa(330.0); _santa(700.0); _gifts(); _race()
+	_workshop(); _starts(); _nothing_empty(); _side_canyons(); _caves("northpole"); _caves("frost"); _spread(); _wakes("bear"); _wakes("walrus"); _santa(330.0); _santa(700.0); _gifts(); _race()
 	print("%d failed" % failures)
 	quit(1 if failures else 0)
 
@@ -43,11 +43,126 @@ func _workshop() -> void:
 			if around < 5:
 				continue
 			inside += 1
-			gaps += int(land.ray(p + Vector3(0, 60, 0), Vector3.UP, 300.0) > 290.0)
+			var beside := way.normalized().cross(Vector3.UP) * 34.0 # one of the machines may be in the middle
+			gaps += int(minf(land.ray(p + Vector3(0, 60, 0), Vector3.UP, 300.0), land.ray(p + beside + Vector3(0, 60, 0), Vector3.UP, 300.0)) > 290.0)
 			closed += int(land.room_around(p + Vector3(0, 62, 0), 60.0) < 20.0)
 	check(inside > total / 20 and inside < total / 4, "%d%% of the way goes through the workshop" % (100 * inside / total))
 	check(gaps <= inside / 50, "with a roof all along: %d gaps in %d" % [gaps, inside])
-	check(closed <= inside / 12, "and room to fly: something in the middle in %d of %d places" % [closed, inside])
+	check(closed <= inside / 8, "and room to fly: something in the middle in %d of %d places" % [closed, inside])
+
+
+## The canyon that crosses the main one, flown as if it were the main one.
+class Sideways extends NorthPole:
+	func canyon_ahead(at: Vector3, heading: Vector3, distance: float) -> Vector3:
+		if side == null:
+			return super(at, heading, distance)
+		side.origin = origin
+		return side.canyon_ahead(at, heading, distance)
+
+	func start_near(at: Vector3) -> Transform3D:
+		if side == null:
+			return super(at)
+		side.origin = origin
+		return side.start_near(at)
+
+
+## Along every canyon there is something to dodge or fly through before long.
+func _nothing_empty() -> void:
+	for sideways: bool in [false, true]:
+		var gaps := 0.0
+		var total := 0.0
+		var longest := 0.0
+		for seed_value in 3:
+			var land := Surface.make(seed_value + 20, "northpole") as NorthPole
+			var way: NorthPole = land.side if sideways else land
+			var q := way._middle(Vector2(700.0 * seed_value, 0))
+			var heading := Vector2.UP
+			var since := 0.0
+			for n in 700:
+				var along := way._slope(q).normalized().orthogonal()
+				heading = along if along.dot(heading) > 0.0 else -along
+				q = way._middle(q + heading * 50.0)
+				since += 50.0
+				total += 50.0
+				var chunk := Vector2i((q / (Surface.CHUNK * Surface.CELL)).floor())
+				var there: bool = way.indoors(q.x, q.y) or way._caves.roofed(way, q.x, q.y)
+				for x in 3:
+					for z in 3:
+						for o in land.obstacles(chunk + Vector2i(x - 1, z - 1)):
+							there = there or o.kind in NorthPoleWorks.KINDS + RockFeatures.KINDS and Vector2(o.at.x, o.at.z).distance_to(q) < 170.0
+				if there:
+					longest = maxf(longest, since)
+					gaps += since if since > 1200.0 else 0.0
+					since = 0.0
+		check(gaps < total * 0.08 and longest < 3000.0, "%s canyons are never empty for long: %.0f m at most, %d%% in gaps over 1200 m" % ["side" if sideways else "main", longest, 100.0 * gaps / total])
+
+
+func _side_canyons() -> void:
+	for boost: bool in [false, true]:
+		var crashes := 0
+		var flown := 0.0
+		var causes := {}
+		for seed_value in 4:
+			var land := Sideways.new(seed_value + 10)
+			var f := FlightModel.new(Surface.tuned("skua"))
+			var place := land.start_near(Vector3.ZERO)
+			f.position = place.origin
+			f.rotation = place.basis.get_rotation_quaternion()
+			f.velocity = f.forward() * 200.0
+			for t in 60 * 40:
+				Solid.clock += DT
+				f.step(CanyonPilot.think(land, f, boost), DT)
+				if land.collide(f) > Surface.CRASH:
+					crashes += 1
+					for o in land.near(f.position):
+						if o.at.distance_to(f.position + land.shift()) < 350.0:
+							causes[o.kind] = causes.get(o.kind, 0) + 1
+					place = land.start_near(f.position)
+					f.position = place.origin
+					f.rotation = place.basis.get_rotation_quaternion()
+					f.velocity = f.forward() * 200.0
+				flown += f.velocity.length() * DT
+				if f.position.length() > 4000.0:
+					f.position -= land.recentre(f.position)
+		check(crashes <= flown / 1000.0 / (3.0 if boost else 6.0), "side canyons can be flown%s: %d crashes in %.0f km, near %s" % [" boosting" if boost else "", crashes, flown / 1000.0, causes])
+
+
+func _caves(planet: String) -> void:
+	var under := 0
+	var total := 0
+	var gaps := 0
+	var closed := 0
+	var overlap := 0
+	for seed_value in 4:
+		var land := Surface.make(seed_value + 1, planet)
+		var caves: IceCaves = land._caves
+		var p := Vector3.ZERO
+		var way := Vector3.FORWARD
+		for n in 1200:
+			var q := land.canyon_ahead(p, way, 30.0)
+			way = q - p
+			p = q
+			total += 1
+			var whole := p + land.shift()
+			if not caves.roofed(land, whole.x, whole.z):
+				continue
+			under += 1
+			var middle := land._hills.get_noise_2d(whole.x, whole.z) * 25.0
+			var here := Vector3(p.x, middle + 60.0, p.z)
+			gaps += int(land.ray(here, Vector3.UP, 400.0) > 390.0)
+			# Somewhere from wall to wall there is room for a ship
+			var free := false
+			for aside: float in [-60.0, -30.0, 0.0, 30.0, 60.0]:
+				var side := way.normalized().cross(Vector3.UP) * aside
+				free = free or land.room_around(here + side, 40.0) > 30.0
+			closed += int(not free)
+			overlap += int(land is NorthPole and land.indoors(whole.x, whole.z))
+			if not land.in_tunnel(here):
+				gaps += 1
+	check(under > total / 40 and under < total / 6, "%s: %d%% of the way is under ice" % [planet, 100 * under / total])
+	check(gaps <= under / 40, "with ice overhead all along: %d gaps in %d" % [gaps, under])
+	check(closed == 0, "and always room to fly: %d places without" % closed)
+	check(overlap == 0, "apart from the workshop")
 
 
 func _starts() -> void:

@@ -900,9 +900,10 @@ static func _great_tree(out: Array[Solid], site: Features.Site, rng: RandomNumbe
 
 ## A street of gingerbread houses, icing on their roofs. It is open down the middle.
 static func _gingerbread(out: Array[Solid], site: Features.Site, rng: RandomNumberGenerator) -> void:
+	var aside := 106.0 if site.wall > 0.0 else 78.0 # with room between them where canyons meet
 	for n in 6:
 		var side := 1.0 if n % 2 else -1.0
-		var foot := site.spot(side * 78.0, (n / 2 - 1) * 86.0, -6.0)
+		var foot := site.spot(side * aside, (n / 2 - 1) * 86.0, -6.0)
 		var turned := Basis(site.across, Vector3.UP, site.across.cross(Vector3.UP))
 		var tall := rng.randf_range(40, 58)
 		_box(out, foot + Vector3(0, tall * 0.5, 0), Vector3(25, tall * 0.5 + 4.0, 29), turned, GINGER)
@@ -921,14 +922,14 @@ static func _gingerbread(out: Array[Solid], site: Features.Site, rng: RandomNumb
 		_striped(out, PackedVector3Array([stack, stack + Vector3(0, 11, 0), stack + Vector3(0, 22, 0), stack + Vector3(0, 33, 0)]), 5.0)
 		for k in 3:
 			_ball(out, stack + Vector3(k * 5, 42 + k * 12, k * 3), 5.0 + k * 2.0, WHITE, null, 0.15).soft()
-		_cane(out, site.spot(side * 46.0, (n / 2 - 1) * 86.0 + 40.0, -4.0), 34.0, inward, 2.6, null, RED if n % 4 < 2 else GREEN)
+		_cane(out, site.spot(side * (aside - 32.0), (n / 2 - 1) * 86.0 + 40.0, -4.0), 34.0, inward, 2.6, null, RED if n % 4 < 2 else GREEN)
 
 
 ## Two snowmen with hats and scarves.
 static func _snowmen(out: Array[Solid], site: Features.Site, rng: RandomNumberGenerator) -> void:
 	for n in 2:
 		var side := n * 2.0 - 1.0
-		var foot := site.spot(side * 84.0, side * 34.0)
+		var foot := site.spot(side * (98.0 if site.wall > 0.0 else 84.0), side * 34.0)
 		var front := (site.along * _side(rng) - site.across * side * 0.6).normalized()
 		var right := front.cross(Vector3.UP)
 		_ball(out, foot + Vector3(0, 24, 0), 33.0, SNOW).sides = 11

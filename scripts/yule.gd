@@ -5,9 +5,9 @@ extends RefCounted
 ## its way. They come down by parachute: fly round them, or shoot them open for points.
 ## No nodes; what happened is listed for the picture and sound to use.
 
-const WAKES := { ## seconds of warning, metres that count as daring, points, and what the warning says
-	"bear": [1.8, 95.0, 500, "POLAR BEAR"],
-	"walrus": [2.2, 90.0, 400, "WALRUSES"],
+const WAKES := { ## seconds of warning, metres that count as daring, and points
+	"bear": [1.8, 95.0, 500],
+	"walrus": [2.2, 90.0, 400],
 }
 const AGAIN := 14.0 ## seconds before the same animals can wake again
 const FIRST := 14.0 ## seconds of flying before Santa comes
@@ -42,7 +42,6 @@ class Gift:
 
 var warned := 0.0 ## seconds left of showing where an animal is
 var beast := Vector3.ZERO ## where, in whole-world metres
-var title := "" ## and what it is
 var gifts: Array[Gift] = []
 var visiting := false
 var sleigh := Transform3D.IDENTITY ## in whole-world metres
@@ -51,6 +50,7 @@ var _clock := -INF
 var _wait := FIRST
 var _since := 0.0 ## seconds he has been here
 var _way := Vector3.FORWARD
+var _canyon: NorthPole ## the land for which the canyon he flies along is the main one
 var _next_gift := 0.0
 var _dropped := 0
 var _leaving := 0.0
@@ -60,6 +60,7 @@ var _rng := RandomNumberGenerator.new()
 func reset() -> void:
 	_near.clear()
 	gifts.clear()
+	_canyon = null
 	warned = 0.0
 	visiting = false
 	_wait = FIRST
@@ -113,7 +114,6 @@ func _animals(flight: FlightModel, whole: Vector3, land: NorthPole, run: LowRun,
 		_near[alarm] = away
 		warned = rule[0]
 		beast = o.at + alarm.middle
-		title = rule[3]
 		out.append({"type": "woken", "kind": alarm.kind, "at": flight.position + to})
 	if _near.size() > 12:
 		_near.clear()
@@ -130,24 +130,28 @@ func _santa(flight: FlightModel, whole: Vector3, land: NorthPole, alive: bool, d
 		if _wait > 0.0:
 			return
 		visiting = true
+		_canyon = land.along_here(flight.position)
 		_since = 0.0
 		_dropped = 0
 		_leaving = 0.0
 		_next_gift = 0.0
 		_way = Vector3(flight.velocity.x, 0, flight.velocity.z).normalized()
 		_rng.seed = hash(whole.snapped(Vector3.ONE))
-		var start := land.canyon_ahead(flight.position, -_way, 260.0) + land.shift()
+		var start := _canyon.canyon_ahead(flight.position, -_way, 260.0) + land.shift()
 		sleigh = Transform3D(Basis.looking_at(_way), start + Vector3(0, HIGH + 60.0, 0))
 		out.append({"type": "santa", "at": start - land.shift()})
 		return
 	_since += dt
+	if land.along_here(flight.position) != _canyon and _leaving == 0.0 and _since > 1.0: # the ship has turned off
+		_leaving = dt
+	_canyon.origin = land.origin
 	var gap := sleigh.origin - whole
 	var ahead := maxf(AHEAD, minf(speed * AHEAD_SECONDS, 2300.0))
 	var lead := Vector2(gap.x, gap.z).length() * (1.0 if gap.dot(_way) > 0.0 else -1.0)
 	if not alive or speed < SLOW * 0.6 or _dropped >= GIFTS or _since > VISIT:
 		_leaving += dt
 	var pace := clampf(speed + (ahead - lead) * 0.85, 60.0, speed + 1100.0) + _leaving * 260.0
-	var at := land.canyon_ahead(sleigh.origin - land.shift(), _way, maxf(pace * dt, 0.5)) + land.shift()
+	var at := _canyon.canyon_ahead(sleigh.origin - land.shift(), _way, maxf(pace * dt, 0.5)) + land.shift()
 	var flat := Vector3(at.x - sleigh.origin.x, 0, at.z - sleigh.origin.z)
 	if flat.length() > 0.01:
 		_way = flat.normalized()
@@ -169,8 +173,8 @@ func _santa(flight: FlightModel, whole: Vector3, land: NorthPole, alive: bool, d
 ## Only where there is room to go round it: not in the workshop, nor beside something else.
 func _drop(land: NorthPole, out: Array[Dictionary]) -> void:
 	var spot := Vector2(sleigh.origin.x, sleigh.origin.z)
-	var slope := land._slope(spot).normalized()
-	if land._indoors_around(spot, 260.0) > 0:
+	var slope := _canyon._slope(spot).normalized()
+	if land._indoors_around(spot, 260.0) > 0 or _canyon._caves.close_by(_canyon, spot, 260.0):
 		return
 	var room := land.floor_at(spot.x, spot.y)
 	var aside := (1.0 if _dropped % 2 else -1.0) * _rng.randf_range(0.0, 0.62) * room
