@@ -17,6 +17,8 @@ class Motion:
 	var beat := 0.0 ## seconds from one flash of light to the next; it is hot for a `share` of them
 	var share := 0.3
 	var charge := false ## not the flash itself, but the light that swells before it
+	var glide := Vector3.ZERO ## or it goes straight on, so many metres per second,
+	var since := 0.0 ## from where it was at this time
 	var rides: Motion ## what it is fixed to, if that moves too: a head on a neck
 	var alarm: Alarm ## with this it waits, and slides by `drift` or turns by `swing` once woken
 	var delay := 0.0 ## seconds after the alarm
@@ -35,17 +37,17 @@ class Motion:
 	## The other way: from a place to where it would be on the part at rest. Asked many
 	## times over for the same moment, by one thread for each land.
 	func _undo(time: float) -> void:
-		if time != _time or alarm:
+		if time != _time or alarm or glide != Vector3.ZERO:
 			_pose = pose(time)
 			_back = _pose.affine_inverse()
 			_time = time
 
 	## 0 at rest, 1 when fully out.
 	func woken(time: float) -> float:
-		var since := time - alarm.at - delay
-		if since <= 0.0 or since >= attack + hold + release:
+		var passed := time - alarm.at - delay
+		if passed <= 0.0 or passed >= attack + hold + release:
 			return 0.0
-		return smoothstep(0.0, attack, since) * (1.0 - smoothstep(attack + hold, attack + hold + release, since))
+		return smoothstep(0.0, attack, passed) * (1.0 - smoothstep(attack + hold, attack + hold + release, passed))
 
 	## Where it has got to, waiting a little at both ends of a slide.
 	func _own(time: float) -> Transform3D:
@@ -55,6 +57,8 @@ class Motion:
 				var turned := Basis(axle, swing * out + tremble * sin(time * 34.0 + phase) * minf(out * 8.0, 1.0))
 				return Transform3D(turned, hub - turned * hub)
 			return Transform3D(Basis.IDENTITY, drift * out)
+		if glide != Vector3.ZERO:
+			return Transform3D(Basis.IDENTITY, glide * (time - since))
 		if spin != 0.0:
 			var turned := Basis(axle, fposmod(time * spin + phase, TAU))
 			return Transform3D(turned, hub - turned * hub)
@@ -274,9 +278,17 @@ func reach() -> float:
 		var middle := (a + b) * 0.5
 		var ball := motion.widened(Vector4(middle.x, middle.y, middle.z, _reach(middle)))
 		return Vector3(ball.x, ball.y, ball.z).length() + ball.w
-	if motion.spin != 0.0 or motion.swing != 0.0:
+	if motion.spin != 0.0:
 		return motion.hub.length() + _reach(motion.hub)
-	return _reach(Vector3.ZERO) + motion.drift.length() + Vector2(motion.course.length(), motion.sink).length()
+	if motion.swing != 0.0: # as far as it gets at any of these angles, and a little for those between
+		var far := 0.0
+		for n in 9:
+			var turned := Basis(motion.axle, (absf(motion.swing) + motion.tremble) * (n / 4.0 - 1.0))
+			far = maxf(far, _reach(motion.hub - turned.inverse() * motion.hub))
+		return minf(far + _reach(motion.hub) * motion.swing / 8.0, motion.hub.length() + _reach(motion.hub))
+	if motion.course != Vector3.ZERO:
+		return minf(maxf(_reach(motion.course), _reach(-motion.course)) + motion.sink, _reach(Vector3.ZERO) + Vector2(motion.course.length(), motion.sink).length())
+	return maxf(_reach(motion.drift), _reach(-motion.drift))
 
 
 func _reach(from: Vector3) -> float:

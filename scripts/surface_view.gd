@@ -92,6 +92,8 @@ func _init(land: Surface) -> void:
 static func make(land: Surface) -> SurfaceView:
 	if land is Atlantis:
 		return AtlantisView.new(land)
+	if land is Megacity:
+		return MegacityView.new(land)
 	if land is Station:
 		return StationView.new(land)
 	var view: SurfaceView = RealSurfaceView.new(land) if Style.realistic else SurfaceView.new(land)
