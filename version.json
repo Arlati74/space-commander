@@ -1,13 +1,12 @@
 {
-  "version": "0.50",
-  "url": "https://raw.githubusercontent.com/Arlati74/space-commander/520bc4bf60ad90430bd0ca28173c46c4a71ff454/SpaceCommander.zip",
-  "size": 91737612,
-  "sha256": "a44964219d9bb852f1dd6d78bc652d3e315fa73bdc42ece1164b417193e2d85e",
+  "version": "0.51",
+  "url": "https://raw.githubusercontent.com/Arlati74/space-commander/e519650b028688777e5bbd9616a988b594df4f90/SpaceCommander.zip",
+  "size": 91751402,
+  "sha256": "42a376da3bb670f47972271c04ec8ccc365e35351d7bfad0a1005e6dac252549",
   "notes": [
-    "New: MISSION on the title page. Bring down a giant alien carrier",
-    "Fly it with AI wingmen, or pick MISSION in a lobby for up to 4 friends",
-    "Dodge its railgun, break its 6 shield generators, then tear it apart",
-    "Everyone in a lobby needs this version"
+    "Ice caves on North Pole and Frost Peaks: mind the falling icicles",
+    "North Pole: no more empty canyons",
+    "North Pole: a small mark over bears and walruses instead of the big red warning"
   ],
   "launcher": {
     "version": "2.1",
@@ -16,6 +15,15 @@
     "sha256": "2d94ed30f2aefc0408e9e2ef5821f35303fcaa150a75af0b18198dd572d160c0"
   },
   "history": [
+    {
+      "version": "0.50",
+      "notes": [
+        "New: MISSION on the title page. Bring down a giant alien carrier",
+        "Fly it with AI wingmen, or pick MISSION in a lobby for up to 4 friends",
+        "Dodge its railgun, break its 6 shield generators, then tear it apart",
+        "Everyone in a lobby needs this version"
+      ]
+    },
     {
       "version": "0.49",
       "notes": [
@@ -228,14 +236,6 @@
       "notes": [
         "Open lobbies: set WHO CAN JOIN to ANYONE and all players can find yours",
         "Join them from the MULTIPLAYER list, no code needed"
-      ]
-    },
-    {
-      "version": "0.29",
-      "notes": [
-        "Neon Megacity: big, bright space buses going your way to weave past",
-        "The small cars now fly high above, out of your way",
-        "Everyone in an online match needs this version"
       ]
     }
   ]
