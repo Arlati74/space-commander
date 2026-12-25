@@ -1,10 +1,10 @@
 {
-  "version": "0.39",
-  "url": "https://raw.githubusercontent.com/Arlati74/space-commander/ec4da81947e911796fed8036a63ad310187f7ba5/SpaceCommander.zip",
-  "size": 90378687,
-  "sha256": "50460f6bdb885e23b393647fa05d02815fc4a2e7f3f8e0da0753f464d3f0cc67",
+  "version": "0.40",
+  "url": "https://raw.githubusercontent.com/Arlati74/space-commander/365368d2b6fac0116b0ef0a2bf0ff11ae83c8605/SpaceCommander.zip",
+  "size": 90388247,
+  "sha256": "b901bf0f6cc50c20879c36b5195ad929c2725a6efdaa437fc6fc1fc2b1e0ad74",
   "notes": [
-    "One hit is enough to bring down the T. rex"
+    "In a lobby, the host can press a player's card to kick them, switch their team or make them a spectator. Four spectator places: watch duels and races without flying. Everyone needs this version to play together."
   ],
   "launcher": {
     "version": "2.0.1",
@@ -13,6 +13,12 @@
     "sha256": "941161a891ee4dd6f0c2132bec65927f12e4d48e3850dfaf69e69101203ae899"
   },
   "history": [
+    {
+      "version": "0.39",
+      "notes": [
+        "One hit is enough to bring down the T. rex"
+      ]
+    },
     {
       "version": "0.38",
       "notes": [
@@ -235,14 +241,6 @@
       "version": "0.19.3",
       "notes": [
         "The top bars of the cockpit frame now come across at an angle"
-      ]
-    },
-    {
-      "version": "0.19.2",
-      "notes": [
-        "The cockpit frame is slimmer and flows out of the hull on all three ships",
-        "Ships yaw a little slower, so rolling and pitching onto a target pays off more",
-        "Fixed the static noise as the pilot reaches the ladder"
       ]
     }
   ]
