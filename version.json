@@ -1,11 +1,12 @@
 {
-  "version": "0.33.1",
-  "url": "https://raw.githubusercontent.com/Arlati74/space-commander/8a924484580d533992429dc71486724cc74475ef/SpaceCommander.zip",
-  "size": 90347018,
-  "sha256": "9ad906ee2b79ec2b275833f55e572245f62eea179160c991857c162a8e446ba6",
+  "version": "0.34",
+  "url": "https://raw.githubusercontent.com/Arlati74/space-commander/f413aae171fdf0fad445ad82eb71ea722e261d9e/SpaceCommander.zip",
+  "size": 90291294,
+  "sha256": "741e69a9470624e94caf4caaae9633abf42b51a72aa8cab303f1534b937cacbd",
   "notes": [
-    "Low Flying: a full barrel roll now earns points and builds your combo",
-    "Rolls in a row pay less each time, until you pull off another trick"
+    "Six new skins with paint that moves, two for each ship",
+    "Win them by beating the Pilot and Ace AIs in a duel with that ship",
+    "Locked skins can be looked at on the paint page"
   ],
   "launcher": {
     "version": "2.0.1",
@@ -14,6 +15,13 @@
     "sha256": "941161a891ee4dd6f0c2132bec65927f12e4d48e3850dfaf69e69101203ae899"
   },
   "history": [
+    {
+      "version": "0.33.1",
+      "notes": [
+        "Low Flying: a full barrel roll now earns points and builds your combo",
+        "Rolls in a row pay less each time, until you pull off another trick"
+      ]
+    },
     {
       "version": "0.33",
       "notes": [
@@ -233,14 +241,6 @@
       "version": "0.16.1",
       "notes": [
         "Wind turbines in the Green Highlands now spin, and their blades are solid where you see them"
-      ]
-    },
-    {
-      "version": "0.16",
-      "notes": [
-        "Every paint job is redrawn: flames, tiger stripes, dragon scales and more",
-        "Six new ones, so each ship has eight",
-        "Put your own number on your ship: it's on the ship page, and others see it online"
       ]
     }
   ]
