@@ -61,7 +61,7 @@ func _run() -> void:
 	await until(func() -> bool: return main.online.count == 2)
 	check(main.online.count == 2, "someone who comes shows up")
 	check(await sees("IN THE MENU"), "and sees the pilot too")
-	await other("Zoe", "low", "NEON MEGACITY")
+	await other("Zoe", "low", "SUNSET MEGACITY")
 	await other("Captain Longname", "open")
 	await other("Kim", "somethingnew")
 	await until(func() -> bool: return main.online.count == 5)

@@ -87,7 +87,7 @@ const ALL := {
 		"real": {"surfaces": ["ground", "sand", "ground"], "stone": ["b8ae9c", "efe8da"], "plain": ["b9ae9b", "efe8da"], "river": ["a8dcdc", "e8fbfa"], "summit": ["d8d0c0", "ffffff"],
 			"layers": 0.0, "cover": 0.42, "air": ["2f7cc0", "cfe6ea"], "sun": "fff0d4", "ambient": "9fbcd2", "boulders": 0, "trees": 0}},
 	# Also on that grid: see Megacity. `open` is what stands on its squares.
-	"megacity": {"name": "NEON MEGACITY", "blurb": "A city of tomorrow in the evening sun. Mind the buses, and the trains.",
+	"megacity": {"name": "SUNSET MEGACITY", "blurb": "A city of tomorrow in the evening sun. Mind the buses, and the trains.",
 		"floor": 144.0, "wall": 20.0, "peaks": 430.0, "ranges": 0.0, "sharp": 1.0, "spires": 0.0, "bridges": 0.0,
 		"gullies": 0.0, "river": false, "lone": "table", "lone_cell": 1500.0,
 		"scenery": {}, "mix": ["d9b083", "8f7f8a"], "plant": "3f6f55",

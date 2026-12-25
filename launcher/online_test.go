@@ -24,14 +24,14 @@ func serve(t *testing.T, answer func(w http.ResponseWriter)) *int {
 
 func TestOnlineIsReadAndCleaned(t *testing.T) {
 	serve(t, func(w http.ResponseWriter) {
-		fmt.Fprint(w, `{"count":4,"pilots":[{"id":"1","name":"Nova","doing":"low","place":"NEON MEGACITY"},
+		fmt.Fprint(w, `{"count":4,"pilots":[{"id":"1","name":"Nova","doing":"low","place":"SUNSET MEGACITY"},
 			{"name":"A\u202e\nB and a very long tail","doing":"later","place":"<b>"},{"name":"\n","doing":"menu","place":""}]}`)
 	})
 	o, err := fetchOnline(context.Background())
 	if err != nil || o.Count != 4 || len(o.Pilots) != 2 {
 		t.Fatalf("%+v %v", o, err)
 	}
-	if got := o.Pilots[0].words(); got != "Low flying: NEON MEGACITY" {
+	if got := o.Pilots[0].words(); got != "Low flying: SUNSET MEGACITY" {
 		t.Error(got)
 	}
 	if p := o.Pilots[1]; p.Name != "AB and a very lo" || p.words() != "Playing" {
@@ -75,7 +75,7 @@ func TestOnlinePictures(t *testing.T) {
 		t.Fatal(err)
 	}
 	w, h := s.size()
-	all := []Player{{"Nova", "low", "NEON MEGACITY"}, {"Rex", "open", ""}, {"Captain Longname", "watch", "SHATTERED DOME"},
+	all := []Player{{"Nova", "low", "SUNSET MEGACITY"}, {"Rex", "open", ""}, {"Captain Longname", "watch", "SHATTERED DOME"},
 		{strings.Repeat("W", 16), "watch", "A PLACE WITH A LONG NAME"}, {"Kim", "duel", "FALLEN TITAN"}, {"Zoe", "menu", ""}}
 	now := 0.0
 	for i, n := range []int{0, 2, 6} {
