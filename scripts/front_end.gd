@@ -82,7 +82,7 @@ func _open(id: String, shaded: bool, back := Callable()) -> void:
 
 func show_title() -> void:
 	if settings.username == "":
-		show_name(show_title)
+		show_name(show_presets)
 		return
 	net.search(false)
 	_open("title", false)
@@ -106,6 +106,34 @@ func show_title() -> void:
 	preview.emit(settings.ship, settings.loadout(), settings.skin(settings.ship))
 	_footer([["accept", "SELECT"]])
 	_focus(_last_used(rows))
+
+
+## Asks a new player which controls they already know.
+func show_presets() -> void:
+	const NOTES := {"standard": "MADE FOR THIS GAME", "elite dangerous": "THROTTLE STAYS SET, SIDEWAYS ROLLS", "star citizen": "LEFT STICK TURNS, HOLD TO THRUST"}
+	_open("presets", true)
+	_heading("PICK YOUR CONTROLS", "USED TO ANOTHER SPACE GAME? FLY WITH ITS CONTROLS. YOU CAN CHANGE THEM ANY TIME IN SETTINGS")
+	var table := PresetTable.new(controls)
+	_put(table, Vector2(720, 262))
+	var tiles: Array[Button] = []
+	for id: String in Controls.KEY_LAYOUTS:
+		var i := tiles.size()
+		var tile := _button("", Vector2(110 - i * 24, 262 + i * 150), Vector2(560, 130), show_title)
+		var title := Ui.label(id.to_upper(), 46, Ui.WHITE, Ui.TITLE)
+		_put(title, Vector2(34, 16), tile)
+		var note := Ui.label(NOTES[id], 26, Ui.ICE, Ui.STRONG)
+		_put(note, Vector2(30, 78), tile)
+		_tint_on_focus(tile, title, Ui.WHITE)
+		_tint_on_focus(tile, note, Ui.ICE)
+		tile.focus_entered.connect(func() -> void: # so that the table shows it
+			for pad: bool in [true, false]:
+				controls.use_preset(id, pad)
+			table.queue_redraw())
+		tile.pressed.connect(settings.save_file)
+		tiles.append(tile)
+	_chain(tiles)
+	_footer([["accept", "SELECT"]])
+	_focus(tiles[0])
 
 
 func choose_ship(purpose: String) -> void:

@@ -316,6 +316,8 @@ func _gauges(mid: Vector2, me: Fighter) -> void:
 	_text(Vector2(mid.x - RING - 26, mid.y + 40), "M/S", 24, Ui.DIM, 1.0)
 	var mode := "BRAKING" if me.input.brake else "COUPLED" if session.pilot.coupled else "DECOUPLED"
 	_text(Vector2(mid.x - RING - 26, mid.y + 72), mode, 28, Ui.WHITE if me.input.brake else Ui.ICE if session.pilot.coupled else Ui.ORANGE, 1.0)
+	if session.pilot.throttle_stays():
+		_text(Vector2(mid.x - RING - 26, mid.y + 100), "THROTTLE %d%%" % roundi(session.pilot.throttle * 100), 24, Ui.ICE, 1.0)
 	# Right: weapon energy inside, boost outside
 	_arc_gauge(mid, RING, 35, -35, me.energy, Ui.RED if me.energy < 0.15 else Ui.ORANGE)
 	_arc_gauge(mid, RING + 20, 35, -35, ship.boost_level, Ui.RED if ship.boost_locked else Ui.WHITE if ship.boosting else Ui.ICE, 6.0)
@@ -723,7 +725,7 @@ static func clock_text(t: float) -> String:
 func _help() -> void:
 	var c := session.controls
 	var lines := [["FIRE", c.hint("fire")], ["TURN", c.turn_hint()], ["FORWARD / BACK", c.pair_hint("forward", "back")],
-		["STRAFE", c.pair_hint("left", "right")], ["UP / DOWN", c.pair_hint("up", "down")], ["ROLL", c.pair_hint("roll_left", "roll_right")],
+		["STRAFE", c.pair_hint("left", "right")], ["UP / DOWN", c.pair_hint("up", "down")], ["ROLL", c.roll_hint()],
 		["BOOST", c.hint("boost")], ["BRAKE", c.hint("brake")], ["COUPLED ON / OFF", c.hint("couple")],
 		["SPEED LIMIT", c.pair_hint("limit_up", "limit_down")], ["VIEW", c.hint("view")]]
 	if not c.using_pad or c.pad_binding("look") != "" and c.pad_binding("look_left") != "":
