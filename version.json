@@ -1,12 +1,11 @@
 {
-  "version": "0.48",
-  "url": "https://raw.githubusercontent.com/Arlati74/space-commander/89ffcefaf5419621f3b195ceb8d6685ceafc757c/SpaceCommander.zip",
-  "size": 90750599,
-  "sha256": "278cb4583cb8ff209ff9dc66c75ce1d766ed920e39cff1d5c70a303b33a1599f",
+  "version": "0.48.1",
+  "url": "https://raw.githubusercontent.com/Arlati74/space-commander/c7b941e62b118e6ba0818e225b0b99404c3ee4b5/SpaceCommander.zip",
+  "size": 90749113,
+  "sha256": "64bd665df2d14cb40ff31e70e06ef98df69c6914d3a746431d38694c39c7f517",
   "notes": [
-    "New multiplayer mode, Free for All: 2 to 8 pilots, everyone against everyone",
-    "Shot down? You are back in the fight after a moment. First to the set number of kills wins",
-    "A kill repairs part of your hull, and AIs can fill empty seats"
+    "Jade Moon: the maw's tentacles now reach all the way up, so flying over it is no longer safe",
+    "Shoot it for about a second to kill it (2 cannon shots), or pass on the free side of the canyon"
   ],
   "launcher": {
     "version": "2.1",
@@ -15,6 +14,14 @@
     "sha256": "2d94ed30f2aefc0408e9e2ef5821f35303fcaa150a75af0b18198dd572d160c0"
   },
   "history": [
+    {
+      "version": "0.48",
+      "notes": [
+        "New multiplayer mode, Free for All: 2 to 8 pilots, everyone against everyone",
+        "Shot down? You are back in the fight after a moment. First to the set number of kills wins",
+        "A kill repairs part of your hull, and AIs can fill empty seats"
+      ]
+    },
     {
       "version": "0.47.1",
       "notes": [
@@ -232,14 +239,6 @@
         "Rocks and station wreckage spiral slowly into them",
         "Gravity pulls on your ship too. Get too close and only boost gets you out",
         "Everyone in an online match needs this version"
-      ]
-    },
-    {
-      "version": "0.25",
-      "notes": [
-        "New duel map: Clockwork, a giant station whose rings, gears and clock hands never stop turning",
-        "Gaps open and close as you fight, and you can fly through the hollow great ring",
-        "Everyone in a multiplayer match needs this version"
       ]
     }
   ]
