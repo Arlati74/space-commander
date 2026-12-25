@@ -290,8 +290,8 @@ func _great_ring() -> void:
 		if not up:
 			_solid(_arc(NEAR + 2, FAR - 2, TALL - WALL, TALL, a, b), _shade(STEEL))
 			_show(_arc(NEAR + 58, NEAR + 86, TALL - WALL - 1.5, TALL - WALL, a, b, Vector2.ONE * 0.15), WARM, true)
-			_show(_arc(NEAR + 30, NEAR + 40, TALL, TALL + 5, a, b), COPPER)
-			_show(_arc(FAR - 40, FAR - 30, TALL, TALL + 5, a, b), COPPER)
+			_show(_arc(NEAR + 30, NEAR + 40, TALL, TALL + 3.5, a, b), COPPER)
+			_show(_arc(FAR - 40, FAR - 30, TALL, TALL + 3.5, a, b), COPPER)
 			if n % 4 == 0: # domes and tanks on the roof
 				_solid(_drum(_round(a + step * 0.5, 720, TALL), _round(a + step * 0.5, 720, TALL + 20), 26.0, 15.0), IVORY)
 				_show(_drum(_round(a + step * 0.5, 720, TALL + 20), _round(a + step * 0.5, 720, TALL + 25), 13.0, 9.0), CORE, true)
