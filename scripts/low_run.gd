@@ -43,6 +43,7 @@ var _ground_wall := false
 var _ground_armed := true
 var _ground_wait := 0.0
 var _skim_time := 0.0
+var _deep_kind := "dive" ## and what flying out of it is called
 var _deep := 0.0 ## metres flown in the tunnel so far
 var _alley := 0.0 ## and between close walls
 var _alley_gap := 0.0 ## and since then
@@ -138,9 +139,10 @@ func step(from: Vector3, to: Vector3, land: Surface, shape: ShipShape, dt: float
 	_barrel_roll(turned, speed, dt, out)
 	if land.in_tunnel(to):
 		_deep += length
+		_deep_kind = land.dive_kind_at(to)
 	elif _deep > 0.0:
 		if _deep > land.dive_pays_after():
-			out.append(_pay(land.dive_kind(), 500.0, 1.0, speed))
+			out.append(_pay(_deep_kind, 500.0, 1.0, speed))
 		_deep = 0.0
 	if land.in_alley(to):
 		_alley += length

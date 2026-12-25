@@ -124,6 +124,7 @@ static func make(seed_value: int, on := "mesa") -> Surface:
 		"megacity": return Megacity.new(seed_value, on)
 		"cretaceous": return Cretaceous.new(seed_value, on)
 		"jademoon": return Mine.new(seed_value, on)
+		"frost": return Frost.new(seed_value, on)
 		"northpole": return NorthPole.new(seed_value, on)
 	return Surface.new(seed_value, on)
 
@@ -607,6 +608,11 @@ func dive_pays_after() -> float:
 ## What that is called, as a kind of trick.
 func dive_kind() -> String:
 	return "dive"
+
+
+## The same for one place, where a land has several kinds.
+func dive_kind_at(_at: Vector3) -> String:
+	return dive_kind()
 
 
 ## Is there canyon here? For the little map.

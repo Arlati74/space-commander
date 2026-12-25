@@ -11,7 +11,7 @@ Space duels with six degrees of freedom. Godot 4.8, no plugins.
 - Atlantis, also for low flying: canals through a marble city full of moving machines, and glass tunnels along the bottom of the sea
 - Cretaceous, also for low flying: winding river gorges, lanes between giant conifers and glowing caves full of dinosaurs (the T. rex can be shot), with an asteroid that returns every few minutes and a blast to outrun
 - Jade Moon, also for low flying: a giant mine on a green moon, with drills, bucket-wheel diggers to fly through, rock walls blown open as you come, crystal tunnels under the ground, glowing rivers, and the maw, whose tentacles pull down whoever comes too close, however high, unless it is shot
-- North Pole, also for low flying: snowy canyons under northern lights, straight through Santa's workshop with its presses and cranes, past candy canes, a toy train, elves with snowball cannons, polar bears and walruses, while Santa flies ahead and loses presents that can be shot open
+- North Pole, also for low flying: snowy canyons under northern lights, straight through Santa's workshop with its presses and cranes, past candy canes, a toy train, elves with snowball cannons, polar bears and walruses, ice caves, while Santa flies ahead and loses presents that can be shot open
 - Sunset Megacity, also for low flying: a retro-futuristic city in the evening sun, with rivers and parks, space buses to weave through and trains that cross, alleys between skyscrapers and getaway cars to shoot
 - Your pilot walks up and climbs aboard before a match (skip it with any button, or switch it off in settings)
 - Nine decals for each ship, in any three colors you like, and your own number on the hull
@@ -52,6 +52,7 @@ Picture and sound:
 - `cretaceous.gd` the land of the dinosaurs, with its sea and lava streams; `cretaceous_works.gd` the animals and what else stands there; `wilds.gd` what they, the geysers and the asteroid do to the ship; `impact.gd` the asteroid that comes back every few minutes and never ends a run; `impact_view.gd` draws it
 - `mine.gd` the land of the mined moon, with its pits and tunnels; `mine_works.gd` the machines, the maw and the crystals; `perils.gd` what the maw and the blasts do to the ship; `grip_view.gd` draws the arms that hold it
 - `north_pole.gd` the land of the North Pole and where the workshop stands; `north_pole_works.gd` the workshop, toys, animals and elves; `yule.gd` what wakes the animals, and Santa and his presents; `sleigh_view.gd` draws those and the snow
+- `ice_caves.gd` caves of ice for cold lands, here and in `frost.gd`, the frozen ranges
 - `megacity.gd` the megacity's plan, houses and getaway cars; `traffic.gd` where every car and train is at any time; `megacity_works.gd` what stands in the avenues and on roofs; `megacity_view.gd` draws it, with the shadows from `city_shade.gd`. Its signs, `art/signs.png`, come from `tools/make_signs.py`
 - `surface_view.gd` draws the land for low flying in chunks, built on other threads
 - `boarding.gd` the opening scene; `pilot_figure.gd` the pilot, posed in code

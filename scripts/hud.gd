@@ -71,9 +71,9 @@ func trick(kind: String, points: int, times: int, rush := 0) -> void:
 		"rex": "JAWS DODGED", "rex_down": "T. REX DOWN", "flock": "FLOCK SCATTERED", "geyser": "GEYSER RIDE", "outrun": "BLAST OUTRUN",
 		"roll": "BARREL ROLL", "trick_roll": "TRICK ROLL", "traffic": "RUSH HOUR", "alley": "BACK ALLEY", "getaway": "GETAWAY CAR STOPPED",
 		"drill": "UNDER THE DRILL", "digger": "THROUGH THE DIGGER", "breach": "BLASTED THROUGH", "maw": "TENTACLES DODGED", "maw_down": "THE MAW SLAIN",
-		"workshop": "THROUGH THE WORKSHOP", "bear": "UNDER THE PAW", "walrus": "WALRUSES DODGED", "gift": "PRESENT UNWRAPPED", "gift_by": "PRESENT DODGED"}[kind]
+		"workshop": "THROUGH THE WORKSHOP", "ice_cave": "OUT OF THE ICE", "bear": "UNDER THE PAW", "walrus": "WALRUSES DODGED", "gift": "PRESENT UNWRAPPED", "gift_by": "PRESENT DODGED"}[kind]
 	var worth := "+%d" % points if session.chase == null else "+BOOST"
-	_tricks.push_front({"text": "%s%s  %s" % [RUSH[rush], name, worth], "big": kind in ["thread", "trick_roll", "turret", "port", "crystal", "dive", "alley", "getaway", "rex", "rex_down", "outrun", "drill", "digger", "breach", "maw", "maw_down", "workshop", "bear", "walrus", "gift"] or rush == 2, "times": times, "age": 0.0})
+	_tricks.push_front({"text": "%s%s  %s" % [RUSH[rush], name, worth], "big": kind in ["thread", "trick_roll", "turret", "port", "crystal", "dive", "alley", "getaway", "rex", "rex_down", "outrun", "drill", "digger", "breach", "maw", "maw_down", "workshop", "ice_cave", "bear", "walrus", "gift"] or rush == 2, "times": times, "age": 0.0})
 	if _tricks.size() > 3:
 		_tricks.pop_back()
 	_score_bump = 1.0
@@ -142,7 +142,7 @@ func _draw() -> void:
 			elif session.land is Mine and not session.perils.gripped:
 				_predator(session.perils.warned, session.perils.lair + Vector3(0, 60, 0), "THE MAW", session.perils.health)
 			elif session.land is NorthPole:
-				_predator(session.yule.warned, session.yule.beast, session.yule.title)
+				_paw_print(session.yule.warned, session.yule.beast)
 				_gifts()
 			_callouts(mid)
 		elif session.duel.practice:
@@ -622,6 +622,17 @@ func _predator(left: float, whole: Vector3, title: String, health := -1.0) -> vo
 		draw_rect(bar, Color(Ui.RED, 0.3))
 		draw_rect(Rect2(bar.position, Vector2(120.0 * health, 9)), Ui.RED)
 		_text(spot + Vector2(0, -wide - 58), "SHOOT IT OR GO ROUND", 28, Ui.RED, 0.5, Ui.STRONG)
+
+
+## Where a bear or a walrus is about to move: a small mark over it, as there are many of them.
+func _paw_print(left: float, whole: Vector3) -> void:
+	if left <= 0.0:
+		return
+	var spot: Variant = _on_screen(whole - session.land.shift() + Vector3(0, 45, 0))
+	if spot == null:
+		return
+	var tone := Color(Ui.ORANGE, 0.8 * minf(left * 3.0, 1.0))
+	draw_colored_polygon(PackedVector2Array([spot + Vector2(-13, -20), spot + Vector2(13, -20), spot + Vector2(0, 0)]), tone)
 
 
 ## Presents in the way, which can be shot.

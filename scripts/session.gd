@@ -851,11 +851,11 @@ func _show_event(e: Dictionary) -> void:
 			_show_asteroid(e.what)
 		"woken":
 			var large: bool = e.kind != "flock"
-			sounds.play("roar" if large else "screech", ear.distance_to(e.at) * (0.15 if large else 0.5), randf_range(0.92, 1.08) * (0.62 if e.kind == "walrus" else 1.0))
+			sounds.play("roar" if large else "screech", ear.distance_to(e.at) * (0.5 if land is NorthPole or not large else 0.15), randf_range(0.92, 1.08) * (0.62 if e.kind == "walrus" else 1.0))
 			if e.kind == "walrus":
 				sounds.play("latch", ear.distance_to(e.at) * 0.1, 0.5) # the ice
 			if large:
-				controls.rumble(0.35, 0.1, 0.5)
+				controls.rumble(0.12 if land is NorthPole else 0.35, 0.0 if land is NorthPole else 0.1, 0.3 if land is NorthPole else 0.5)
 		"stung":
 			_hud.hit_marker(false)
 			_effects.sparks(e.at, Vector3.ZERO, Color(1.0, 0.4, 0.6), 10, 60.0, 1.2, 0.5)
