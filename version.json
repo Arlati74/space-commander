@@ -1,12 +1,10 @@
 {
-  "version": "0.43",
-  "url": "https://raw.githubusercontent.com/Arlati74/space-commander/d4fb571de8b775d26306d2dc5214c93843cb7f54/SpaceCommander.zip",
-  "size": 90341630,
-  "sha256": "24cda574002ef3af26f7d273d6201e2d38ea74c211a2f849dd6b11e1fb2e1d28",
+  "version": "0.43.1",
+  "url": "https://raw.githubusercontent.com/Arlati74/space-commander/6ea06df3f1adb734d2c38aed746b14ceda85b60d/SpaceCommander.zip",
+  "size": 90341604,
+  "sha256": "a4dda0fffc7bbe90f1d211d47610b3a546382bb6b504028525588d40d49aa969",
   "notes": [
-    "Neon Megacity: a new look in the evening sun, with rivers, parks and bright obstacles you can see from far off",
-    "Neon Megacity is much lighter to draw, most of all in the realistic look",
-    "Everyone in an online match needs this version"
+    "Neon Megacity is now called Sunset Megacity"
   ],
   "launcher": {
     "version": "2.1",
@@ -15,6 +13,14 @@
     "sha256": "2d94ed30f2aefc0408e9e2ef5821f35303fcaa150a75af0b18198dd572d160c0"
   },
   "history": [
+    {
+      "version": "0.43",
+      "notes": [
+        "Neon Megacity: a new look in the evening sun, with rivers, parks and bright obstacles you can see from far off",
+        "Neon Megacity is much lighter to draw, most of all in the realistic look",
+        "Everyone in an online match needs this version"
+      ]
+    },
     {
       "version": "0.42",
       "notes": [
@@ -235,14 +241,6 @@
         "Control presets: fly with Elite Dangerous or Star Citizen controls, on controller and on keyboard and mouse",
         "Your own controls do not change unless you pick a preset, and are kept under CUSTOM if you do",
         "New settings for keyboard and mouse: a throttle that stays set, rolling with the mouse, and keys to yaw"
-      ]
-    },
-    {
-      "version": "0.20.2",
-      "notes": [
-        "New setting: THIRD PERSON FOLLOW, for how closely the view from behind sticks to your ship",
-        "At 100% there is no delay at all. The usual feel is 50%",
-        "Switching to the view from behind no longer makes the camera swing"
       ]
     }
   ]
