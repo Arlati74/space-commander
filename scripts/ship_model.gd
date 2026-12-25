@@ -652,25 +652,27 @@ static func _build_condor(k: MeshKit, open := false) -> ArrayMesh:
 
 
 ## The canopy's frame as the pilot sees it, measured from the eye with the hinge
-## at zero: one slim rounded bow that grows out of the hull's edges beside the
-## dashboard and leans back over the pilot's head. Nothing crosses the view ahead.
+## at zero. On each side a slim pillar grows out of the hull's edge beside the
+## dashboard and leans out to a knee; from there the top bar comes across at an
+## angle to a short bridge above the pilot.
 static func _build_frame(k: MeshKit, stats: ShipStats) -> ArrayMesh:
-	const PARTS := 10
 	const AHEAD := 1.05
 	var hinge := Vector3(0, 0, FRAME_HINGE)
 	var z := stats.eye.z - AHEAD
 	var foot := Vector3(canopy_size(stats.id, z).x * 0.5, decking(stats.id, z) - 0.06 - stats.eye.y, -AHEAD)
-	var wide := maxf(foot.x, 0.62)
-	var side := Vector3(wide + 0.20, foot.y + 0.42, -0.86)
-	var shoulder := Vector3(wide + 0.06, 0.84, -0.50)
-	var top := Vector3(0, 0.88, -0.14)
+	var knee := Vector3(maxf(foot.x + 0.12, 0.86), 0.30, -0.80)
+	var bridge := Vector3(0.17, 0.80, -0.60)
+	var line := PackedVector3Array([foot, foot.lerp(knee, 0.45) + Vector3(0.05, 0, 0), knee.lerp(foot, 0.10),
+		knee.lerp(bridge, 0.10), bridge.lerp(knee, 0.07), Vector3(bridge.x - 0.05, bridge.y + 0.01, bridge.z), Vector3(0, bridge.y + 0.01, bridge.z)])
+	var widths := [0.075, 0.046, 0.036, 0.036, 0.028, 0.028, 0.028] # it flares into the hull
 	var rings := []
-	for n in PARTS + 1:
-		var t := n / float(PARTS)
-		var at := foot.bezier_interpolate(side, shoulder, top, t)
-		var along := foot.bezier_derivative(side, shoulder, top, t).normalized()
+	for n in line.size():
+		var at := line[n]
+		var along := (line[mini(n + 1, line.size() - 1)] - line[maxi(n - 1, 0)]).normalized()
+		if n == line.size() - 1:
+			along = Vector3.LEFT # so that both halves meet flat
 		var inward := (Vector3(0, 0, -0.4) - at).slide(along).normalized()
-		var across := along.cross(inward) * lerpf(0.075, 0.030, smoothstep(0.0, 0.55, t)) # it flares into the hull
+		var across: Vector3 = along.cross(inward) * widths[n]
 		inward *= 0.012
 		at -= hinge
 		rings.append(PackedVector3Array([at + across, at + across * 0.35 + inward, at - across * 0.35 + inward, at - across, at - inward]))
