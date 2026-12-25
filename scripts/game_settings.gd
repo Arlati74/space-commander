@@ -3,7 +3,7 @@ extends RefCounted
 ## The player's own options, kept between runs.
 
 const PATH := "user://settings.cfg"
-const SAVED: Array[String] = ["sensitivity", "invert_y", "fov", "cockpit_view", "show_fps", "fullscreen",
+const SAVED: Array[String] = ["sensitivity", "invert_y", "fov", "cockpit_view", "chase_follow", "show_fps", "fullscreen",
 	"volume", "render_scale", "antialias", "bloom", "pip", "mouse_deadzone", "stick_deadzone",
 	"stick_sensitivity", "look_sensitivity", "frame_rate", "skins", "colors", "invert_stick", "set_throttle", "vibration", "pad_layout", "show_help", "ship", "guns", "skill", "username", "best_run", "best_score", "number", "realistic", "launch_scene"]
 
@@ -16,6 +16,7 @@ var sensitivity := 1.0
 var invert_y := false
 var fov := 75.0
 var cockpit_view := true
+var chase_follow := 0.5 ## how strictly the view from behind turns with the ship; at 1 it never lags
 var show_fps := false
 var fullscreen := true
 var volume := 0.8
@@ -116,6 +117,7 @@ func load_file() -> void:
 		skill = "rookie"
 	sensitivity = clampf(sensitivity, 0.2, 3.0)
 	fov = clampf(fov, 60.0, 110.0)
+	chase_follow = clampf(chase_follow, 0.0, 1.0)
 	render_scale = clampf(render_scale, 0.5, 1.0)
 	antialias = clampi(antialias, 0, 2)
 	volume = clampf(volume, 0.0, 1.0)
