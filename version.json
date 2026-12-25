@@ -1,13 +1,10 @@
 {
-  "version": "0.20",
-  "url": "https://raw.githubusercontent.com/Arlati74/space-commander/2def34c52f1e89ef80bdb2ae4aabb5e207492ecd/SpaceCommander.zip",
-  "size": 87528209,
-  "sha256": "733bb21a332e9fdda769cfe77817124e5e6fc5aa8f9608ec6c972f291d345435",
+  "version": "0.20.1",
+  "url": "https://raw.githubusercontent.com/Arlati74/space-commander/67bec5c291128c51e19c6606f3b58968afd7b462/SpaceCommander.zip",
+  "size": 87529203,
+  "sha256": "6be256207442cd64b8c665d72d408c1d60dfdbf532cdd8965a6e2676b3a98b55",
   "notes": [
-    "New Low Flying map: Atlantis, a marble city of canals and giant moving machines",
-    "Dive under the sea through glass tunnels, with whales and ruins outside",
-    "Thread turning gears, dodge pendulums and time the flashing beams",
-    "Online play needs this version on both sides"
+    "The cockpit frame is now one straight bar on each side, up to the top corners of the screen"
   ],
   "launcher": {
     "version": "2.0",
@@ -16,6 +13,15 @@
     "sha256": "1e1e292091fc1556369089fae2ec97bf2d4d263f80fd9ff12d460fb7f243a7f7"
   },
   "history": [
+    {
+      "version": "0.20",
+      "notes": [
+        "New Low Flying map: Atlantis, a marble city of canals and giant moving machines",
+        "Dive under the sea through glass tunnels, with whales and ruins outside",
+        "Thread turning gears, dodge pendulums and time the flashing beams",
+        "Online play needs this version on both sides"
+      ]
+    },
     {
       "version": "0.19.3",
       "notes": [
