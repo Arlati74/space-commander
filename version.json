@@ -1,11 +1,12 @@
 {
-  "version": "0.45",
-  "url": "https://raw.githubusercontent.com/Arlati74/space-commander/35e3c3c3aa6f47bcd0e113148992088533609fe6/SpaceCommander.zip",
-  "size": 90342983,
-  "sha256": "dc007182cd2770a711b0dad703c1c789284fdd111202bc318e38307128269cf2",
+  "version": "0.46",
+  "url": "https://raw.githubusercontent.com/Arlati74/space-commander/e08f12018fd66ef6358f0137f14e05357d956f4f/SpaceCommander.zip",
+  "size": 90371532,
+  "sha256": "e389a63b59b7670c21bac71583c4b62daa0370d9b0d488214fed932c119b476d",
   "notes": [
-    "Sunset Megacity: the turning billboards are smaller, so you can fly around, over or under them",
-    "Billboards and rockets now stand on the side strips of grass too, not only the middle",
+    "New multiplayer mode, Chase: one pilot runs through a Low Flying map and the others hunt",
+    "Take the runner down and you run next. The longest time on the run wins",
+    "AI pilots can fill the empty seats, so you can try it alone",
     "To play online together, everyone needs this version"
   ],
   "launcher": {
@@ -15,6 +16,14 @@
     "sha256": "2d94ed30f2aefc0408e9e2ef5821f35303fcaa150a75af0b18198dd572d160c0"
   },
   "history": [
+    {
+      "version": "0.45",
+      "notes": [
+        "Sunset Megacity: the turning billboards are smaller, so you can fly around, over or under them",
+        "Billboards and rockets now stand on the side strips of grass too, not only the middle",
+        "To play online together, everyone needs this version"
+      ]
+    },
     {
       "version": "0.44.1",
       "notes": [
@@ -231,12 +240,6 @@
       "notes": [
         "The lag pip now trails your crosshair instead of being tied to the enemy ship",
         "It stays on screen when the enemy flies out of view"
-      ]
-    },
-    {
-      "version": "0.23.1",
-      "notes": [
-        "Death Star turrets now destroy any ship in three hits"
       ]
     }
   ]
