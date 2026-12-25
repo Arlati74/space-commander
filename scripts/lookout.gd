@@ -4,7 +4,7 @@ extends RefCounted
 ## its own. They share what it knows of the canyons, and it looks further ahead while
 ## nobody asks, so that a plan is quick when it is needed.
 
-const AHEAD := 90 ## stops of the road worked out beyond the last plan: over two kilometres
+const AHEAD := 120 ## stops of the road worked out beyond the last plan: over two kilometres
 
 static var _open: WeakRef ## the one in use
 

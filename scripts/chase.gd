@@ -476,6 +476,15 @@ func _put_back(i: int, place: Transform3D, speed: float) -> void:
 	guards[i].reset()
 
 
+## Can one fly straight on from a place while looking around?
+func _free_ahead(at: Vector3, way: Vector3) -> bool:
+	for far: float in [30.0, 60.0, 90.0]:
+		var there := at + way * far
+		if land.room_around(there, 40.0) < 12.0 or land.wall_gap(there) < 10.0 or land.above_ground(there) < 12.0 and not land.in_tunnel(there):
+			return false
+	return true
+
+
 ## Where the runner came through a moment ago, the way is free.
 func _place_behind(who: int) -> Transform3D:
 	var trail := trails[who]
@@ -490,7 +499,8 @@ func _place_behind(who: int) -> Transform3D:
 		var at := trail[n - 1]
 		var way := trail[mini(n + 1, trail.size() - 1)] - at
 		if way.length() < 1.0 or absf(way.normalized().y) > 0.95 or land.above_ground(at - moved) < 16.0 and not land.in_tunnel(at - moved) \
-				or land.room_around(at - moved, 40.0) < 14.0 or land.wall_gap(at - moved) < 12.0:
+				or land.room_around(at - moved, 40.0) < 14.0 or land.wall_gap(at - moved) < 12.0 \
+				or not _free_ahead(at - moved, way.normalized()):
 			continue
 		good = Transform3D(Basis.looking_at(way.normalized()), at)
 		found = true

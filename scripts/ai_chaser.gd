@@ -83,7 +83,7 @@ func _hunt(chase: Chase, me: Fighter, here: Vector3, trail: PackedVector3Array) 
 		doing = "trail"
 		input = _follow(ship, here, trail, _at)
 	else:
-		input = CanyonPilot.steer(chase.land, ship, _plan, skill.boost and far > 480.0 and ship.boost_level > 0.3)
+		input = CanyonPilot.steer(chase.land, ship, _plan, skill.boost and far > 480.0 and ship.boost_level > 0.3, true)
 	# Closing in, but not past
 	var pace := foe.flight.velocity.length() + (far - float(_aim.near)) * 0.45
 	if to.dot(ship.velocity) < 0.0: # flown past already

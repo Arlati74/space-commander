@@ -58,6 +58,9 @@ class Parcel:
 	var buildings: Array[Building] = []
 
 var traffic: Traffic
+var _asked_at := Vector3.INF ## what `near` was asked last, and what it said
+var _asked_when := 0.0
+var _told: Array[Obstacle] = []
 var start := Vector3.INF ## who starts here waits a moment, so no bus may come by: chunk column, whole-world z, and the time
 var _parcels := {}
 var _cars := {} ## id -> the Obstacle of a car
@@ -294,9 +297,12 @@ func ray(from: Vector3, direction: Vector3, reach: float, _padding := 0.0) -> fl
 
 ## What stands around a place, and the cars that are passing right now.
 func near(at: Vector3) -> Array[Obstacle]:
-	var out := standing(at)
-	out.append_array(passing(at, Solid.clock))
-	return out
+	if at != _asked_at or Solid.clock != _asked_when: # often asked twice in a row
+		_asked_at = at
+		_asked_when = Solid.clock
+		_told = standing(at)
+		_told.append_array(passing(at, Solid.clock))
+	return _told.duplicate()
 
 
 func passing(at: Vector3, time: float) -> Array[Obstacle]:
@@ -346,6 +352,7 @@ func start_near(at: Vector3) -> Transform3D:
 func keep_free(at: Vector3, time: float) -> void:
 	var whole := at + shift()
 	start = Vector3(chunk_of(whole.x, whole.z).x, whole.z, time)
+	_asked_at = Vector3.INF
 
 
 # What stands there --------------------------------------------------------------------------------------

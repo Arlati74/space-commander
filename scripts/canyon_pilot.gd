@@ -34,8 +34,8 @@ static func think(land: Surface, f: FlightModel, boost: bool) -> ShipInput:
 	return steer(land, f, plan, boost)
 
 
-## The command that follows a plan.
-static func steer(land: Surface, f: FlightModel, plan: Plan, boost: bool) -> ShipInput:
+## The command that follows a plan. Someone `careful` only goes faster than usual where there is room for it.
+static func steer(land: Surface, f: FlightModel, plan: Plan, boost: bool, careful := false) -> ShipInput:
 	var speed := f.velocity.length()
 	var here := f.position + land.shift()
 	var goal := _along(plan.points, here, maxf(speed * (0.42 + clampf(speed - 350.0, 0.0, 350.0) * 0.0006), 85.0))
@@ -50,13 +50,15 @@ static func steer(land: Surface, f: FlightModel, plan: Plan, boost: bool) -> Shi
 	var bend := absf(Vector2(middle.x - here.x, middle.z - here.z).angle_to(Vector2(later.x, later.z)))
 	var input := ShipInput.new()
 	input.thrust.z = 1.0 if bend < 0.55 else 0.45
-	input.boost = boost and bend < 0.4 and plan.bend < 0.5 and plan.tight > 30.0 and _straight(plan) > 0.95
-	if plan.tight < 9.0: # no way through yet: gain time to find one
-		input.limiter = 0.5
-	var safe := 1.1 + 0.9 * smoothstep(22.0, 42.0, plan.tight) * (1.0 - smoothstep(0.3, 0.7, plan.bend))
-	if speed > f.stats.cruise_speed * safe: # too fast for what comes
-		input.thrust.z = 0.4
-		input.boost = false
+	input.boost = boost and bend < 0.4 and _straight(plan) > 0.95
+	if careful:
+		input.boost = input.boost and plan.bend < 0.5 and plan.tight > 30.0
+		if plan.tight < 9.0: # no way through yet: gain time to find one
+			input.limiter = 0.5
+		var safe := 1.1 + 0.9 * smoothstep(22.0, 42.0, plan.tight) * (1.0 - smoothstep(0.3, 0.7, plan.bend))
+		if speed > f.stats.cruise_speed * safe: # too fast for what comes
+			input.thrust.z = 0.4
+			input.boost = false
 	input.turn.y = clampf(atan2(local.x, -local.z) * 3.5, -1, 1)
 	input.turn.x = clampf(atan2(local.y, -local.z) * 3.5, -1, 1)
 	input.turn.z = clampf((f.rotation * Vector3.RIGHT).y * 2.0, -1, 1)
@@ -90,7 +92,7 @@ static func look_ahead(road: CanyonRoad, position: Vector3, velocity: Vector3, f
 	if _by.is_empty():
 		_learn()
 	var speed := velocity.length()
-	var stops := clampi(roundi(speed * 0.24 / CanyonRoad.APART), 2, 6) # from one layer to the next
+	var stops := clampi(roundi(speed * 0.24 / CanyonRoad.APART), 3, 8) # from one layer to the next
 	var step := stops * CanyonRoad.APART
 	var stop := road.find(position, velocity if speed > 40.0 else forward)
 	var hard := maxf(speed / 320.0, 1.0)

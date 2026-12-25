@@ -5,8 +5,8 @@ extends RefCounted
 ## is slow to work out and the same for everybody, so it is done once and kept for all who
 ## come by. Everything is in whole-world metres. Use one from a single thread only.
 
-const APART := 25.0 ## metres from stop to stop
-const MOST := 1100 ## stops that are kept
+const APART := 18.0 ## metres from stop to stop
+const MOST := 1600 ## stops that are kept
 const SQUARE := 60.0 ## metres, for finding stops
 const ASIDE: Array[float] = [-88.0, -66.0, -44.0, -22.0, 0.0, 22.0, 44.0, 66.0, 88.0]
 const UP: Array[float] = [30.0, 50.0, 70.0, 92.0, 115.0, 140.0, 170.0, 205.0]

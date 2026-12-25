@@ -38,7 +38,7 @@ func think(race: Race, who: int) -> ShipInput:
 	_plan_ahead(race, ship)
 	if _plan == null:
 		return idle
-	var input := CanyonPilot.steer(race.land, ship, _plan, skill.boost and _dares(race, who))
+	var input := CanyonPilot.steer(race.land, ship, _plan, skill.boost and _dares(race, who), true)
 	input.limiter = minf(input.limiter, skill.pace)
 	if _blind():
 		input.limiter = minf(input.limiter, 0.45)
