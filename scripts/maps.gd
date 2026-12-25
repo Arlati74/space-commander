@@ -2,7 +2,7 @@ class_name Maps
 extends RefCounted
 ## Every map: its name, its sky, and what stands in it.
 
-const IDS: Array[String] = ["relay", "wreck", "yard", "moon", "drift", "dome", "titan"]
+const IDS: Array[String] = ["relay", "wreck", "yard", "moon", "drift", "dome", "titan", "clockwork"]
 ## Sky: `base` is empty space, `cloud` two nebula colours, `planet` a gradient,
 ## `sun` the light's direction, `rock` tints loose rocks and `hull` structures.
 ## `fill` brightens the shadows of the realistic style.
@@ -35,6 +35,10 @@ const ALL := {
 		"sky": {"seed": 44, "base": Color(0.022, 0.040, 0.075), "cloud": [Color(0.12, 0.34, 0.62), Color(0.60, 0.30, 0.22)], "thick": 0.85,
 			"planet": ["0f2430", "1d4a58", "3d8088", "8cc0b8", "e6f5ea"], "at": Vector3(-5200, -1500, -4200), "size": 2000.0, "ring": false, "fill": 1.7,
 			"sun": Vector3(0.62, 0.38, 0.50), "light": Color(1.0, 0.94, 0.86), "rock": Color(0.90, 0.92, 1.0), "hull": Color.WHITE}},
+	"clockwork": {"name": "CLOCKWORK", "blurb": "Giant rings turn around a reactor. Gaps open and close as you fight.",
+		"sky": {"seed": 91, "base": Color(0.026, 0.034, 0.062), "cloud": [Color(0.16, 0.34, 0.52), Color(0.58, 0.36, 0.18)], "thick": 0.8,
+			"planet": ["2a2036", "5a3a48", "a06a4c", "dba56a", "f8e2b8"], "at": Vector3(4300, -1900, -5600), "size": 2200.0, "ring": true, "fill": 1.5,
+			"sun": Vector3(-0.55, 0.50, 0.58), "light": Color(1.0, 0.94, 0.84), "rock": Color(0.96, 0.92, 0.90), "hull": Color.WHITE}},
 }
 
 
@@ -59,6 +63,7 @@ static func build(a: Arena) -> void:
 		"drift": _drift(a)
 		"dome": Dome.build(a)
 		"titan": Titan.build(a)
+		"clockwork": Clockwork.build(a)
 		"surface": pass # endless; see Surface
 		_: _relay(a)
 

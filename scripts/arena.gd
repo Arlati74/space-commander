@@ -255,7 +255,8 @@ func add_gates(points: Array[Vector3], facing := {}) -> void:
 	for i in points.size():
 		var before := points[posmod(i - 1, points.size())]
 		var after := points[(i + 1) % points.size()]
-		gates.append(Transform3D(Basis.looking_at(facing.get(i, (after - before).normalized())), points[i]))
+		var way: Vector3 = facing.get(i, (after - before).normalized())
+		gates.append(Transform3D(Basis.looking_at(way, Vector3.UP if absf(way.y) < 0.99 else Vector3.BACK), points[i]))
 
 
 func add_block(at: Vector3, basis: Basis, size: Vector3, kind: int) -> void:
