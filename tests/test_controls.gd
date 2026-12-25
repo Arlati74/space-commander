@@ -249,11 +249,11 @@ func _flight() -> void:
 	ship = main.session.duel.fighters[0].flight
 
 	# The standard layout in flight
-	button(JOY_BUTTON_RIGHT_SHOULDER, true)
+	push(JOY_AXIS_TRIGGER_RIGHT, 1.0)
 	await ticks(40)
-	check(ship.velocity.z < -15, "RB throttles up")
+	check(ship.velocity.z < -15, "RT throttles up")
 	await save("q_hud_pad")
-	button(JOY_BUTTON_RIGHT_SHOULDER, false)
+	push(JOY_AXIS_TRIGGER_RIGHT, 0.0)
 	push(JOY_AXIS_RIGHT_X, 1.0)
 	await ticks(20)
 	check(ship.turn_velocity.y < -0.3 and absf(ship.turn_velocity.z) < 0.01, "right stick yaws right")
@@ -285,10 +285,10 @@ func _flight() -> void:
 	await ticks(40)
 	check(absf(ship.turn_velocity.x) < 0.001, "a resting stick inside the deadzone does nothing")
 	push(JOY_AXIS_RIGHT_Y, 0.0)
-	push(JOY_AXIS_TRIGGER_RIGHT, 1.0)
+	button(JOY_BUTTON_RIGHT_SHOULDER, true)
 	await ticks(5)
-	check(main.session.duel.fighters[0].shots > 0, "RT fires")
-	push(JOY_AXIS_TRIGGER_RIGHT, 0.0)
+	check(main.session.duel.fighters[0].shots > 0, "RB fires")
+	button(JOY_BUTTON_RIGHT_SHOULDER, false)
 	push(JOY_AXIS_TRIGGER_LEFT, 1.0)
 	await press(JOY_BUTTON_RIGHT_STICK)
 	push(JOY_AXIS_TRIGGER_LEFT, 0.0)
@@ -298,9 +298,9 @@ func _flight() -> void:
 	await press(JOY_BUTTON_START)
 	check(main.session.running, "and resumes")
 	main.settings.set_throttle = true
-	button(JOY_BUTTON_RIGHT_SHOULDER, true)
+	push(JOY_AXIS_TRIGGER_RIGHT, 1.0)
 	await ticks(30)
-	button(JOY_BUTTON_RIGHT_SHOULDER, false)
+	push(JOY_AXIS_TRIGGER_RIGHT, 0.0)
 	await ticks(5)
 	check(main.session.duel.fighters[0].input.thrust.z > 0.4, "a set throttle stays")
 	main.settings.set_throttle = false
@@ -426,7 +426,7 @@ func _menus() -> void:
 	await press(JOY_BUTTON_A)
 	check(reset.text == "PRESS AGAIN TO RESET" and c.pad_binding("fire") == "btn:3", "resetting asks first")
 	await press(JOY_BUTTON_A)
-	check(c.pad_binding("fire") == "axis:5+" and main.settings.vibration and main.settings.stick_deadzone == 0.08 and main.settings.pad_layout == "standard", "and then resets the tab")
+	check(c.pad_binding("fire") == "btn:10" and main.settings.vibration and main.settings.stick_deadzone == 0.08 and main.settings.pad_layout == "standard", "and then resets the tab")
 	# With the mouse
 	await point(Vector2(300, 159), true)
 	check(main.menu._tab == 0, "a click picks a tab")
@@ -462,7 +462,7 @@ func _menus() -> void:
 	find_button("FIRE").grab_focus()
 	button(JOY_BUTTON_A, true); await frames(2); button(JOY_BUTTON_A, false)
 	await create_timer(0.35).timeout
-	check(c.capturing == "pad fire", "A on RT waits for a new button: '%s'" % c.capturing)
+	check(c.capturing == "pad fire", "A on FIRE waits for a new button: '%s'" % c.capturing)
 	await save("s_capture")
 	button(JOY_BUTTON_X, true); await frames(2); button(JOY_BUTTON_X, false)
 	await create_timer(0.4).timeout
@@ -615,6 +615,21 @@ func _presets() -> void:
 	await press(JOY_BUTTON_DPAD_LEFT)
 	check(s.key_binds == mine[1] and not s.mouse_rolls and not s.key_throttle, "and back to the player's own keys")
 	check(s.pad_binds == mine[0], "the controller was left alone")
+
+	# Until 0.29 the standard layout fired with RT and flew forward with RB
+	for layout: String in ["standard", "custom"]:
+		var before: Dictionary = Controls.LAYOUTS["standard"].duplicate()
+		before.merge({"fire": "axis:5+", "forward": "btn:10"}, true)
+		if layout == "custom":
+			before.boost = "btn:7"
+		var file := ConfigFile.new()
+		for pair: Array in [["pad_layout", layout], ["pad_binds", before], ["right_stick_turns", true], ["left_stick_rolls", true]]:
+			file.set_value("game", pair[0], pair[1])
+		file.save("user://test_old.cfg")
+		var moved := GameSettings.new()
+		moved.path = "user://test_old.cfg"
+		moved.load_file()
+		check(moved.pad_binds == (before if layout == "custom" else Controls.LAYOUTS["standard"]), "%s players %s" % [layout, "keep their own buttons" if layout == "custom" else "get the swap"])
 
 	# Settings files from before there were presets
 	for layout: String in ["standard", "twin stick", "custom"]:
