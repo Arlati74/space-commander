@@ -13,6 +13,8 @@ const GAPS: Array[int] = [2500, 5000, 10000, 20000, 40000, 80000]
 const GAP := 10000
 const ASIDE := 27.5 ## metres from the middle of the canyon to a starting place
 const STACK := 45.0 ## and between two of the same team, one above the other
+const SIDEWAYS: Array[String] = ["accel_strafe", "accel_up", "accel_down", "accel_retro"]
+const SURE := 1.8 ## how much stronger those are for AIs
 const LATE := 0.65 ## share of the gap from which it gets dangerous
 
 var land: Surface
@@ -34,6 +36,7 @@ var guards: Array[Turrets] = []
 var perils := Perils.new() ## for the player here too
 var wilds := Wilds.new() ## for the player here: AIs know no way to outrun a blast
 var killer: Array[int] = [] ## who shot each down, or -1. Only in a Chase can that happen
+var _late: Array[Vector3] = [] ## AIs: where they were a step ago, if that is still to be judged
 var _reports: Array[Array] = [] ## host: what guests said of their own end
 
 
@@ -53,6 +56,7 @@ func _init(on: Surface, everyone: Array[Fighter], own_seat: int, flown: Array[in
 		limit.append(gap)
 		fate.append("")
 		killer.append(-1)
+		_late.append(Vector3.INF)
 		total.append(0.0)
 		best.append(0.0)
 		crashes.append(0)
@@ -198,8 +202,16 @@ func _step_world(dt: float) -> void:
 			continue
 		var from := f.flight.position
 		_step_fighter(i, dt)
-		if phase == Phase.FIGHT and f.is_alive():
+		if phase != Phase.FIGHT or not f.is_alive():
+			_late[i] = Vector3.INF
+		elif i == seat:
 			_earn(i, from, dt)
+		elif not _late[i].is_finite(): # an AI: every other step will do, as looking for tricks takes time
+			_late[i] = from
+			_credit(i)
+		else:
+			_earn(i, _late[i], dt * 2.0)
+			_late[i] = Vector3.INF
 	if seat >= 0 and land is Cretaceous and phase == Phase.FIGHT:
 		for e in wilds.step(fighters[seat], land as Cretaceous, runs[seat], dt, shots, seat):
 			e.who = seat
@@ -225,6 +237,13 @@ func _step_world(dt: float) -> void:
 ## A ship flown elsewhere goes on as it was, until there is word of it.
 func _step_stranger(i: int, dt: float) -> void:
 	fighters[i].flight.step(fighters[i].input, dt)
+
+
+## AIs hold their line with stronger side thrusters than a person has. They are no
+## faster for it, but nobody has fun with rivals who keep flying into walls.
+func steady(i: int) -> void:
+	for push in SIDEWAYS:
+		fighters[i].stats.set(push, fighters[i].stats.get(push) * SURE)
 
 
 ## What daring flying is worth here.
@@ -517,5 +536,8 @@ func shift(by: Vector3) -> void:
 		f.flight.position += by
 	for shot in shots:
 		shot.position += by
+	for i in _late.size():
+		if _late[i].is_finite():
+			_late[i] += by
 	for guard in guards:
 		guard.shift(by)

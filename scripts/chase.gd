@@ -185,6 +185,12 @@ func _catch_up() -> void:
 		_grip(i, stats.cruise_speed / _base[i].x)
 
 
+func steady(i: int) -> void:
+	for n in PUSHES.size():
+		if PUSHES[n] in SIDEWAYS:
+			_pushes[i][n] *= SURE
+
+
 ## Stronger thrusters for whoever flies faster than their ship can, or they could not take the same bends.
 func _grip(i: int, faster: float) -> void:
 	for n in PUSHES.size():

@@ -294,12 +294,17 @@ func ray(from: Vector3, direction: Vector3, reach: float, _padding := 0.0) -> fl
 
 ## What stands around a place, and the cars that are passing right now.
 func near(at: Vector3) -> Array[Obstacle]:
-	var out := super(at)
+	var out := standing(at)
+	out.append_array(passing(at, Solid.clock))
+	return out
+
+
+func passing(at: Vector3, time: float) -> Array[Obstacle]:
+	var out: Array[Obstacle] = []
 	if at.y > 440.0:
 		return out
 	if _cars.size() > 600:
 		_cars.clear()
-	var time := Solid.clock
 	for car in traffic.around(at + shift(), NEAR_CARS, time):
 		var o: Obstacle = _cars.get(car.id)
 		if o == null:

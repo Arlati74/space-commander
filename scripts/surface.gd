@@ -611,6 +611,11 @@ func wall_gap(_at: Vector3) -> float:
 
 ## Obstacles in the chunks around a place.
 func near(at: Vector3) -> Array[Obstacle]:
+	return standing(at)
+
+
+## Those of them that are always there, though parts of them may move.
+func standing(at: Vector3) -> Array[Obstacle]:
 	var middle := chunk_at(at)
 	var out: Array[Obstacle] = []
 	if _near.size() > 200:
@@ -622,6 +627,11 @@ func near(at: Vector3) -> Array[Obstacle]:
 				_near[chunk] = obstacles(chunk)
 			out.append_array(_near[chunk])
 	return out
+
+
+## And those that only come by, as they are at a time.
+func passing(_at: Vector3, _time: float) -> Array[Obstacle]:
+	return []
 
 
 func collide(ship: FlightModel, dt := STEP) -> float:
