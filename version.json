@@ -1,11 +1,11 @@
 {
-  "version": "0.48.1",
-  "url": "https://raw.githubusercontent.com/Arlati74/space-commander/c7b941e62b118e6ba0818e225b0b99404c3ee4b5/SpaceCommander.zip",
-  "size": 90749113,
-  "sha256": "64bd665df2d14cb40ff31e70e06ef98df69c6914d3a746431d38694c39c7f517",
+  "version": "0.48.2",
+  "url": "https://raw.githubusercontent.com/Arlati74/space-commander/fdbe6defca25347478b0724a081e773a29abe671/SpaceCommander.zip",
+  "size": 90749154,
+  "sha256": "0b8504ec0a46523fe4b76c4274237fe126108be6113598c1fee5a30d595994e3",
   "notes": [
-    "Jade Moon: the maw's tentacles now reach all the way up, so flying over it is no longer safe",
-    "Shoot it for about a second to kill it (2 cannon shots), or pass on the free side of the canyon"
+    "Cretaceous: after a crash the sky is clear again and the asteroid starts over",
+    "Cretaceous: any hit brings down the T. rex, also from far away and while boosting"
   ],
   "launcher": {
     "version": "2.1",
@@ -14,6 +14,13 @@
     "sha256": "2d94ed30f2aefc0408e9e2ef5821f35303fcaa150a75af0b18198dd572d160c0"
   },
   "history": [
+    {
+      "version": "0.48.1",
+      "notes": [
+        "Jade Moon: the maw's tentacles now reach all the way up, so flying over it is no longer safe",
+        "Shoot it for about a second to kill it (2 cannon shots), or pass on the free side of the canyon"
+      ]
+    },
     {
       "version": "0.48",
       "notes": [
@@ -229,15 +236,6 @@
         "New Low Flying map, Neon Megacity: a retro-future city at night",
         "Weave through flying traffic, crossing trains and back alleys",
         "New tricks: RUSH HOUR, BACK ALLEY, and getaway cars to shoot",
-        "Everyone in an online match needs this version"
-      ]
-    },
-    {
-      "version": "0.26",
-      "notes": [
-        "New duel map, Event Horizon: fight between twin black holes",
-        "Rocks and station wreckage spiral slowly into them",
-        "Gravity pulls on your ship too. Get too close and only boost gets you out",
         "Everyone in an online match needs this version"
       ]
     }
