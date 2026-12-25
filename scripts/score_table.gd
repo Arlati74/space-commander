@@ -28,7 +28,7 @@ func _draw() -> void:
 	draw_style_box(Ui.box(Ui.PANEL), Rect2(Vector2.ZERO, size))
 	if kind == "":
 		return
-	var known := _scores.look_at("%s:%s" % [kind, map])
+	var known := _scores.look_at("%s:%s" % [kind, Maps.course(map) if kind == "lap" else map])
 	draw_string(Ui.TITLE, Vector2(30 + _lean(62), 62), Maps.title(map) if kind == "lap" else Planets.title(map), HORIZONTAL_ALIGNMENT_LEFT, 600, 54, Ui.WHITE)
 	draw_string(Ui.STRONG, Vector2(660 + _lean(62), 58), Scores.KINDS[kind], HORIZONTAL_ALIGNMENT_RIGHT, 300, 32, Ui.ORANGE)
 	var best := _scores.own(kind, map)

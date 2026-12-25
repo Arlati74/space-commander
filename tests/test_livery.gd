@@ -32,7 +32,7 @@ func _initialize() -> void:
 		for open: bool in [false, true]:
 			bare[open] = area(ShipModel._painted_hull(stats, {"id": "bare"}, open))
 		var ids := {}
-		for skin: Dictionary in Skins.BY_SHIP[ship] + [Skins.RIVAL]:
+		for skin: Dictionary in Skins.all(ship) + [Skins.RIVAL]:
 			ids[skin.id] = true
 			var worst := 0.0
 			var most := 0
@@ -48,7 +48,15 @@ func _initialize() -> void:
 			for c: Color in ShipModel.hull_of(stats, Skins.look(skin, ["d9202e", "5fae3c", "2f62e0"])).surface_get_arrays(0)[Mesh.ARRAY_COLOR]:
 				seen["r" if c.r > c.g * 1.6 and c.r > c.b * 1.6 else "g" if c.g > c.r * 1.3 and c.g > c.b * 1.3 else "b" if c.b > c.r * 1.6 and c.b > c.g * 1.3 else "?"] = true
 			check(seen.has("r") and seen.has("g") and seen.has("b"), "%s %s shows all three colors" % [ship, skin.name])
-		check(ids.size() == 10, "%s has nine decals with names of their own" % ship)
+		check(ids.size() == 12, "%s has nine decals and two to win, with names of their own" % ship)
+		for skill: String in Skins.PRIZES[ship]:
+			var prize: Dictionary = Skins.PRIZES[ship][skill]
+			check(AiPilot.SKILLS.has(skill) and Skins.LIVING.get(prize.living, 0) > 0, "%s: %s is won from an AI there is, and moves" % [ship, prize.name])
+			check(is_equal_approx(prize.hull.r, prize.swatch[0].r) or prize.hull.to_html(false) == prize.swatch[0].to_html(false), "its first color is its hull")
+			var kinds := {}
+			for c: Color in ShipModel.hull_of(stats, Skins.look(prize, ["d9202e", "", "2f62e0"], 7)).surface_get_arrays(0)[Mesh.ARRAY_COLOR]:
+				kinds[roundi(c.a * 100.0)] = true
+			check(kinds.has(95) and kinds.has(30) and kinds.has(100), "its paint and lights keep moving in other colors: %s" % [kinds.keys()])
 		var plain := Skins.find(ship, "arctic")
 		check(colors(ShipModel.hull_of(stats, plain)) != colors(ShipModel.hull_of(stats, Skins.look(plain, Paint.NONE, 5))), "a number changes the paint")
 	check(Skins.look(Skins.RIVAL) == Skins.RIVAL and Skins.look(Skins.RIVAL, Paint.NONE, 100) == Skins.RIVAL, "0 and 100 are no numbers")

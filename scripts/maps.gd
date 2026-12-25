@@ -51,6 +51,12 @@ static func resolve(id: String) -> String:
 	return id if id in IDS else IDS.pick_random()
 
 
+## Under which name lap times on a map are kept. A new one makes a clean start when its
+## course has changed so much that old times can't be compared.
+static func course(id: String) -> String:
+	return {"clockwork": "clockworkwide"}.get(id, id)
+
+
 static func title(id: String) -> String:
 	return ALL[id].name if ALL.has(id) else "RANDOM"
 

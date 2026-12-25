@@ -289,7 +289,7 @@ func show_lobby() -> void:
 	var step := func(all: Array, now: Variant, way: int) -> Variant: return all[posmod(all.find(now) + way, all.size())]
 	var maps: Array[String] = [Planets.RANDOM if racing else "random"]
 	maps.append_array(Planets.IDS if racing else Maps.IDS)
-	var fills := {"empty": "LEFT EMPTY", "rookie": "ROOKIE AI", "pilot": "PILOT AI", "ace": "ACE AI"}
+	var fills := {"empty": "LEFT EMPTY", "cadet": "CADET AI", "rookie": "ROOKIE AI", "pilot": "PILOT AI", "ace": "ACE AI"}
 	var rows := [
 		["mode", "MODE", "RACE" if racing else "DUEL", func(w: int) -> void: net.configure("mode", step.call(Net.MODES, l.mode, w))],
 		["size", "TEAMS", "%dV%d" % [l.size, l.size], func(w: int) -> void: net.configure("size", step.call([1, 2, 3, 4], l.size, w))],

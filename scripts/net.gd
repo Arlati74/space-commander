@@ -22,13 +22,13 @@ signal pilot_lost(id: int, round_number: int, why: String, points: float) ## hos
 
 enum Role { NONE, JOINING, GUEST, HOST }
 
-const VERSION := 12 ## raise when older games can no longer play along
+const VERSION := 14 ## raise when older games can no longer play along
 const ASK_PORTS: Array[int] = [47801, 47802, 47803, 47804]
 const GAME_PORTS: Array[int] = [47820, 47821, 47822, 47823]
 const ASK := "SPACE COMMANDER?"
 const MAX_TEAM := 4
 const MODES: Array[String] = ["duel", "race"]
-const FILLS: Array[String] = ["empty", "rookie", "pilot", "ace"]
+const FILLS: Array[String] = ["empty", "cadet", "rookie", "pilot", "ace"]
 const JOIN_SECONDS := 6.0
 const CODE_SECONDS := 24.0 ## with a code there is more to try
 const LATE_INPUTS := 6 ## a queue longer than this is cut, to keep the delay short
