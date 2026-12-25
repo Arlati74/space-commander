@@ -1,18 +1,25 @@
 {
-  "version": "0.40",
-  "url": "https://raw.githubusercontent.com/Arlati74/space-commander/365368d2b6fac0116b0ef0a2bf0ff11ae83c8605/SpaceCommander.zip",
-  "size": 90388247,
-  "sha256": "b901bf0f6cc50c20879c36b5195ad929c2725a6efdaa437fc6fc1fc2b1e0ad74",
+  "version": "0.41",
+  "url": "https://raw.githubusercontent.com/Arlati74/space-commander/26cec140d5a5a590e32760272f7e7fadb8d3e8d0/SpaceCommander.zip",
+  "size": 90327387,
+  "sha256": "2a3a0bc3cf77535a404d2a5a6eb0ff71069f27d2a43be174674e0d227e617500",
   "notes": [
-    "In a lobby, the host can press a player's card to kick them, switch their team or make them a spectator. Four spectator places: watch duels and races without flying. Everyone needs this version to play together."
+    "See who is online and what they are playing, on the main menu and in the launcher",
+    "Don't want to be seen? Switch off SHOW ME ONLINE in the gameplay settings"
   ],
   "launcher": {
-    "version": "2.0.1",
-    "url": "https://raw.githubusercontent.com/Arlati74/space-commander/06fe8e107259e1d4f002c92e1cc11647f99050b3/SpaceCommanderLauncher.exe",
-    "size": 13776384,
-    "sha256": "941161a891ee4dd6f0c2132bec65927f12e4d48e3850dfaf69e69101203ae899"
+    "version": "2.1",
+    "url": "https://raw.githubusercontent.com/Arlati74/space-commander/26cec140d5a5a590e32760272f7e7fadb8d3e8d0/SpaceCommanderLauncher.exe",
+    "size": 14149120,
+    "sha256": "2d94ed30f2aefc0408e9e2ef5821f35303fcaa150a75af0b18198dd572d160c0"
   },
   "history": [
+    {
+      "version": "0.40",
+      "notes": [
+        "In a lobby, the host can press a player's card to kick them, switch their team or make them a spectator. Four spectator places: watch duels and races without flying. Everyone needs this version to play together."
+      ]
+    },
     {
       "version": "0.39",
       "notes": [
@@ -235,12 +242,6 @@
         "Dive under the sea through glass tunnels, with whales and ruins outside",
         "Thread turning gears, dodge pendulums and time the flashing beams",
         "Online play needs this version on both sides"
-      ]
-    },
-    {
-      "version": "0.19.3",
-      "notes": [
-        "The top bars of the cockpit frame now come across at an angle"
       ]
     }
   ]
