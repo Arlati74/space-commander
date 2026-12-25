@@ -162,8 +162,9 @@ static func lead_point(shooter: Fighter, target: Fighter, shot_speed: float) -> 
 	return target.flight.position + (target.flight.velocity - shooter.flight.velocity) * t
 
 
-## Where a shot along the nose would pass the target, drawn beside the target as
-## it is now. Put this on the ship and shots land.
+## Where a shot along the nose is going, as seen against the target. It belongs to
+## the shooter's aim: it swings with the nose, and trails it by how far the target
+## moves across while the shot flies. Put this on the ship and shots land.
 static func lag_point(shooter: Fighter, target: Fighter, shot_speed: float) -> Variant:
 	var t := flight_time(shooter, target, shot_speed)
 	if t < 0.0:

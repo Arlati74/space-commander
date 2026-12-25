@@ -83,7 +83,7 @@ func show_settings(back: Callable, tab := 0, stay := "", on_tabs := false) -> vo
 
 func _gameplay(back: Callable) -> void:
 	_list.heading("FLYING AND FIGHTING")
-	_option("AIMING MARK", "The lag pip shows where your shots are going: put it on the enemy. The lead pip shows where to aim: put your nose on it.",
+	_option("AIMING MARK", "The lag pip trails your crosshair and shows where your shots are going: put it on the enemy. The lead pip shows where to aim: put your nose on it.",
 		func() -> String: return "LAG PIP" if settings.pip == "lag" else "LEAD PIP", func(_w: int) -> void: settings.pip = "lead" if settings.pip == "lag" else "lag")
 	_option("VIEW", ABOUT.view, func() -> String: return "COCKPIT" if settings.cockpit_view else "CHASE", func(_w: int) -> void: settings.cockpit_view = not settings.cockpit_view)
 	_number("THIRD PERSON FOLLOW", "How strictly the view from behind turns with your ship. Low lets the ship swing on screen before the view catches up. At 100% there is no delay: the ship always stays in the same place.", "chase_follow", 0.05, 0.0, 1.0, _percent)

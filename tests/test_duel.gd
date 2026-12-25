@@ -275,6 +275,17 @@ func _lag() -> void:
 	off_nose(d, 3.0)
 	lag = Duel.lag_point(d.fighters[0], d.fighters[1], 650.0)
 	check(lag.distance_to(d.fighters[1].flight.position) > 15.0, "and off target means a miss")
+	# It trails the crosshair: it swings along with the nose, wherever the target is
+	d.fighters[0].flight.velocity = Vector3.ZERO
+	d.fighters[1].flight.velocity = Vector3.ZERO
+	for turn: float in [0.0, 20.0, 80.0]:
+		off_nose(d, turn)
+		var way: Vector3 = Duel.lag_point(d.fighters[0], d.fighters[1], 650.0) - d.fighters[0].flight.position
+		check(way.angle_to(d.fighters[0].flight.forward()) < 0.001, "with nothing moving it sits on the crosshair, %d degrees off the target" % turn)
+	d.fighters[1].flight.velocity = Vector3(90, 0, 0)
+	var behind: Vector3 = d.fighters[0].flight.rotation.inverse() * (Duel.lag_point(d.fighters[0], d.fighters[1], 650.0) - d.fighters[0].flight.position)
+	var moving: Vector3 = d.fighters[0].flight.rotation.inverse() * Vector3(90, 0, 0)
+	check(Vector2(behind.x, behind.y).dot(Vector2(moving.x, moving.y)) < 0.0, "and trails on the side away from the target's motion")
 
 
 func _teams() -> void:

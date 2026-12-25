@@ -254,12 +254,17 @@ func _on_screen(world: Vector3) -> Variant:
 	return camera.unproject_position(world)
 
 
+## Where the ship's nose points, or null if that is out of view.
+func _nose() -> Variant:
+	var place := session.places[session.me]
+	var eye := session.camera.position if session.settings.cockpit_view else place.origin
+	return _on_screen(eye - place.basis.z * 700.0)
+
+
 func _reticle(mid: Vector2) -> void:
-	var nose: Variant = mid
-	if not session.settings.cockpit_view:
-		nose = _on_screen(session.places[session.me].origin - session.places[session.me].basis.z * 700.0)
-		if nose == null:
-			return
+	var nose: Variant = mid if session.settings.cockpit_view else _nose()
+	if nose == null:
+		return
 	var tint := Ui.ORANGE if _lock > 0.6 else Ui.ICE
 	draw_circle(nose, 3.0, Ui.WHITE, true, -1.0, true)
 	for angle: float in [0.0, 90.0, 180.0, 270.0]:
@@ -361,6 +366,7 @@ func _target(mid: Vector2) -> void:
 	var spot: Variant = _on_screen(place)
 	if spot == null or not Rect2(Vector2.ZERO, size).grow(-40).has_point(spot):
 		_pointer(mid, place, Ui.RED, "%d M" % roundi(distance))
+		_pips(null, distance)
 		return
 	var p: Vector2 = spot
 	var lens := size.y / (2.0 * tan(deg_to_rad(session.camera.fov * 0.5)))
@@ -393,11 +399,16 @@ func _lock_mark(p: Vector2, r: float) -> void:
 		_text(p + Vector2(0, reach + 44), "LOCKED", 24, color, 0.5)
 
 
-## Aiming marks, one for each bolt speed on board.
-## Lag: where shots would pass the target. Put the mark on the ship.
+## Aiming marks, one for each bolt speed on board. `p` is the target, or null
+## while it is out of view.
+## Lag: where shots are going, trailing the crosshair. Put the mark on the ship.
 ## Lead: where the target will be. Put the nose on the mark.
-func _pips(p: Vector2, distance: float) -> void:
+func _pips(p: Variant, distance: float) -> void:
 	var me := session.mine()
+	var trailing := session.settings.pip == "lag"
+	var from: Variant = _nose() if trailing else p # what the mark belongs to
+	if from == null:
+		return
 	var seen := {}
 	for slot in me.guns.size():
 		var spec: Dictionary = Blaster.ALL[me.guns[slot]]
@@ -408,15 +419,23 @@ func _pips(p: Vector2, distance: float) -> void:
 		var at: Variant = _on_screen(point) if point != null else null
 		if at == null:
 			continue
-		var in_range: bool = distance < spec.range
+		var in_range: bool = p != null and distance < spec.range
 		var color := Color(spec.color, 1.0 if in_range else 0.35)
-		draw_line(p, at, Color(color, 0.3), 2.0, true)
+		_trail(from, at, color)
 		if me.locked[slot]:
 			_locked_pip(at, color, rad_to_deg(me.gimbals[slot].angle_to(Vector3.FORWARD)) / (Duel.GIMBAL_HOLD * me.input.gimbal))
 			continue
 		draw_arc(at, 13.0, 0, TAU, 28, color, 3.0, true)
 		if in_range:
 			draw_circle(at, 2.5, color, true, -1.0, true)
+
+
+## Ties an aiming mark to what it belongs to, stopping short of both.
+func _trail(from: Vector2, at: Vector2, color: Color) -> void:
+	var way := at - from
+	if way.length() > 48.0:
+		way = way.normalized()
+		draw_line(from + way * 30.0, at - way * 16.0, Color(color, color.a * 0.45), 2.0, true)
 
 
 ## An open X that stays on the pilot's own aim while the guns track the target.
