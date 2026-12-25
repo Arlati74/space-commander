@@ -679,7 +679,7 @@ func _hear_news(events: Array) -> void:
 		var fits := true
 		for key: String in ["who", "by"]: # numbers of fighters
 			fits = fits and (not e.has(key) or e[key] is int and e[key] >= (0 if key == "who" else -1) and e[key] < duel.fighters.size())
-		if not fits:
+		if not fits or Mission.is_news(e) and (mission == null or not mission.makes_sense(e)):
 			continue
 		if e.type == "round":
 			if not e.get("index") is int or e.index < 0 or not e.get("ships") is Array:

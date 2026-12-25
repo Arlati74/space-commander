@@ -13,6 +13,7 @@ const VIEWS := { ## camera place and what it looks at
 	"clockwork": [Vector3(980, 800, 1880), Vector3(-30, 10, 0)],
 	"horizon": [Vector3(60, 150, 760), Vector3(0, 0, 0)],
 	"drift": [Vector3(300, 330, 1500), Vector3(-60, -60, 0)],
+	"carrier": [Vector3(-420, 250, -1230), Vector3(-10, 0, -440)],
 }
 
 
@@ -35,10 +36,11 @@ func _run() -> void:
 	camera.fov = 58.0
 	root.add_child(camera)
 	var strips: Array[Image] = []
-	var wanted := Maps.IDS.filter(func(id: String) -> bool: return id in OS.get_cmdline_user_args())
-	for id in Maps.IDS:
+	var wanted := (Maps.IDS + [Maps.MISSION] as Array[String]).filter(func(id: String) -> bool: return id in OS.get_cmdline_user_args())
+	for id: String in Maps.IDS + [Maps.MISSION] as Array[String]:
 		if wanted and not id in wanted:
-			strips.append(Image.load_from_file("res://art/maps/%s%s.png" % [style, id]))
+			if id != Maps.MISSION:
+				strips.append(Image.load_from_file("res://art/maps/%s%s.png" % [style, id]))
 			continue
 		world.use(id)
 		world.view.show_gates(false)
@@ -52,7 +54,8 @@ func _run() -> void:
 		picture.resize(550, 295, Image.INTERPOLATE_LANCZOS)
 		picture.convert(Image.FORMAT_RGB8)
 		picture.save_png("res://art/maps/%s%s.png" % [style, id])
-		strips.append(picture)
+		if id != Maps.MISSION:
+			strips.append(picture)
 	# Random: a slice of each
 	var mixed := Image.create_empty(550, 295, false, Image.FORMAT_RGB8)
 	var wide := 550.0 / strips.size()

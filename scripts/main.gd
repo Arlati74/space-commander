@@ -18,6 +18,7 @@ var menu: FrontEnd
 var _foe_ship := ""
 var _map := "random"
 var _skill := ""
+var _alone := false ## it was the mission
 
 
 func _ready() -> void:
@@ -46,8 +47,13 @@ func _ready() -> void:
 	menu.settings_changed.connect(_apply_settings)
 	menu.start_duel.connect(_play)
 	menu.start_practice.connect(func(map: String) -> void: _play("", map))
+	menu.start_mission.connect(_fly_mission)
 	menu.resume.connect(_resume)
-	menu.restart.connect(func() -> void: _play(_foe_ship, _map, false))
+	menu.restart.connect(func() -> void:
+		if _alone:
+			_fly_mission(false)
+		else:
+			_play(_foe_ship, _map, false))
 	menu.leave.connect(func() -> void:
 		net.leave()
 		_leave())
@@ -79,7 +85,7 @@ func _ready() -> void:
 		_free_mouse()
 		hud.visible = false
 		var prize := {}
-		if won and not session.online and session.race == null:
+		if won and not session.online and session.race == null and session.mission == null:
 			prize = settings.win_skin(session.mine().stats.id, _skill)
 		menu.show_results(won, session.duel, session.me, session.online, prize))
 	get_window().focus_exited.connect(_pause)
@@ -94,8 +100,15 @@ func _play(foe_ship: String, map: String, scene := true) -> void:
 	_foe_ship = foe_ship
 	_map = map
 	_skill = settings.skill
+	_alone = false
 	_enter_arena()
 	session.begin(settings.ship, settings.loadout(), ShipStats.IDS.pick_random() if foe_ship == "random" else foe_ship, settings.skill, Planets.resolve(map) if Planets.knows(map) else Maps.resolve(map), scene and settings.launch_scene)
+
+
+func _fly_mission(scene := true) -> void:
+	_alone = true
+	_enter_arena()
+	session.begin_mission(settings.ship, settings.loadout(), settings.level, settings.wingmen, scene and settings.launch_scene)
 
 
 ## What this pilot is doing, for the list of who is online: see Online.words.
@@ -104,7 +117,7 @@ func _activity() -> Array:
 	if session.duel == null:
 		return [("open" if net.lobby.get("open") == true else "lobby") if net.in_lobby() else "menu", "", looking]
 	var place := Planets.title(session.land.planet) if session.land else Maps.title(world.arena.map)
-	var what := ("chase" if session.chase else "race" if session.race else "brawl" if session.brawl else "duel") if session.online else ("low" if session.land else "free") if session.duel.practice else "ai"
+	var what := "mission" if session.mission else ("chase" if session.chase else "race" if session.race else "brawl" if session.brawl else "duel") if session.online else ("low" if session.land else "free") if session.duel.practice else "ai"
 	return ["watch" if session.spectating() else what, place, looking]
 
 

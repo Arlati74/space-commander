@@ -659,6 +659,22 @@ func get_extra(b: StreamPeerBuffer) -> void:
 	carrier.forget()
 
 
+## Is this something only a mission tells of?
+static func is_news(e: Dictionary) -> bool:
+	return e.type in ["generator", "shield_down", "section", "carrier_lost", "wave", "rail_charge", "rail_lock", "rail_fire"]
+
+
+## Checks such news from the host.
+func makes_sense(e: Dictionary) -> bool:
+	match e.type:
+		"generator": return e.get("who") is int and fighters[e.who].kind == Fighter.PART and e.get("by") is int and e.get("left") is int
+		"section": return e.get("index") is int and e.index in range(carrier.sections.size())
+		"wave": return e.get("index") is int and e.get("extra") is bool
+		"rail_charge", "rail_lock": return e.get("who") is int
+		"rail_fire": return e.get("from") is Vector3 and e.get("to") is Vector3 and e.from.is_finite() and e.to.is_finite()
+	return true
+
+
 # How it stands --------------------------------------------------------------------------------------
 
 ## The pilots, the best first.

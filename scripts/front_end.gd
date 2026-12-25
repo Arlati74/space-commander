@@ -4,6 +4,7 @@ extends SettingsMenu
 
 signal start_duel(foe_ship: String, map: String)
 signal start_practice(map: String)
+signal start_mission
 signal resume
 signal restart
 signal leave ## the match, and the lobby if there is one
@@ -20,7 +21,7 @@ var scores: Scores
 var online: Online
 var _kind := "score" ## the leaderboard last looked at, and its map
 var _place := ""
-var _purpose := "ai" ## what the ship is being chosen for: ai, practice, low or lobby
+var _purpose := "ai" ## what the ship is being chosen for: ai, mission, practice, low or lobby
 var _slot := 0
 var _foe_ship := "random"
 var _roster: Control ## on the page before a match: who is ready
@@ -111,22 +112,23 @@ func show_title() -> void:
 	_put(Ui.label("SPACE COMMANDER", 170, Ui.WHITE, Ui.TITLE), Vector2(110, 90))
 	_put(Ui.label("SPACE DUELS", 54, Ui.ORANGE, Ui.TITLE), Vector2(122, 270))
 	_put(OnlineList.new(online), Vector2(1450, 40))
-	var first := _button("DUEL VS AI", Vector2(110, 396), Vector2(520, 84), func() -> void: choose_ship("ai"))
+	var first := _button("DUEL VS AI", Vector2(110, 372), Vector2(520, 80), func() -> void: choose_ship("ai"))
 	var rows: Array[Button] = [first,
-		_button("MULTIPLAYER", Vector2(95, 492), Vector2(520, 66), func() -> void: show_lobbies()),
-		_button("FREE FLIGHT", Vector2(82, 570), Vector2(520, 66), func() -> void: choose_ship("practice")),
-		_button("LOW FLYING", Vector2(69, 648), Vector2(520, 66), func() -> void: choose_ship("low"))]
+		_button("MISSION", Vector2(95, 462), Vector2(520, 62), func() -> void: choose_ship("mission")),
+		_button("MULTIPLAYER", Vector2(84, 532), Vector2(520, 62), func() -> void: show_lobbies()),
+		_button("FREE FLIGHT", Vector2(73, 602), Vector2(520, 62), func() -> void: choose_ship("practice")),
+		_button("LOW FLYING", Vector2(62, 672), Vector2(520, 62), func() -> void: choose_ship("low"))]
 	if Internet.available():
-		rows.append(_button("LEADERBOARDS", Vector2(56, 726), Vector2(520, 66), func() -> void: show_scores()))
+		rows.append(_button("LEADERBOARDS", Vector2(51, 742), Vector2(520, 62), func() -> void: show_scores()))
 	var style := OptionRow.new("GRAPHICS", _style_name)
 	style.stepped.connect(func(way: int) -> void:
 		_switch_style(way)
 		settings.save_file()
 		settings_changed.emit())
-	_add_row(style, Vector2(43, 810), 520)
+	_add_row(style, Vector2(39, 818), 520)
 	rows.append(style)
-	rows.append(_button("SETTINGS", Vector2(33, 876), Vector2(520, 62), func() -> void: show_settings(show_title)))
-	rows.append(_button("QUIT", Vector2(23, 946), Vector2(520, 62), func() -> void: quit.emit()))
+	rows.append(_button("SETTINGS", Vector2(29, 880), Vector2(520, 62), func() -> void: show_settings(show_title)))
+	rows.append(_button("QUIT", Vector2(18, 950), Vector2(520, 62), func() -> void: quit.emit()))
 	_chain(rows)
 	preview.emit(settings.ship, settings.loadout(), settings.skin(settings.ship))
 	_footer([["accept", "SELECT"]])
@@ -263,7 +265,7 @@ func show_pick() -> void:
 	if between:
 		_heading(_round_title, _standing)
 	else:
-		_heading("GET READY" if not net.watching() else "SPECTATING", "%s: %s" % ["LOW FLYING CHASE" if chase else "LOW FLYING RACE" if racing else "FREE FOR ALL" if net.lobby.mode == "brawl" else "DUEL", "RANDOM MAP" if _place_title(net.lobby) == "RANDOM" else _place_title(net.lobby)])
+		_heading("GET READY" if not net.watching() else "SPECTATING", "%s: %s" % ["LOW FLYING CHASE" if chase else "LOW FLYING RACE" if racing else "FREE FOR ALL" if net.lobby.mode == "brawl" else "MISSION" if Net.squad(net.lobby.mode) else "DUEL", "RANDOM MAP" if _place_title(net.lobby) == "RANDOM" else _place_title(net.lobby)])
 	_clock = Ui.label("", 130, Ui.ORANGE, Ui.TITLE)
 	_clock.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	_clock.size.x = 300
@@ -334,9 +336,10 @@ func show_roster() -> void:
 	var y := 0.0
 	var solo := Net.alone(net.lobby.mode)
 	var mine: int = maxi(net.me().get("team", 0), 0)
-	for side: int in [0] if solo else [mine, 1 - mine]:
+	var together := Net.squad(net.lobby.mode)
+	for side: int in [0] if solo or together else [mine, 1 - mine]:
 		var ours: bool = side == mine
-		_put(Ui.label(("ALL RACERS" if net.lobby.mode == "solo" else "ALL PILOTS") if solo else "TEAM %d" % (side + 1) if net.watching() else "YOUR TEAM" if ours else "ENEMY TEAM", 34, Ui.ORANGE if solo else Hud.FRIEND if ours else Ui.RED, Ui.TITLE), Vector2(-y * Ui.SLANT, y), _roster)
+		_put(Ui.label(("ALL RACERS" if net.lobby.mode == "solo" else "ALL PILOTS") if solo else "THE SQUAD" if together else "TEAM %d" % (side + 1) if net.watching() else "YOUR TEAM" if ours else "ENEMY TEAM", 34, Ui.ORANGE if solo else Hud.FRIEND if ours else Ui.RED, Ui.TITLE), Vector2(-y * Ui.SLANT, y), _roster)
 		y += 46
 		var seats: Array = net.players() if solo else net.team(side)
 		for n: int in net.lobby.size * (2 if solo else 1):
@@ -537,7 +540,43 @@ func _armed() -> void:
 	match _purpose:
 		"practice": show_maps(show_guns, func(map: String) -> void: start_practice.emit(map))
 		"lobby": return_to_lobby()
+		"mission": show_mission()
 		_: show_opponent()
+
+
+## What waits out there, how hard it should be, and who comes along.
+func show_mission() -> void:
+	_open("mission", true, show_guns)
+	_heading("THE CARRIER", "MISSION  -  BRING DOWN THE ALIEN CARRIER. FLY IT WITH FRIENDS UNDER MULTIPLAYER")
+	var picture := TextureRect.new()
+	picture.texture = Maps.picture(Maps.MISSION, settings.realistic)
+	picture.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	picture.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+	picture.mouse_filter = MOUSE_FILTER_IGNORE
+	picture.size = Vector2(1010, 540)
+	_put(picture, Vector2(800, 236))
+	_brief(Vector2(800, 796), 34)
+	var note := Ui.label("", 28, Ui.ICE)
+	var tell := func() -> void:
+		var level: Dictionary = Mission.LEVELS[settings.level]
+		note.text = level.blurb
+	var levels := Mission.LEVELS.keys()
+	var level_row := OptionRow.new("DIFFICULTY", func() -> String: return Mission.LEVELS[settings.level].name)
+	level_row.stepped.connect(func(way: int) -> void:
+		settings.level = levels[posmod(levels.find(settings.level) + way, levels.size())]
+		tell.call())
+	var wing_row := OptionRow.new("AI WINGMEN", func() -> String: return "NONE" if settings.wingmen == 0 else "%d" % settings.wingmen)
+	wing_row.stepped.connect(func(way: int) -> void: settings.wingmen = posmod(settings.wingmen + way, Mission.SEATS))
+	_add_row(level_row, Vector2(110, 250), 620)
+	_put(note, Vector2(118, 312))
+	_add_row(wing_row, Vector2(86, 374), 620)
+	tell.call()
+	var go := _button("LAUNCH", Vector2(66, 470), Vector2(620, 100), func() -> void:
+		settings.save_file()
+		start_mission.emit(), 56)
+	_chain([level_row, wing_row, go] as Array[Button])
+	_footer([["accept", "SELECT"], ["back", "BACK"]])
+	_focus(go)
 
 
 func show_opponent() -> void:
@@ -680,6 +719,65 @@ func show_pause(practice: bool, online := false) -> void:
 ## `prize` is the decal this match won, if any.
 func show_results(won: bool, duel: Duel, me: int, online := false, prize := {}) -> void:
 	_open("results", true)
+	if duel is Mission:
+		_show_debrief(won, duel, me)
+	else:
+		_show_scores(won, duel, me)
+	var first: Button
+	if online:
+		var rows: Array[Button] = []
+		if net.is_host():
+			_run_back = _button("FLY IT AGAIN" if duel is Mission else "RUN IT BACK", Vector2(110, 740), Vector2(480, 84), net.start_match)
+			rows.append(_run_back)
+			_run_back_note = Ui.label("", 30, Ui.ORANGE, Ui.STRONG)
+			_put(_run_back_note, Vector2(620, 760))
+		rows.append(_button("BACK TO LOBBY", Vector2(94, 836), Vector2(480, 72), func() -> void: back_to_lobby.emit()))
+		rows.append(_button("LEAVE LOBBY", Vector2(78, 920), Vector2(480, 72), func() -> void: leave.emit()))
+		_chain(rows)
+		_footer([["accept", "SELECT"]])
+		first = rows[0]
+		if net.is_host():
+			show_run_back()
+			if _run_back.disabled:
+				first = rows[1]
+	else:
+		if prize:
+			_put(Ui.label("NEW SKIN UNLOCKED", 34, Ui.ICE, Ui.STRONG), Vector2(700, 640))
+			_put(Ui.label(prize.name, 96, Ui.ORANGE, Ui.TITLE), Vector2(694, 672))
+			_button("PAINT IT ON", Vector2(690, 836), Vector2(400, 72), func() -> void:
+				settings.skins[settings.ship] = prize.id
+				leave.emit()
+				choose_ship("ai")
+				show_paint())
+		var again := "ai" if not duel is Mission else "mission"
+		first = _button("REMATCH" if again == "ai" else "FLY IT AGAIN", Vector2(110, 740), Vector2(480, 84), func() -> void: restart.emit())
+		_button("CHANGE SHIP", Vector2(94, 836), Vector2(480, 72), func() -> void: leave.emit(); choose_ship(again))
+		_button("MAIN MENU", Vector2(78, 920), Vector2(480, 72), func() -> void: leave.emit())
+	_focus(first)
+
+
+## How the mission went, and what everyone did for it.
+func _show_debrief(won: bool, mission: Mission, me: int) -> void:
+	_put(Ui.label("MISSION COMPLETE" if won else "MISSION FAILED", 150, Ui.ORANGE if won else Ui.RED, Ui.TITLE), Vector2(110, 40))
+	var left := roundi(100.0 * mission.hull / mission.hull_full)
+	var generators := mission.generators_left()
+	var story := "CARRIER DESTROYED" if won else "%d OF 6 GENERATORS LEFT" % generators if mission.shield_up else "THE CARRIER HAD %d%% OF ITS HULL LEFT" % maxi(left, 1)
+	_put(Ui.label("%s     TIME %s     %s" % [story, Hud.clock_text(mission.clock), mission.level.name], 48, Ui.WHITE, Ui.TITLE), Vector2(122, 212))
+	var columns := {"KILLS": 700.0, "SHIPS LOST": 860.0, "DAMAGE": 1060.0, "ACCURACY": 1240.0}
+	for title: String in columns:
+		_put(Ui.label(title, 27, Ui.DIM, Ui.STRONG), Vector2(columns[title], 300))
+	var y := 340.0
+	for i: int in mission.standings():
+		var f := mission.fighters[i]
+		_put(Ui.label(f.title.to_upper(), 36, Ui.ORANGE if i == me else Hud.FRIEND, Ui.STRONG), Vector2(122, y))
+		_put(Ui.label(f.stats.display_name if i in mission.humans else f.stats.display_name + ", AI", 30, Ui.DIM, Ui.STRONG), Vector2(430, y + 4))
+		var numbers := ["%d" % f.kills, "%d" % f.deaths, "%d" % roundi(f.damage_dealt), "%d%%" % roundi(_accuracy(f))]
+		for n in 4:
+			_put(Ui.label(numbers[n], 36, Ui.WHITE, Ui.STRONG), Vector2(columns.values()[n], y))
+		y += 46
+
+
+func _show_scores(won: bool, duel: Duel, me: int) -> void:
 	var race := duel as Race
 	var watched := me < 0
 	var ours := duel.fighters[me].team if not watched else 0
@@ -729,36 +827,6 @@ func show_results(won: bool, duel: Duel, me: int, online := false, prize := {}) 
 				_put(Ui.label(numbers[n], 36, Ui.WHITE, Ui.STRONG), Vector2(columns.values()[n], y))
 			y += 46
 		y += 14
-	var first: Button
-	if online:
-		var rows: Array[Button] = []
-		if net.is_host():
-			_run_back = _button("RUN IT BACK", Vector2(110, 740), Vector2(480, 84), net.start_match)
-			rows.append(_run_back)
-			_run_back_note = Ui.label("", 30, Ui.ORANGE, Ui.STRONG)
-			_put(_run_back_note, Vector2(620, 760))
-		rows.append(_button("BACK TO LOBBY", Vector2(94, 836), Vector2(480, 72), func() -> void: back_to_lobby.emit()))
-		rows.append(_button("LEAVE LOBBY", Vector2(78, 920), Vector2(480, 72), func() -> void: leave.emit()))
-		_chain(rows)
-		_footer([["accept", "SELECT"]])
-		first = rows[0]
-		if net.is_host():
-			show_run_back()
-			if _run_back.disabled:
-				first = rows[1]
-	else:
-		if prize:
-			_put(Ui.label("NEW SKIN UNLOCKED", 34, Ui.ICE, Ui.STRONG), Vector2(700, 640))
-			_put(Ui.label(prize.name, 96, Ui.ORANGE, Ui.TITLE), Vector2(694, 672))
-			_button("PAINT IT ON", Vector2(690, 836), Vector2(400, 72), func() -> void:
-				settings.skins[settings.ship] = prize.id
-				leave.emit()
-				choose_ship("ai")
-				show_paint())
-		first = _button("REMATCH", Vector2(110, 740), Vector2(480, 84), func() -> void: restart.emit())
-		_button("CHANGE SHIP", Vector2(94, 836), Vector2(480, 72), func() -> void: leave.emit(); choose_ship("ai"))
-		_button("MAIN MENU", Vector2(78, 920), Vector2(480, 72), func() -> void: leave.emit())
-	_focus(first)
 
 
 ## The host can go again at once, as long as there is somebody to play with.
