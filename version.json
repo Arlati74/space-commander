@@ -1,10 +1,11 @@
 {
-  "version": "0.23.1",
-  "url": "https://raw.githubusercontent.com/Arlati74/space-commander/f6a43b4511a8656877b49c76692a35887afe80fe/SpaceCommander.zip",
-  "size": 87546983,
-  "sha256": "72f9133adcd01b499c3f22983dceccb39c3c6235ae3a906b0ab3c91daf197e68",
+  "version": "0.23.2",
+  "url": "https://raw.githubusercontent.com/Arlati74/space-commander/cf9a01b1b6e9f68855dd11e40adec50298fd3553/SpaceCommander.zip",
+  "size": 87547346,
+  "sha256": "05f9abfde2dbeb140d3240fac7e774fefbbe84fff2cfb0e052fdee8c47f018be",
   "notes": [
-    "Death Star turrets now destroy any ship in three hits"
+    "The lag pip now trails your crosshair instead of being tied to the enemy ship",
+    "It stays on screen when the enemy flies out of view"
   ],
   "launcher": {
     "version": "2.0.1",
@@ -13,6 +14,12 @@
     "sha256": "941161a891ee4dd6f0c2132bec65927f12e4d48e3850dfaf69e69101203ae899"
   },
   "history": [
+    {
+      "version": "0.23.1",
+      "notes": [
+        "Death Star turrets now destroy any ship in three hits"
+      ]
+    },
     {
       "version": "0.23",
       "notes": [
