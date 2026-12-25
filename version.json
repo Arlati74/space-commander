@@ -1,13 +1,10 @@
 {
-  "version": "0.47",
-  "url": "https://raw.githubusercontent.com/Arlati74/space-commander/3a0aa4cccf6c9256beed068d329a3757a12d6983/SpaceCommander.zip",
-  "size": 90738490,
-  "sha256": "f828ebbef0a3bc218c3ae3ed617cafd9e45469da111d8f1f50c9debbc0387f36",
+  "version": "0.47.1",
+  "url": "https://raw.githubusercontent.com/Arlati74/space-commander/e44141970ea038401ece5e381c472684016a84ae/SpaceCommander.zip",
+  "size": 90738419,
+  "sha256": "597322959e18fa7fecb8b765e76d74524fea83c187bee7a95789c6f4091ae44f",
   "notes": [
-    "New Low Flying map, Jade Moon: a giant mine on a green moon",
-    "Fly under the drills, through the bucket-wheel digger and walls blown open in front of you",
-    "Dive into the crystal tunnels for bonus points",
-    "Keep away from the maw. Its tentacles pull you down, and that is the end"
+    "Jade Moon: pistons and drills are much further apart, so you can dodge them at full speed"
   ],
   "launcher": {
     "version": "2.1",
@@ -16,6 +13,15 @@
     "sha256": "2d94ed30f2aefc0408e9e2ef5821f35303fcaa150a75af0b18198dd572d160c0"
   },
   "history": [
+    {
+      "version": "0.47",
+      "notes": [
+        "New Low Flying map, Jade Moon: a giant mine on a green moon",
+        "Fly under the drills, through the bucket-wheel digger and walls blown open in front of you",
+        "Dive into the crystal tunnels for bonus points",
+        "Keep away from the maw. Its tentacles pull you down, and that is the end"
+      ]
+    },
     {
       "version": "0.46",
       "notes": [
@@ -233,15 +239,6 @@
       "notes": [
         "The scatter gun does twice the damage",
         "Its burst is one and a half times as wide"
-      ]
-    },
-    {
-      "version": "0.24",
-      "notes": [
-        "Online leaderboards: see who is best on every map",
-        "Low Flying score and distance, and Free Flight laps",
-        "The best scores you already have count too",
-        "Don't want to share yours? Switch it off in settings"
       ]
     }
   ]
