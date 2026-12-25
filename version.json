@@ -1,12 +1,13 @@
 {
-  "version": "0.25",
-  "url": "https://raw.githubusercontent.com/Arlati74/space-commander/bec84a50bdd25be54883ae0b0e1518cfc330a61a/SpaceCommander.zip",
-  "size": 87944893,
-  "sha256": "c3cbb79166327ca04fe4193a04acfc426c6ac2b927c9c04d7830e33e23db06d7",
+  "version": "0.26",
+  "url": "https://raw.githubusercontent.com/Arlati74/space-commander/6d32ae8832b40e9c068c3af32171db2ffaf6b69f/SpaceCommander.zip",
+  "size": 88178221,
+  "sha256": "30b10beed59ae1aa4ee212e10374dec35b0a9012cbe9593eae99a82d49cc768d",
   "notes": [
-    "New duel map: Clockwork, a giant station whose rings, gears and clock hands never stop turning",
-    "Gaps open and close as you fight, and you can fly through the hollow great ring",
-    "Everyone in a multiplayer match needs this version"
+    "New duel map, Event Horizon: fight between twin black holes",
+    "Rocks and station wreckage spiral slowly into them",
+    "Gravity pulls on your ship too. Get too close and only boost gets you out",
+    "Everyone in an online match needs this version"
   ],
   "launcher": {
     "version": "2.0.1",
@@ -15,6 +16,14 @@
     "sha256": "941161a891ee4dd6f0c2132bec65927f12e4d48e3850dfaf69e69101203ae899"
   },
   "history": [
+    {
+      "version": "0.25",
+      "notes": [
+        "New duel map: Clockwork, a giant station whose rings, gears and clock hands never stop turning",
+        "Gaps open and close as you fight, and you can fly through the hollow great ring",
+        "Everyone in a multiplayer match needs this version"
+      ]
+    },
     {
       "version": "0.24.1",
       "notes": [
@@ -233,13 +242,6 @@
         "Crashed starships, giant trees, ice gates, crystals and more",
         "Rivers, lava, narrows, side canyons and scenery on every planet",
         "Score points for close calls and flying through gaps"
-      ]
-    },
-    {
-      "version": "0.10.2",
-      "notes": [
-        "The pilot now hops into the seat",
-        "No more gap under the dashboard at a wide field of view"
       ]
     }
   ]
