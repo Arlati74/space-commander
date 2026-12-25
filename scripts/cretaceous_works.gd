@@ -672,14 +672,15 @@ static func conifer(rng: RandomNumberGenerator, size: float) -> Array[Solid]:
 	var lean := Vector3(rng.randf_range(-5, 5), 0, rng.randf_range(-5, 5))
 	var top := lean + Vector3(0, tall, 0)
 	var bark := Color("a07a5c").darkened(rng.randf_range(0.0, 0.22))
-	out.append(Solid.bar(Vector3.ZERO, Vector3(0, 22, 0) + lean * 0.1, thick * 1.65, thick).painted(bark, FOREST))
-	out.append(Solid.bar(Vector3(0, 22, 0) + lean * 0.1, top, thick, 2.0).painted(bark, FOREST))
+	out.append(Solid.bar(Vector3.ZERO, Vector3(0, 22, 0) + lean * 0.1, thick * 1.65, thick).painted(bark, FOREST).with_buried(3))
+	out.append(Solid.bar(Vector3(0, 22, 0) + lean * 0.1, top, thick, 2.0).painted(bark, FOREST).with_buried(3))
 	var first := rng.randi() % 3
 	for k in 4: # skirts of needles
 		var low := Vector3.ZERO.lerp(top, 0.36 + k * 0.155)
 		var wide := lerpf(35.0, 13.0, k / 3.0) * size * rng.randf_range(0.9, 1.1)
 		var skirt := Solid.drum(low, low + Vector3(0, tall * 0.23, 0), wide, wide * 0.15).painted(LEAVES[(first + k) % 3].darkened(0.10 - k * 0.03), 1.0).soft()
 		skirt.sides = 8
+		skirt.buried = 2 if k < 3 else 0 # inside the next one
 		out.append(skirt)
 	return out
 
