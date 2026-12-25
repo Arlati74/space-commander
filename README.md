@@ -3,7 +3,7 @@ Space duels with six degrees of freedom. Godot 4.8, no plugins.
 
 - Duels against the AI, or 1v1 up to 4v4 over the local network or the internet, where friends join with a code
 - Free flight and race courses on seven space maps, from a relay station to a shattered dome city and a warship in six pieces
-- Low flying over endless canyons and mountains on five planets, with arches, wrecks and other things to fly through, and a score for close calls
+- Low flying over endless canyons and mountains on five planets, with arches, wrecks and other things to fly through, and a score for close calls. There is gravity, which coupled flight makes up for by itself
 - Races in low flying against friends or AIs: everyone earns points for daring, and whoever crashes or falls too far behind is out
 - The Death Star, also for low flying: endless trenches full of machines, with zones where turrets lock on and shoot
 - Atlantis, also for low flying: canals through a marble city full of moving machines, and glass tunnels along the bottom of the sea
