@@ -34,6 +34,25 @@ func _init(seed_value := 1, on := "cretaceous") -> void:
 		pair[0].noise_type = FastNoiseLite.TYPE_SIMPLEX_SMOOTH
 		pair[0].fractal_type = FastNoiseLite.FRACTAL_NONE
 	super(seed_value, on)
+	_start_held_in()
+
+
+## A flight begins where it feels like this land: between giant conifers or in a gorge, not out in the open.
+func _start_held_in() -> void:
+	for n in 60:
+		var from := Vector2.from_angle(n * 2.4) * sqrt(n) * 900.0
+		var held := true
+		for around in 7:
+			var spot := from + Vector2.from_angle(around * TAU / 6.0) * (600.0 if around < 6 else 0.0)
+			held = held and sea(spot.x, spot.y) < 0.1 and (broad(spot.x, spot.y) < 0.1 or wood(spot.x, spot.y) > 0.9)
+		if not held:
+			continue
+		var place := start_near(Vector3(from.x, 0, from.y) - shift())
+		if place == Transform3D.IDENTITY:
+			continue
+		if ray(place.origin, -place.basis.z, 700.0) >= 600.0:
+			start_at(place.translated(shift()))
+			return
 
 
 ## The canyons wind more than elsewhere.

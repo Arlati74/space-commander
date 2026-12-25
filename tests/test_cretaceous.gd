@@ -16,7 +16,7 @@ func _initialize() -> void:
 	# Each part can be asked for alone, so that they can run side by side.
 	var only := OS.get_cmdline_user_args()
 	if only.is_empty() or "rules" in only:
-		_rounds(); _shelter(); _forgiven(); _rex(); _hunt(); _geyser(); _shores()
+		_rounds(); _begin(); _shelter(); _forgiven(); _rex(); _hunt(); _geyser(); _shores()
 	for ship in ShipStats.IDS:
 		if only.is_empty() or ship in only:
 			_chase(ship)
@@ -60,6 +60,19 @@ func _rounds() -> void:
 	check(said.count("strike") >= 2 and said.count("clear") >= 2, "it returns: %s" % ", ".join(said))
 	check(said.count("caught") >= said.count("strike") - 1, "without boost the blast gets there")
 	check(pilot.is_alive() and pilot.hull + pilot.shield == health, "and does no damage")
+
+
+## Flights begin between trees or walls, not out in the open, and near the middle of the numbers.
+func _begin() -> void:
+	var open := 0
+	var far := 0.0
+	for seed_value in 30:
+		var land := Surface.make(seed_value, "cretaceous") as Cretaceous
+		var at := land.spawn.origin + land.shift()
+		open += int(land.sea(at.x, at.z) > 0.5 or land.broad(at.x, at.z) > 0.5 and land.wood(at.x, at.z) < 0.5)
+		far = maxf(far, land.spawn.origin.length())
+	check(open == 0, "every flight begins held in: %d of 30 in the open" % open)
+	check(far < 3000.0, "and near zero: %.0f m" % far)
 
 
 ## In the dust the ship can be thrown against rock and flies on.
