@@ -95,7 +95,7 @@ func show_lobbies(problem := "") -> void:
 	var had := _focused_key() if page == "lobbies" else ""
 	_open("lobbies", false, func() -> void: show_title())
 	net.search(true)
-	_heading("MULTIPLAYER", "LOBBIES ON YOUR LOCAL NETWORK SHOW UP HERE BY THEMSELVES" + (". FRIENDS ELSEWHERE JOIN WITH A CODE" if Internet.available() else ""))
+	_heading("MULTIPLAYER", "OPEN LOBBIES AND THOSE ON YOUR LOCAL NETWORK SHOW UP HERE. OTHERS NEED A CODE" if Internet.available() else "LOBBIES ON YOUR LOCAL NETWORK SHOW UP HERE BY THEMSELVES")
 	var first := _keyed(_button("CREATE LOBBY", Vector2(110, 250), Vector2(420, 84), create_lobby), "create")
 	var others := [["JOIN WITH CODE", "code", _ask_code]] if Internet.available() else []
 	others.append_array([["JOIN BY ADDRESS", "address", _ask_address], ["BACK", "back", show_title]])
@@ -103,10 +103,11 @@ func show_lobbies(problem := "") -> void:
 		_keyed(_button(others[i][0], Vector2(94 - i * 16, 350 + i * 88), Vector2(420, 72), others[i][2]), others[i][1])
 	if problem != "":
 		_put(Ui.label(problem, 32, Ui.RED, Ui.STRONG), Vector2(110, 206))
-	if net.found.is_empty():
+	var found := net.all_found()
+	if found.is_empty():
 		_put(Ui.label("LOOKING FOR LOBBIES...", 40, Ui.DIM, Ui.STRONG), Vector2(640, 268))
-	for i in mini(net.found.size(), 7):
-		var l: Dictionary = net.found[i]
+	for i in mini(found.size(), 7):
+		var l: Dictionary = found[i]
 		var same: bool = l.v == Net.VERSION
 		var b := _button("", Vector2(620 - i * 16, 250 + i * 104), Vector2(1180, 92), func() -> void: _enter(l))
 		_keyed(b, "lobby %d" % l.uid)
@@ -116,6 +117,10 @@ func show_lobbies(problem := "") -> void:
 			var text := Ui.label(part[0], part[1], part[3], Ui.STRONG)
 			_put(text, Vector2(part[2], 46 - part[1] * 0.62), b)
 			_tint_on_focus(b, text, part[3])
+		if l.has("code"):
+			var far := Ui.label("ONLINE", 20, Hud.FRIEND, Ui.STRONG)
+			_put(far, Vector2(28, 62), b)
+			_tint_on_focus(b, far, Hud.FRIEND)
 		if l.mode == "race":
 			var what := Ui.label("LOW FLYING RACE", 20, Ui.ORANGE, Ui.STRONG)
 			_put(what, Vector2(640, 60), b)
@@ -209,7 +214,8 @@ func show_lobby() -> void:
 	var l := net.lobby
 	var hosting := net.is_host()
 	_open("lobby", true, _ask_leave)
-	var where := ("SEND FRIENDS THE JOIN CODE, SELECT IT TO COPY.  ON YOUR LOCAL NETWORK:  %s%s" if Internet.available() else "FRIENDS CAN ALSO JOIN BY ADDRESS:  %s%s") % [Net.address(), "" if l.port == Net.GAME_PORTS[0] else ":%d" % l.port] if hosting else "THE HOST CHOOSES THE SETTINGS"
+	var open: bool = l.get("open") == true
+	var where := (("ANYONE CAN FIND AND JOIN THIS LOBBY." if open else "SEND FRIENDS THE JOIN CODE, SELECT IT TO COPY.") + "  ON YOUR LOCAL NETWORK:  %s%s" if Internet.available() else "FRIENDS CAN ALSO JOIN BY ADDRESS:  %s%s") % [Net.address(), "" if l.port == Net.GAME_PORTS[0] else ":%d" % l.port] if hosting else "THE HOST CHOOSES THE SETTINGS"
 	_heading(l.name.to_upper(), where)
 
 	# Settings, which only the host can change
@@ -236,11 +242,16 @@ func show_lobby() -> void:
 	if Internet.available():
 		var code: String = l.get("code", "") if l.get("code") is String else ""
 		var shown := "COPIED" if code != "" and code == _copied else code if code else "ONE MOMENT..." if net.internet.trying or not hosting else "NO CONNECTION"
+		rows.push_front(["open", "WHO CAN JOIN", "ANYONE" if open else "WITH THE CODE", func(_w: int) -> void: net.configure("open", not open)])
 		rows.push_front(["code", "JOIN CODE", shown, func(_w: int) -> void: _copy_code(code)])
 	const APART := 56
 	var top := 800 - rows.size() * APART
-	picture.size = Vector2(440, top - 246)
-	_put(picture, Vector2(140, 226))
+	if top > 330:
+		picture.size = Vector2(440, top - 246)
+		_put(picture, Vector2(140, 226))
+	else: # no room for it
+		picture.free()
+		top = 250
 	for i in rows.size():
 		var row := OptionRow.new(rows[i][1], func() -> String: return rows[i][2])
 		row.stepped.connect(rows[i][3])

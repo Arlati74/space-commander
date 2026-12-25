@@ -1,7 +1,7 @@
 # Space Commander
 Space duels with six degrees of freedom. Godot 4.8, no plugins.
 
-- Duels against the AI, or 1v1 up to 4v4 over the local network or the internet, where friends join with a code
+- Duels against the AI, or 1v1 up to 4v4 over the local network or the internet, in lobbies open to anyone or with a code for friends
 - Free flight and race courses on nine space maps, from a relay station to a shattered dome city, a warship in six pieces, a clockwork station whose rings turn around you, and twin black holes that pull in debris and ships
 - Low flying over endless canyons and mountains on five planets, with arches, wrecks and other things to fly through, and a score for close calls. There is gravity, which coupled flight makes up for by itself
 - Races in low flying against friends or AIs: everyone earns points for daring, and whoever crashes or falls too far behind is out
@@ -32,7 +32,7 @@ Rules (no nodes, so they can run on a server or in tests):
 - `features.gd` picks the obstacles there; `rock_features.gd` and `landmarks.gd` make them out of `solid.gd` parts; `low_run.gd` scores the flying
 - `race.gd` races between players in low flying; `ai_racer.gd` flies for the AIs, with `canyon_pilot.gd` finding the way
 - `scenery.gd` small things on the land that are not solid
-- `net.gd` lobbies and matches; `wire.gd` what is sent; `internet.gd` finds players by code and connects them through home routers, with `stun.gd`; `meeting/` is the small service they meet at
+- `net.gd` lobbies and matches; `wire.gd` what is sent; `internet.gd` finds players by code and connects them through home routers, with `stun.gd`; `open_lobbies.gd` lists the lobbies anyone can join; `meeting/` is the small service they meet at
 - `scores.gd` the online leaderboards, kept by the same service; `score_table.gd` shows one. A new map gets its own by itself, as long as its id is 2 to 20 small letters
 
 Picture and sound:
@@ -57,7 +57,7 @@ Tests (also `test_livery.gd`, `test_race.gd`, `test_movers.gd`, `test_clockwork.
 `-s tests/test_boarding.gd -- PICTURE_FOLDER` plays the opening scene.
 Balance: `-s tests/balance.gd -- ships 1` (or `guns`, `skill`) lets the AI fight itself.
 Leaderboards: `tests/test_scores.gd`, against a copy of the service (its first lines explain how).
-LAN match between several copies: `tools/net_match.sh GODOT FOLDER` (add `MODE=race` in front for a race). Internet match between two pretend homes: `tools/home_routers.sh`.
+LAN match between several copies: `tools/net_match.sh GODOT FOLDER` (add `MODE=race` in front for a race). Internet match between two pretend homes: `tools/home_routers.sh`. Open lobbies: `tests/test_open_lobby.gd` (its first lines explain how).
 Menu pictures come from `tools/make_map_pictures.gd` and `tools/make_planet_pictures.gd` (add `-- real` for the realistic ones, and names of maps to redo only those).
 See all paint jobs side by side: `tools/make_skin_pictures.gd` (its first lines explain how).
 Textures come from `tools/make_textures.py`.

@@ -187,6 +187,15 @@ func _call_host() -> void:
 	_call("/host" + ("?code=%s&key=%s" % [code, _key] if _key else ""))
 
 
+## Host: puts the lobby in the list for everyone, or takes it out if there is
+## nothing to show. Returns whether the meeting point heard it.
+func announce(lobby: Dictionary) -> bool:
+	if role != Role.HOST or not _greeted or _line == null or _line.get_ready_state() != WebSocketPeer.STATE_OPEN:
+		return false
+	_tell({"t": "open", "lobby": null if lobby.is_empty() else lobby})
+	return true
+
+
 func _hang_up() -> void:
 	if _line:
 		_line.close()
@@ -254,7 +263,7 @@ func _hear(said: Dictionary) -> void:
 			_greeted = true
 		"no":
 			_hang_up()
-			failed.emit("THERE IS NO LOBBY WITH THAT CODE")
+			failed.emit("THAT LOBBY IS GONE, OR THE CODE IS WRONG")
 		"try":
 			var goals := Stun.check(said.get("at"))
 			if role == Role.GUEST:

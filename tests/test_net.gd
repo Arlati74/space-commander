@@ -50,6 +50,17 @@ func _run() -> void:
 	check(Stun.answer(told.slice(0, 26), stamp) == [] and Stun.answer(told, stamp.slice(1)) == [], "and a broken or foreign one is not")
 	check(Stun.check([["192.168.1.5", 5000.0], ["127.0.0.1", 5000.0], ["255.255.255.255", 5000.0], ["evil.example", 5000.0], ["1.2.3.4", 53.0], 7]) == [["192.168.1.5", 5000]], "only real addresses are tried")
 
+	var listed := {"code": "TW8MJ8", "uid": 5.0, "v": 9.0, "name": "Zoe's lobby", "mode": "race", "map": "random planet", "size": 2.0, "players": 1.0, "locked": false, "playing": false}
+	var broken := listed.duplicate()
+	broken.code = "../etc"
+	var read := OpenLobbies.read({"lobbies": [listed, broken, 7, {}]})
+	check(read.size() == 1 and read[0].uid == 5 and read[0].map == Planets.RANDOM, "open lobbies are read, without what is not one: %s" % [read])
+	check(OpenLobbies.read(null).is_empty() and OpenLobbies.read({"error": "x"}).is_empty(), "and nonsense is none")
+	guest.online.lobbies = read
+	guest.online.lobbies.append(read[0].merged({"uid": mine[0].uid}, true))
+	check(guest.all_found().size() == 2 and guest.all_found()[0].has("ip"), "a lobby that is near and open shows once, joined the short way")
+	guest.online.lobbies.clear()
+
 	guest.join("127.0.0.1", host.lobby.port, player("Ben"))
 	await wait(3.0, func() -> bool: return guest.in_lobby())
 	check(guest.in_lobby() and guest.lobby.members.size() == 2 and guest.me().name == "Ben", "a guest gets in")

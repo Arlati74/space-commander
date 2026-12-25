@@ -40,14 +40,17 @@ const STATE := 2
 const SHOTS := 3
 const PING := 4 ## only for relayed players; ENet has its own
 const RACE := 5
+const NEWS_SECONDS := 1.0 ## between two updates of an open lobby in the list for everyone
+const STILL_HERE_SECONDS := 60.0 ## and at the latest
 const DIRECT_SECONDS := 4.0 ## for a direct connection, before turning to the relay
 const QUIET_SECONDS := 8.0 ## a relayed player not heard from for this long is gone
 
 var role := Role.NONE
-var lobby := {} ## name, mode, size, wins, gap (in points, for races), map, fill, locked, playing, members
+var lobby := {} ## name, mode, size, wins, gap (in points, for races), map, fill, locked, playing, open (listed for everyone), members
 var my_id := 0
 var opening := 0.0 ## host: seconds before the first countdown, for the opening scene
-var found: Array[Dictionary] = [] ## lobbies seen lately
+var found: Array[Dictionary] = [] ## lobbies seen lately on the local network
+var online := OpenLobbies.new() ## and those open to everyone
 var ping := 0.0 ## seconds to the host and back
 
 var internet := Internet.new()
@@ -63,6 +66,10 @@ var _me := {} ## how this player joins: name, ship, guns, skin, colors, number
 var _password := ""
 var _nonces := {} ## host: connections that have not shown a password yet -> [nonce, seconds left]
 var _uid := 0
+var _announced := false ## host: the lobby is in the list for everyone
+var _news := false ## host: something about it changed
+var _news_left := 0.0
+var _still_left := 0.0
 var _answer: PacketPeerUDP ## host: hears searchers
 var _ask: PacketPeerUDP ## searcher
 var _ask_left := 0.0
@@ -84,6 +91,8 @@ var _flight_heard := {} ## and the number of the last one
 
 
 func _init() -> void:
+	add_child(online)
+	online.changed.connect(func() -> void: lobbies_changed.emit())
 	internet.code_changed.connect(func() -> void:
 		if role == Role.HOST:
 			lobby.code = internet.code
@@ -120,6 +129,7 @@ func _process(dt: float) -> void:
 		if _join_left <= 0.0:
 			_fail("NO ANSWER FROM THAT LOBBY")
 	internet.poll(dt)
+	_announce(dt)
 	poll()
 	_watch_relayed(dt)
 	if role == Role.JOINING and _by_code and _peer and _direct_left > 0.0:
@@ -150,6 +160,7 @@ func me() -> Dictionary:
 # Finding lobbies ------------------------------------------------------------------
 
 func search(on: bool) -> void:
+	online.search(on)
 	if on == (_ask != null):
 		return
 	found.clear()
@@ -161,6 +172,39 @@ func search(on: bool) -> void:
 	else:
 		_ask.close()
 		_ask = null
+
+
+## Every lobby there is to join: those on the local network, then those open to
+## everyone. One that is both is joined the short way.
+func all_found() -> Array[Dictionary]:
+	var all := found.duplicate()
+	for l in online.lobbies:
+		if not found.any(func(f: Dictionary) -> bool: return f.uid == l.uid):
+			all.append(l)
+	return all
+
+
+## Host: tells the meeting point what to show of a lobby that is open to everyone.
+func _announce(dt: float) -> void:
+	if role != Role.HOST:
+		return
+	_news_left -= dt
+	_still_left -= dt
+	if _news_left > 0.0 or not (_news or _announced and _still_left <= 0.0):
+		return
+	if lobby.open or _announced:
+		if not internet.announce(_card() if lobby.open else {}):
+			return # not connected right now
+		_announced = lobby.open
+	_news = false
+	_news_left = NEWS_SECONDS
+	_still_left = STILL_HERE_SECONDS
+
+
+## What searchers are told about this lobby.
+func _card() -> Dictionary:
+	return {"uid": _uid, "v": VERSION, "name": lobby.name, "players": lobby.members.size(), "size": lobby.size, "mode": lobby.mode, "map": lobby.map,
+		"locked": lobby.locked, "playing": lobby.playing}
 
 
 ## This machine's address on the local network, for typing in by hand.
@@ -226,8 +270,9 @@ func _answer_searchers() -> void:
 		if _answer.get_packet().get_string_from_utf8() != ASK:
 			continue
 		_answer.set_dest_address(_answer.get_packet_ip(), _answer.get_packet_port())
-		_answer.put_packet(var_to_bytes({"uid": _uid, "v": VERSION, "name": lobby.name, "port": lobby.port, "players": lobby.members.size(),
-			"size": lobby.size, "mode": lobby.mode, "map": lobby.map, "locked": lobby.locked, "playing": lobby.playing}))
+		var card := _card()
+		card.port = lobby.port
+		_answer.put_packet(var_to_bytes(card))
 
 
 # Joining and leaving ----------------------------------------------------------------
@@ -250,7 +295,9 @@ func host(player: Dictionary) -> bool:
 	my_id = 1
 	_uid = randi() << 8 ^ Time.get_ticks_usec()
 	_password = ""
-	lobby = {"name": "%s's lobby" % player.name, "port": port, "mode": "duel", "size": 1, "wins": 3, "gap": Race.GAP, "map": "random", "fill": "empty", "locked": false, "playing": false, "code": "",
+	_announced = false
+	_news_left = 0.0
+	lobby = {"name": "%s's lobby" % player.name, "port": port, "mode": "duel", "size": 1, "wins": 3, "gap": Race.GAP, "map": "random", "fill": "empty", "locked": false, "playing": false, "code": "", "open": false,
 		"members": [_member(1, player, 0)]}
 	_answer = PacketPeerUDP.new()
 	for p in ASK_PORTS:
@@ -477,6 +524,7 @@ func _even_out() -> void:
 
 
 func _share_lobby() -> void:
+	_news = true
 	for m: Dictionary in lobby.members:
 		if m.id != 1:
 			_say(m.id, {"say": "lobby", "lobby": lobby, "you": m.id})
