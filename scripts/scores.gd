@@ -97,7 +97,7 @@ func _send() -> void:
 				results["%s:%s" % [kind, map]] = own(kind, map)
 	for map in Maps.IDS:
 		if own("lap", map) > 0.0:
-			results["lap:" + map] = own("lap", map)
+			results["lap:" + Maps.course(map)] = own("lap", map)
 	if results.is_empty():
 		return
 	if _settings.pilot_key == "":

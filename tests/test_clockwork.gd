@@ -32,8 +32,8 @@ func _fair(a: Arena) -> void:
 	var hits := 0
 	for n in 1500:
 		a.time = rng.randf_range(-3.0, 300.0)
-		var from := way() * rng.randf_range(150, 1400)
-		var to := way() * rng.randf_range(0, 900)
+		var from := way() * rng.randf_range(220, 2000)
+		var to := way() * rng.randf_range(0, 1300)
 		var one := a.ray(from, (to - from).normalized(), 2500.0)
 		var other := a.ray(-from, (from - to).normalized(), 2500.0)
 		hits += int(one < 2500.0)
@@ -110,11 +110,11 @@ func _wander(a: Arena) -> void:
 	for n in 70:
 		a.time = rng.randf() * 100.0
 		var s := FlightModel.new(ShipStats.by_id(ShipStats.IDS[n % 3]))
-		s.position = way() * rng.randf_range(150, 300)
+		s.position = way() * rng.randf_range(230, 480)
 		if n % 3 == 0: # in the tunnel, and by the teeth
-			s.position = Clockwork._round(rng.randf() * TAU, 720.0)
+			s.position = Clockwork._round(rng.randf() * TAU, (Clockwork.NEAR + Clockwork.FAR) * 0.5)
 		elif n % 3 == 1:
-			s.position = Clockwork._round(PI / 4 + rng.randf_range(-0.1, 0.1), 826.0, rng.randf_range(-20, 20))
+			s.position = Clockwork._round(PI / 4 + rng.randf_range(-0.1, 0.1), Clockwork.FAR + 34.0, rng.randf_range(-20, 20))
 		if a.ray(s.position, Vector3.UP, 1.0, 12.0) < 1.0:
 			continue
 		var input := ShipInput.new()

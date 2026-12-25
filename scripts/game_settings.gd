@@ -43,7 +43,7 @@ var key_binds: Dictionary = Controls.KEYBOARD.duplicate()
 var own_pad := {}
 var own_keys := {}
 var show_help := true
-var best_laps := {} ## map -> seconds
+var best_laps := {} ## course of a map -> seconds
 var best_runs := {} ## planet -> metres flown low without a crash
 var best_scores := {} ## planet -> most points in one such run
 # Until 0.19 all planets shared these. Which one they came from was not saved, so they are only kept.
@@ -107,7 +107,8 @@ func load_file() -> void:
 		_roll_on_left_stick()
 	var laps: Variant = file.get_value("game", "best_laps", {"relay": file.get_value("game", "best_lap", 0.0)})
 	if laps is Dictionary:
-		for id in Maps.IDS:
+		for map in Maps.IDS:
+			var id := Maps.course(map)
 			if laps.get(id) is float and laps[id] > 0.0:
 				best_laps[id] = laps[id]
 	var runs: Variant = file.get_value("game", "best_runs", {})
@@ -177,7 +178,7 @@ func restore(keys: Array) -> void:
 
 
 func best_lap(map_id: String) -> float:
-	return best_laps.get(map_id, 0.0)
+	return best_laps.get(Maps.course(map_id), 0.0)
 
 
 func best_run_on(planet: String) -> float:
