@@ -1,10 +1,10 @@
 {
-  "version": "0.44",
-  "url": "https://raw.githubusercontent.com/Arlati74/space-commander/2550064a5db75a0eeaf9508bdcb872ce6f177d81/SpaceCommander.zip",
-  "size": 90341403,
-  "sha256": "8a9f3940cae202dfad703da005056ffda46c97c0ebdc2ebbfef06be238e8fd46",
+  "version": "0.44.1",
+  "url": "https://raw.githubusercontent.com/Arlati74/space-commander/a3bfce8226a5f02d10adcae8456ece6d0f7d8ea2/SpaceCommander.zip",
+  "size": 90342245,
+  "sha256": "10c9b9fd91262f6068fd4780c220ea1b0996048f343706c76ab99cf2503c6230",
   "notes": [
-    "A rumble slider in the controller settings, from full strength down to off"
+    "Low Flying: tricks done during a barrel roll make the roll worth more, as a TRICK ROLL"
   ],
   "launcher": {
     "version": "2.1",
@@ -13,6 +13,12 @@
     "sha256": "2d94ed30f2aefc0408e9e2ef5821f35303fcaa150a75af0b18198dd572d160c0"
   },
   "history": [
+    {
+      "version": "0.44",
+      "notes": [
+        "A rumble slider in the controller settings, from full strength down to off"
+      ]
+    },
     {
       "version": "0.43.1",
       "notes": [
@@ -232,13 +238,6 @@
         "Crashes and near misses follow the real hull and wingtips too",
         "Guns hit harder, so duels last as long as before",
         "To play together, everyone needs 0.23"
-      ]
-    },
-    {
-      "version": "0.22",
-      "notes": [
-        "Low Flying has gravity: decoupled, your ship falls",
-        "Coupled, the ship holds itself up and flies just as before"
       ]
     }
   ]
