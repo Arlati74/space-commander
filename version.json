@@ -1,11 +1,12 @@
 {
-  "version": "0.31",
-  "url": "https://raw.githubusercontent.com/Arlati74/space-commander/c22dcaef43d7f826861694d93ff7243151f097d7/SpaceCommander.zip",
-  "size": 90333234,
-  "sha256": "825eb5328f77d49e716262f655986b5cb78b15eb8bf56d86f63b16f52adae0fa",
+  "version": "0.31.1",
+  "url": "https://raw.githubusercontent.com/Arlati74/space-commander/09f2f1f9ec902c0458358fb5c2f1399cc76a9192/SpaceCommander.zip",
+  "size": 90333377,
+  "sha256": "ec8e4cb54b46ce25ebf027e16a97842a20ed6d3dc058247e6a807abb40fd7c19",
   "notes": [
-    "Multiplayer: 20 seconds to pick ship, guns and paint after the host starts",
-    "Everyone ready? Then the match begins right away"
+    "Hold boost to turn 25% faster: pitch, yaw and roll, on every ship",
+    "Boost works for turning alone too, and uses up the boost gauge",
+    "To play together online, everyone needs this version"
   ],
   "launcher": {
     "version": "2.0.1",
@@ -14,6 +15,13 @@
     "sha256": "941161a891ee4dd6f0c2132bec65927f12e4d48e3850dfaf69e69101203ae899"
   },
   "history": [
+    {
+      "version": "0.31",
+      "notes": [
+        "Multiplayer: 20 seconds to pick ship, guns and paint after the host starts",
+        "Everyone ready? Then the match begins right away"
+      ]
+    },
     {
       "version": "0.30.2",
       "notes": [
@@ -232,15 +240,6 @@
       "notes": [
         "Climbing aboard is now one shot, with no fade before you take over",
         "You fly from the same cockpit the pilot climbs into, different on every ship"
-      ]
-    },
-    {
-      "version": "0.15",
-      "notes": [
-        "Settings now have tabs: gameplay, display, controller, keyboard and mouse",
-        "Every setting explains what it does, and buttons and keys are one simple list",
-        "Hold a direction to scroll, click Back, and menus remember where you were",
-        "Graphics presets: low, medium and high"
       ]
     }
   ]
