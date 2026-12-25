@@ -1,12 +1,12 @@
 {
-  "version": "0.42",
-  "url": "https://raw.githubusercontent.com/Arlati74/space-commander/df63a71a707541aad2d46474de6276f38a6d4df5/SpaceCommander.zip",
-  "size": 90399914,
-  "sha256": "74d43f3c56ff3d35e6335f7fa23e0bb68f600981693079cf930dcef1fe224402",
+  "version": "0.43",
+  "url": "https://raw.githubusercontent.com/Arlati74/space-commander/d4fb571de8b775d26306d2dc5214c93843cb7f54/SpaceCommander.zip",
+  "size": 90341630,
+  "sha256": "24cda574002ef3af26f7d273d6201e2d38ea74c211a2f849dd6b11e1fb2e1d28",
   "notes": [
-    "Atlantis is much lighter to draw and should run faster, with the same look",
-    "The gold rings and gates in the glass tunnels are easier to see",
-    "Nothing waits right behind a ramp anymore, and every narrow canal has a way through"
+    "Neon Megacity: a new look in the evening sun, with rivers, parks and bright obstacles you can see from far off",
+    "Neon Megacity is much lighter to draw, most of all in the realistic look",
+    "Everyone in an online match needs this version"
   ],
   "launcher": {
     "version": "2.1",
@@ -15,6 +15,14 @@
     "sha256": "2d94ed30f2aefc0408e9e2ef5821f35303fcaa150a75af0b18198dd572d160c0"
   },
   "history": [
+    {
+      "version": "0.42",
+      "notes": [
+        "Atlantis is much lighter to draw and should run faster, with the same look",
+        "The gold rings and gates in the glass tunnels are easier to see",
+        "Nothing waits right behind a ramp anymore, and every narrow canal has a way through"
+      ]
+    },
     {
       "version": "0.41",
       "notes": [
@@ -235,12 +243,6 @@
         "New setting: THIRD PERSON FOLLOW, for how closely the view from behind sticks to your ship",
         "At 100% there is no delay at all. The usual feel is 50%",
         "Switching to the view from behind no longer makes the camera swing"
-      ]
-    },
-    {
-      "version": "0.20.1",
-      "notes": [
-        "The cockpit frame is now one straight bar on each side, up to the top corners of the screen"
       ]
     }
   ]
