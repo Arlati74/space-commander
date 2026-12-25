@@ -1,12 +1,12 @@
 {
-  "version": "0.26",
-  "url": "https://raw.githubusercontent.com/Arlati74/space-commander/6d32ae8832b40e9c068c3af32171db2ffaf6b69f/SpaceCommander.zip",
-  "size": 88178221,
-  "sha256": "30b10beed59ae1aa4ee212e10374dec35b0a9012cbe9593eae99a82d49cc768d",
+  "version": "0.27",
+  "url": "https://raw.githubusercontent.com/Arlati74/space-commander/56cfab0f17aa9f6fa295ad0560ab46d3a4e4bb9d/SpaceCommander.zip",
+  "size": 89767238,
+  "sha256": "edd7cc473f99017bb46fb1e8574ca7ad288e97963037e8fa5d65e6b50d0155f8",
   "notes": [
-    "New duel map, Event Horizon: fight between twin black holes",
-    "Rocks and station wreckage spiral slowly into them",
-    "Gravity pulls on your ship too. Get too close and only boost gets you out",
+    "New Low Flying map, Neon Megacity: a retro-future city at night",
+    "Weave through flying traffic, crossing trains and back alleys",
+    "New tricks: RUSH HOUR, BACK ALLEY, and getaway cars to shoot",
     "Everyone in an online match needs this version"
   ],
   "launcher": {
@@ -16,6 +16,15 @@
     "sha256": "941161a891ee4dd6f0c2132bec65927f12e4d48e3850dfaf69e69101203ae899"
   },
   "history": [
+    {
+      "version": "0.26",
+      "notes": [
+        "New duel map, Event Horizon: fight between twin black holes",
+        "Rocks and station wreckage spiral slowly into them",
+        "Gravity pulls on your ship too. Get too close and only boost gets you out",
+        "Everyone in an online match needs this version"
+      ]
+    },
     {
       "version": "0.25",
       "notes": [
@@ -233,15 +242,6 @@
       "notes": [
         "Low Flying: tricks at boosted speed earn 50% more points",
         "Boosted means at least 50 m/s above your ship's normal top speed"
-      ]
-    },
-    {
-      "version": "0.11.0",
-      "notes": [
-        "Low Flying: 27 kinds of obstacle to fly through and around",
-        "Crashed starships, giant trees, ice gates, crystals and more",
-        "Rivers, lava, narrows, side canyons and scenery on every planet",
-        "Score points for close calls and flying through gaps"
       ]
     }
   ]
