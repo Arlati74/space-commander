@@ -184,8 +184,8 @@ func _run() -> void:
 					session.race._lose(session.duel.fighters.find(f), "crash")
 				else:
 					f.hull = 0.0
-		await until(func() -> bool: return main.menu.page == "results", 8.0)
-		check(main.menu.page == "results", "to its end")
+		await until(func() -> bool: return main.menu.page == "results", 30.0) # slow without a graphics card
+		check(main.menu.page == "results", "to its end: %s, score %s, phase %d, hulls %s" % [main.menu.page, session.duel.score, session.duel.phase, session.duel.fighters.map(func(f: Fighter) -> float: return f.hull)])
 		await save("w_results_" + mode)
 		main.menu.back_to_lobby.emit()
 		await frames(4)
