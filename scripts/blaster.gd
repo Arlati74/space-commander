@@ -22,7 +22,7 @@ const ALL := {
 	},
 	"scatter": {
 		"name": "SCATTER", "blurb": "A wide burst. Brutal up close, useless far away.",
-		"damage": 1.65, "rate": 1.7, "speed": 700.0, "range": 450.0, "spread": 0.9, "pellets": 7, "drain": 8.0,
+		"damage": 3.3, "rate": 1.7, "speed": 700.0, "range": 450.0, "spread": 1.65, "pellets": 7, "drain": 8.0,
 		"color": Color(0.50, 1.0, 0.45), "size": Vector3(0.24, 0.24, 4.0),
 	},
 	# Not for ships: what the battle station shoots with. Its damage only sets how hard a hit
