@@ -1,11 +1,12 @@
 {
-  "version": "0.41",
-  "url": "https://raw.githubusercontent.com/Arlati74/space-commander/26cec140d5a5a590e32760272f7e7fadb8d3e8d0/SpaceCommander.zip",
-  "size": 90327387,
-  "sha256": "2a3a0bc3cf77535a404d2a5a6eb0ff71069f27d2a43be174674e0d227e617500",
+  "version": "0.42",
+  "url": "https://raw.githubusercontent.com/Arlati74/space-commander/df63a71a707541aad2d46474de6276f38a6d4df5/SpaceCommander.zip",
+  "size": 90399914,
+  "sha256": "74d43f3c56ff3d35e6335f7fa23e0bb68f600981693079cf930dcef1fe224402",
   "notes": [
-    "See who is online and what they are playing, on the main menu and in the launcher",
-    "Don't want to be seen? Switch off SHOW ME ONLINE in the gameplay settings"
+    "Atlantis is much lighter to draw and should run faster, with the same look",
+    "The gold rings and gates in the glass tunnels are easier to see",
+    "Nothing waits right behind a ramp anymore, and every narrow canal has a way through"
   ],
   "launcher": {
     "version": "2.1",
@@ -14,6 +15,13 @@
     "sha256": "2d94ed30f2aefc0408e9e2ef5821f35303fcaa150a75af0b18198dd572d160c0"
   },
   "history": [
+    {
+      "version": "0.41",
+      "notes": [
+        "See who is online and what they are playing, on the main menu and in the launcher",
+        "Don't want to be seen? Switch off SHOW ME ONLINE in the gameplay settings"
+      ]
+    },
     {
       "version": "0.40",
       "notes": [
@@ -233,15 +241,6 @@
       "version": "0.20.1",
       "notes": [
         "The cockpit frame is now one straight bar on each side, up to the top corners of the screen"
-      ]
-    },
-    {
-      "version": "0.20",
-      "notes": [
-        "New Low Flying map: Atlantis, a marble city of canals and giant moving machines",
-        "Dive under the sea through glass tunnels, with whales and ruins outside",
-        "Thread turning gears, dodge pendulums and time the flashing beams",
-        "Online play needs this version on both sides"
       ]
     }
   ]
