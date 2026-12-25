@@ -1,11 +1,13 @@
 {
-  "version": "0.22",
-  "url": "https://raw.githubusercontent.com/Arlati74/space-commander/e8631435affc91e63105f8140bfb651ae516d5b4/SpaceCommander.zip",
-  "size": 87537995,
-  "sha256": "d2e15667ef558ca212756188664940741030c03d3c0664bcc387b46f738e4ca4",
+  "version": "0.23",
+  "url": "https://raw.githubusercontent.com/Arlati74/space-commander/fa927273a514608451d357d2010f72427db82ba2/SpaceCommander.zip",
+  "size": 87546881,
+  "sha256": "725512f1fa660b4af2bd5fdf6296dca7132ea7f7cb8ed70368882dda47aad51f",
   "notes": [
-    "Low Flying has gravity: decoupled, your ship falls",
-    "Coupled, the ship holds itself up and flies just as before"
+    "Shots now hit exactly the ship you see: nose, wings, fins and guns",
+    "Crashes and near misses follow the real hull and wingtips too",
+    "Guns hit harder, so duels last as long as before",
+    "To play together, everyone needs 0.23"
   ],
   "launcher": {
     "version": "2.0.1",
@@ -14,6 +16,13 @@
     "sha256": "941161a891ee4dd6f0c2132bec65927f12e4d48e3850dfaf69e69101203ae899"
   },
   "history": [
+    {
+      "version": "0.22",
+      "notes": [
+        "Low Flying has gravity: decoupled, your ship falls",
+        "Coupled, the ship holds itself up and flies just as before"
+      ]
+    },
     {
       "version": "0.21",
       "notes": [

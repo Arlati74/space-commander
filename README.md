@@ -4,6 +4,6 @@
 
 Windows may warn that the launcher is not signed: choose *More info*, then *Run anyway*.
 
-Without the launcher: [SpaceCommander.zip](https://github.com/Arlati74/space-commander/raw/download/SpaceCommander.zip) holds only the game, version 0.22. Unzip it and run `SpaceCommander.exe`.
+Without the launcher: [SpaceCommander.zip](https://github.com/Arlati74/space-commander/raw/download/SpaceCommander.zip) holds only the game, version 0.23. Unzip it and run `SpaceCommander.exe`.
 
 The source code is on the [main branch](https://github.com/Arlati74/space-commander/tree/main).
