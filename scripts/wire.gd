@@ -43,8 +43,9 @@ static func put_state(b: StreamPeerBuffer, duel: Duel, heard: Array[int]) -> voi
 	b.put_u8(duel.phase)
 	b.put_float(duel.phase_left)
 	b.put_u8(duel.round_index % 256)
-	b.put_u8(duel.score[0])
-	b.put_u8(duel.score[1])
+	b.put_u8(duel.score.size())
+	for wins in duel.score:
+		b.put_u8(wins)
 	b.put_float(duel.clock)
 	b.put_float(duel.arena.time)
 	b.put_u8(duel.fighters.size())
@@ -52,6 +53,8 @@ static func put_state(b: StreamPeerBuffer, duel: Duel, heard: Array[int]) -> voi
 		var f := duel.fighters[i]
 		var s := f.flight
 		b.put_u32(heard[i])
+		b.put_u8(f.life)
+		b.put_u8(roundi(clampf(f.guard, 0.0, 5.0) * 50.0))
 		for v: Vector3 in [s.position, s.velocity, s.turn_velocity]:
 			for axis in 3:
 				b.put_float(v[axis])
@@ -82,8 +85,10 @@ static func get_state(b: StreamPeerBuffer, duel: Duel) -> Array[int]:
 	duel.phase = clampi(phase, 0, Duel.Phase.size() - 1) as Duel.Phase
 	duel.phase_left = phase_left
 	duel.round_index = round_number
-	duel.score[0] = b.get_u8()
-	duel.score[1] = b.get_u8()
+	if b.get_u8() != duel.score.size():
+		return heard
+	for side in duel.score.size():
+		duel.score[side] = b.get_u8()
 	duel.clock = b.get_float()
 	duel.arena.time = b.get_float()
 	if b.get_u8() != duel.fighters.size():
@@ -91,6 +96,8 @@ static func get_state(b: StreamPeerBuffer, duel: Duel) -> Array[int]:
 	for f in duel.fighters:
 		var s := f.flight
 		heard.append(b.get_u32())
+		var life := b.get_u8()
+		var guard := b.get_u8() / 50.0
 		s.position = _vector(b)
 		s.velocity = _vector(b)
 		s.turn_velocity = _vector(b)
@@ -116,6 +123,17 @@ static func get_state(b: StreamPeerBuffer, duel: Duel) -> Array[int]:
 			var y := b.get_float()
 			f.gimbals[slot] = Vector3(x, y, -sqrt(maxf(1.0 - x * x - y * y, 0.0)))
 			f.locked[slot] = b.get_u8() != 0
+		# News of who is lost and who is back comes another way, and may overtake this.
+		if life != f.life:
+			if posmod(f.life - life, 256) < 128 and not f.fallen: # from before it came back
+				f.reset(f.born)
+				f.guard = Brawl.GUARD
+			else: # it is back, but where and when is still to be told
+				f.hull = 0.0
+		elif f.fallen:
+			f.hull = 0.0
+		else:
+			f.guard = guard
 	return heard
 
 

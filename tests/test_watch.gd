@@ -167,11 +167,11 @@ func _run() -> void:
 	await until(func() -> bool: return net.lobby.members.size() == 1)
 	net.configure("fill", "pilot")
 	net.configure("wins", 1)
-	for mode: String in ["duel", "race", "solo", "chase"]:
+	for mode: String in ["duel", "brawl", "race", "solo", "chase"]:
 		net.configure("mode", mode)
-		if mode != "duel":
+		if Net.racing(mode):
 			net.configure("map", "mesa")
-		if mode in ["solo", "chase"]:
+		if Net.alone(mode):
 			net.configure("size", 2)
 		net.start_match()
 		await until(func() -> bool: return session.running and session.duel.phase == Duel.Phase.FIGHT, 25.0)
@@ -182,6 +182,8 @@ func _run() -> void:
 			if f.team > 0:
 				if session.chase: # there everyone comes back, so the clock ends it
 					session.chase.left = 0.0
+				elif session.brawl:
+					session.brawl.wins = 1
 				elif session.race:
 					session.race._lose(session.duel.fighters.find(f), "crash")
 				else:

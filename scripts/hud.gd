@@ -160,7 +160,7 @@ func _draw() -> void:
 	elif session.filming():
 		_crash(session.crash_age)
 	elif session.watching >= 0:
-		_text(Vector2(mid.x, size.y - 90), "WATCHING " + session.duel.fighters[session.watching].title.to_upper(), 40, _racer_color(session.watching) if session.race and session.race.solo else FRIEND if session.duel.fighters[session.watching].team == session.mine().team else Ui.RED, 0.5, Ui.TITLE)
+		_text(Vector2(mid.x, size.y - 90), "WATCHING " + session.duel.fighters[session.watching].title.to_upper(), 40, _racer_color(session.watching) if session.duel.solo else FRIEND if session.duel.fighters[session.watching].team == session.mine().team else Ui.RED, 0.5, Ui.TITLE)
 		if session.duel.fighters.size() > 2:
 			_text(Vector2(mid.x, size.y - 54), "%s  NEXT" % session.controls.hint("target"), 26, Ui.DIM, 0.5)
 	if session.online and scene == null and session.duel.phase == Duel.Phase.COUNTDOWN and session.duel.phase_left > Duel.COUNTDOWN + 0.3:
@@ -373,7 +373,7 @@ func _spectate(mid: Vector2) -> void:
 		var spot: Variant = _on_screen(session.places[i].origin) if f.is_alive() and i != session.watching else null
 		if spot == null or not Rect2(Vector2.ZERO, size).has_point(spot):
 			continue
-		var color := Color(Ui.ICE if session.race and session.race.solo or f.team == 0 else Ui.RED, 0.9)
+		var color := Color(Ui.ICE if session.duel.solo or f.team == 0 else Ui.RED, 0.9)
 		var p: Vector2 = spot + Vector2(0, -26)
 		draw_colored_polygon(PackedVector2Array([p, p + Vector2(-8, -11), p + Vector2(8, -11)]), color)
 		_text(p + Vector2(0, -18), f.title.to_upper(), 24, color, 0.5)
@@ -397,7 +397,7 @@ func _others() -> void:
 		if spot == null or not Rect2(Vector2.ZERO, size).has_point(spot):
 			continue
 		var friendly := f.team == session.mine().team
-		var color := Color(_racer_color(i) if session.race and session.race.solo else FRIEND if friendly else Ui.RED, 0.85)
+		var color := Color(_racer_color(i) if session.duel.solo else FRIEND if friendly else Ui.RED, 0.85)
 		var p: Vector2 = spot + Vector2(0, -26)
 		draw_colored_polygon(PackedVector2Array([p, p + Vector2(-8, -11), p + Vector2(8, -11)]), color)
 		var away := "  %d M" % roundi(session.places[i].origin.distance_to(session.places[session.eye()].origin)) if session.race else ""
@@ -424,6 +424,8 @@ func _target(mid: Vector2) -> void:
 		_line(c, c - Vector2(s.x * arm, 0), Ui.RED)
 		_line(c, c - Vector2(0, s.y * arm), Ui.RED)
 	_text(p + Vector2(0, -r - 40), "%s  %d M" % [foe.title.to_upper(), roundi(distance)], 26, Ui.WHITE, 0.5)
+	if foe.guard > 0.0:
+		_text(p + Vector2(0, -r - 72), "JUST BACK - CANNOT BE HURT YET", 22, Ui.ICE, 0.5)
 	_bar(p.x - 52, p.y - r - 30, 104, 7, foe.shield / foe.stats.shield, Color("38b6ff"))
 	_bar(p.x - 55, p.y - r - 20, 104, 7, foe.hull / foe.stats.hull, Ui.RED)
 	_lock_mark(p, r)
@@ -669,7 +671,7 @@ func _canyon_map(at: Vector2, w: float, tilt: float) -> void:
 				var spot := (Vector2(off.x, off.z) / MAP_RANGE).limit_length(0.94)
 				var p := at + Vector2(spot.dot(right), -spot.dot(ahead) * tilt) * w
 				draw_circle(p, 7.0, Ui.INK, true, -1.0, true)
-				draw_circle(p, 5.0, _racer_color(session.duel.fighters.find(f)) if session.race.solo else FRIEND if f.team == session.mine().team else Ui.RED, true, -1.0, true)
+				draw_circle(p, 5.0, _racer_color(session.duel.fighters.find(f)) if session.duel.solo else FRIEND if f.team == session.mine().team else Ui.RED, true, -1.0, true)
 	draw_colored_polygon(PackedVector2Array([at + Vector2(0, -8), at + Vector2(7, 6), at + Vector2(-7, 6)]), Ui.WHITE)
 
 
@@ -735,7 +737,7 @@ func _radar(at: Vector2) -> void:
 	for i in session.duel.fighters.size():
 		var f := session.duel.fighters[i]
 		if i != session.eye() and f.is_alive():
-			var color := FRIEND if f.team == session.mine().team else Ui.RED
+			var color := _racer_color(i) if session.duel.solo else FRIEND if f.team == session.mine().team else Ui.RED
 			_blip(at, w, tilt, inverse * session.places[i].origin, color, 6.0 if f.team == session.mine().team or i == session.mine().target or session.duel.fighters.size() < 3 else 4.5)
 
 
@@ -765,6 +767,8 @@ func _damage_arcs(mid: Vector2) -> void:
 func _racer_color(who: int) -> Color:
 	if session.chase: # the one on the run, those after you, and those who hunt with you
 		return Ui.ORANGE if who == session.chase.runner else Ui.RED if session.eye() == session.chase.runner else FRIEND
+	if session.brawl: # all are enemies, and one of them leads
+		return Ui.ORANGE if who == session.brawl.leader() else Ui.RED
 	return Ui.ORANGE if session.race.ahead[session.eye()] == who else Ui.ICE
 
 
@@ -889,13 +893,51 @@ func _tug(mid: Vector2) -> void:
 	_text(Vector2(mid.x + HALF + 18, y + 16), "OUT AT %d" % race.gap, 22, Ui.DIM)
 
 
+## The kills of everyone in a free for all, and how many win it.
+func _tally(mid: Vector2) -> void:
+	var brawl := session.brawl
+	var order := brawl.standings()
+	for n in order.size():
+		var i: int = order[n]
+		var f := brawl.fighters[i]
+		if f.gone:
+			continue
+		var y := 70.0 + n * 38.0
+		var mine := i == session.eye()
+		if mine:
+			_slab(52, y - 28, 372, 36, Color(0.03, 0.06, 0.13, 0.6))
+		var color := Ui.WHITE if mine else Ui.ORANGE if i == brawl.leader() else Ui.ICE if f.is_alive() else Ui.DIM
+		_text(Vector2(64, y), "%d" % (n + 1), 28, color, 0.0, Ui.TITLE)
+		_text(Vector2(96, y), f.title.to_upper(), 30, color)
+		_text(Vector2(410, y), "%d" % brawl.score[i], 32, color, 1.0, Ui.TITLE)
+	var who := session.eye()
+	var most := 0 # among the others
+	for i in brawl.score.size():
+		if i != who:
+			most = maxi(most, brawl.score[i])
+	var ours := brawl.score[who]
+	_text(Vector2(mid.x, 66), "%d / %d" % [ours, brawl.wins], 56, Ui.WHITE, 0.5, Ui.TITLE)
+	var close := maxi(ours, most) >= brawl.wins - 1 and brawl.phase == Duel.Phase.FIGHT
+	var note := "ONE MORE KILL WINS" if close and ours >= most else "%s NEEDS ONE MORE KILL" % brawl.fighters[brawl.score.find(most)].title.to_upper() if close else "KILLS"
+	_text(Vector2(mid.x, 98), note, 26, Ui.ORANGE if close else Ui.DIM, 0.5)
+	if brawl.phase != Duel.Phase.FIGHT or session.spectating():
+		return
+	if not session.flying():
+		_text(Vector2(mid.x, size.y - 120), "BACK IN %d" % clampi(ceili(Brawl.AWAY - session.crash_age), 1, 9), 44, Ui.WHITE, 0.5, Ui.TITLE)
+	elif session.mine().guard > 0.0:
+		_text(Vector2(mid.x, 146), "NOBODY CAN HURT YOU UNTIL YOU FIRE  %d" % ceili(session.mine().guard), 28, Ui.ICE, 0.5)
+
+
 func _scoreboard(mid: Vector2) -> void:
+	if session.brawl:
+		_tally(mid)
+		return
 	if session.chase:
 		_hunt(mid)
 		return
 	if session.race:
 		_score()
-		if session.race.solo:
+		if session.duel.solo:
 			_chase(mid)
 		else:
 			_tug(mid)
@@ -913,11 +955,11 @@ func _scoreboard(mid: Vector2) -> void:
 		return
 	var duel := session.duel
 	var watched := session.spectating()
-	var ours := 0 if watched and not (session.race and session.race.solo) else session.mine().team
+	var ours := 0 if watched and not session.duel.solo else session.mine().team
 	var teams := duel.fighters.size() > 2
-	var names := ["YOUR TEAM", "ENEMY TEAM"] if not watched else [session.side_name(0), session.side_name(1)] if duel.score.size() == 2 and not (session.race and session.race.solo) else []
+	var names := ["YOUR TEAM", "ENEMY TEAM"] if not watched else [session.side_name(0), session.side_name(1)] if duel.score.size() == 2 and not session.duel.solo else []
 	var rival := 1 - ours
-	var solo := session.race != null and session.race.solo
+	var solo := session.duel.solo
 	if solo: # against whoever has won the most rounds
 		rival = -1
 		for i in duel.score.size():
