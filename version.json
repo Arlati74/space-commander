@@ -1,12 +1,12 @@
 {
-  "version": "0.34",
-  "url": "https://raw.githubusercontent.com/Arlati74/space-commander/f413aae171fdf0fad445ad82eb71ea722e261d9e/SpaceCommander.zip",
-  "size": 90291294,
-  "sha256": "741e69a9470624e94caf4caaae9633abf42b51a72aa8cab303f1534b937cacbd",
+  "version": "0.35",
+  "url": "https://raw.githubusercontent.com/Arlati74/space-commander/7b2875771e633bca50a0b066d29b850e6a8efcf6/SpaceCommander.zip",
+  "size": 90353944,
+  "sha256": "0cbc423770d4c77d6abc691e9f6f6e677a0225758b0cbd718d8b6919ad7facc6",
   "notes": [
-    "Six new skins with paint that moves, two for each ship",
-    "Win them by beating the Pilot and Ace AIs in a duel with that ship",
-    "Locked skins can be looked at on the paint page"
+    "Clockwork is much bigger, with thinner rings and far more open space",
+    "Lap times on Clockwork start fresh, because the course is new",
+    "Everyone in a multiplayer match needs this version"
   ],
   "launcher": {
     "version": "2.0.1",
@@ -15,6 +15,14 @@
     "sha256": "941161a891ee4dd6f0c2132bec65927f12e4d48e3850dfaf69e69101203ae899"
   },
   "history": [
+    {
+      "version": "0.34",
+      "notes": [
+        "Six new skins with paint that moves, two for each ship",
+        "Win them by beating the Pilot and Ace AIs in a duel with that ship",
+        "Locked skins can be looked at on the paint page"
+      ]
+    },
     {
       "version": "0.33.1",
       "notes": [
@@ -235,12 +243,6 @@
         "Paint your ship: pick a decal, then any three colors for it",
         "Find it on the ship page under COLORS AND NUMBER",
         "Other players see your colors online"
-      ]
-    },
-    {
-      "version": "0.16.1",
-      "notes": [
-        "Wind turbines in the Green Highlands now spin, and their blades are solid where you see them"
       ]
     }
   ]
