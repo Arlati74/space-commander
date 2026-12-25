@@ -291,7 +291,7 @@ func show_lobby() -> void:
 	var chase: bool = l.mode == "chase"
 	var brawl: bool = l.mode == "brawl"
 	var together := Net.squad(l.mode)
-	picture.texture = Planets.picture(l.map, settings.realistic) if racing else Maps.picture(Maps.MISSION if together else l.map, settings.realistic)
+	picture.texture = Planets.picture(l.map, settings.realistic) if racing else Maps.picture(l.map, settings.realistic)
 	picture.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	picture.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
 	picture.mouse_filter = MOUSE_FILTER_IGNORE
@@ -312,8 +312,8 @@ func show_lobby() -> void:
 	elif brawl: # one round, up to so many kills
 		rows[3] = ["kills", "KILLS TO WIN", "%d" % l.kills, func(w: int) -> void: net.configure("kills", step.call(Brawl.GOALS, l.kills, w))]
 	elif together:
-		rows[2] = ["level", "DIFFICULTY", Mission.LEVELS[l.level].name, func(w: int) -> void: net.configure("level", step.call(Mission.LEVELS.keys(), l.level, w))]
-		rows.remove_at(3)
+		rows[2] = ["map", "MISSION", _place_title(l), func(w: int) -> void: net.configure("map", step.call(Missions.IDS, l.map, w))]
+		rows[3] = ["level", "DIFFICULTY", Missions.levels(l.map)[l.level].name, func(w: int) -> void: net.configure("level", step.call(Mission.LEVELS, l.level, w))]
 	elif racing:
 		rows.insert(3, ["gap", "OUT WHEN BEHIND BY", "%d" % l.gap, func(w: int) -> void: net.configure("gap", step.call(Race.GAPS, l.gap, w))])
 	if Internet.available():
@@ -348,8 +348,8 @@ func show_lobby() -> void:
 		var x := 850.0 + side * 500.0
 		if together and side == 1:
 			cards.append([])
-			_put(Ui.label("THE CARRIER", 44, Ui.RED, Ui.TITLE), Vector2(x, 222))
-			_brief(Vector2(x, 300), 22)
+			_put(Ui.label(Missions.title(l.map), 44, Ui.RED, Ui.TITLE), Vector2(x, 222))
+			_brief(l.map, Vector2(x, 300), 22)
 			break
 		var ours: bool = net.me().get("team") == side
 		var color := Hud.FRIEND if ours or side == 0 and net.watching() else Ui.RED
@@ -561,12 +561,12 @@ func _join_groups(options: Array[Button], cards: Array[Array], actions: Array[Bu
 
 
 static func _place_title(l: Dictionary) -> String:
-	return "THE CARRIER" if Net.squad(l.mode) else Planets.title(l.map) if Net.racing(l.mode) else Maps.title(l.map)
+	return Missions.title(l.map) if Net.squad(l.mode) else Planets.title(l.map) if Net.racing(l.mode) else Maps.title(l.map)
 
 
-## How the mission goes, step by step.
-func _brief(at: Vector2, size: int) -> void:
-	var lines := ["ITS BUBBLE STOPS EVERY SHOT. FLY INSIDE.", "DESTROY THE 6 GLOWING GENERATORS.", "THEN TEAR THE HULL APART.", "ONE RAILGUN HIT KILLS. DODGE, OR HIDE BEHIND WRECKS."]
+## How a mission goes, step by step.
+func _brief(id: String, at: Vector2, size: int) -> void:
+	var lines: Array = Missions.ALL[id].steps
 	for i in lines.size():
 		var y := i * size * 1.42
 		_put(Ui.label("%d" % (i + 1) if i < 3 else "!", size, Ui.ORANGE if i < 3 else Ui.RED, Ui.TITLE), at + Vector2(-y * Ui.SLANT, y - size * 0.1))

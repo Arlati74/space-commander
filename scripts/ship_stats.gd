@@ -116,4 +116,22 @@ static func by_id(ship_id: String) -> ShipStats:
 				AABB(Vector3(-1.4, -1.1, -4.5), Vector3(2.8, 2.4, 9.5)),
 				AABB(Vector3(-6.4, -0.8, -5.0), Vector3(12.8, 2.2, 8.0)),
 			]
+		"mite": # a parasite of the Leviathan. Nobody can choose it either
+			s.id = "mite"
+			s.display_name = "PARASITE"
+			s.role = ""
+			s.blurb = ""
+			s.collision_radius = 5.5
+			s.cruise_speed = 150.0
+			s.boost_speed = 260.0
+			s.accel_forward = 56.0
+			s.turn_rate = Vector3(70.0, 54.0, 140.0)
+			s.turn_accel = Vector3(230.0, 190.0, 420.0)
+			s.hull = 34.0
+			s.shield = 0.0
+			s.gun_slots = [Vector3(0, -0.3, -5.6)]
+			s.bulk = [
+				AABB(Vector3(-2.2, -1.2, -4.5), Vector3(4.4, 2.6, 9.0)),
+				AABB(Vector3(-5.6, -1.0, -2.5), Vector3(11.2, 2.0, 5.0)),
+			]
 	return s

@@ -4,7 +4,7 @@
 # BLIND=1 net_match.sh ... draws nothing, which is faster and takes no pictures
 # MAP=dome net_match.sh ... picks the map
 # MODE=brawl KILLS=5 net_match.sh ... is a free for all
-# MODE=mission net_match.sh ... goes against the alien carrier (DOOMED=1 to lose)
+# MODE=mission net_match.sh ... hunts the Leviathan, or with MAP=carrier the alien carrier (DOOMED=1 to lose)
 # MODE=race MAP=mesa GAP=10000 net_match.sh ... races in low flying
 cd "$(dirname "$0")/.."
 G=$1; OUT=$2

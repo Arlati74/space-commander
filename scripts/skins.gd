@@ -102,6 +102,8 @@ const RIVAL := {"id": "rival", "name": "RIVAL", "swatch": [Color("3a3c47"), Colo
 ## And that of the alien fighters.
 const HIVE := {"id": "hive", "name": "HIVE", "swatch": [Color("4a2f6c"), Color("2c1c44"), Color("9a86b8")], "hull": Color("5a3a80"), "shade": Color("38244f"), "accent": Color("a792c4"), "glass": Color("2c1c44"), "fire": Color("40ffcc"),
 	"finish": "pearl", "sheen": Color("40ffcc"), "number": [Color("f2f2f4"), Color("2c1c44")]}
+const MITE := {"id": "mite", "name": "MITE", "swatch": [Color("7a5a4a"), Color("3a2a2c"), Color("c8c09a")], "hull": Color("8a5548"), "shade": Color("4a2f33"), "accent": Color("d0c69c"), "glass": Color("3a2a2c"), "fire": Color("c8ff40"),
+	"finish": "gloss", "number": [Color("f2f2f4"), Color("3a2a2c")]}
 const HIGHEST := 99 ## of the players' own numbers
 
 ## metal, gloss and sheen of the paint, 0 to 1. The realistic look shows them best.

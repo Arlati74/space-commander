@@ -38,6 +38,12 @@ const ALL := {
 		"damage": 4.0, "rate": 3.4, "speed": 430.0, "range": 1000.0, "spread": 0.3, "pellets": 1, "drain": 6.0,
 		"color": Color(0.35, 1.0, 0.62), "size": Vector3(0.6, 0.6, 5.0),
 	},
+	# And what the Leviathan's parasites spit.
+	"spit": {
+		"name": "SPIT", "blurb": "",
+		"damage": 7.0, "rate": 2.4, "speed": 380.0, "range": 850.0, "spread": 0.5, "pellets": 1, "drain": 6.0,
+		"color": Color(0.80, 1.0, 0.25), "size": Vector3(1.0, 1.0, 3.0),
+	},
 }
 
 

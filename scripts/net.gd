@@ -23,7 +23,7 @@ signal shots_hit(id: int, hits: Variant) ## host: what a guest says they have hi
 
 enum Role { NONE, JOINING, GUEST, HOST }
 
-const VERSION := 26 ## raise when older games can no longer play along
+const VERSION := 27 ## raise when older games can no longer play along
 const ASK_PORTS: Array[int] = [47801, 47802, 47803, 47804]
 const GAME_PORTS: Array[int] = [47820, 47821, 47822, 47823]
 const ASK := "SPACE COMMANDER?"
@@ -415,8 +415,8 @@ func configure(key: String, value: Variant) -> void:
 	var before: Variant = lobby[key]
 	lobby[key] = value
 	if key == "mode":
-		if racing(value) != racing(before):
-			lobby.map = Planets.RANDOM if racing(value) else "random"
+		if racing(value) != racing(before) or squad(value) != squad(before):
+			lobby.map = Missions.LATEST if squad(value) else Planets.RANDOM if racing(value) else "random"
 		if squad(before) and not squad(value): # back onto two sides
 			var all := players()
 			for i in all.size():
@@ -649,7 +649,7 @@ func begin_match() -> void:
 		for i in fighters.size():
 			fighters[i].team = i
 	var low := racing(lobby.mode)
-	var spec := {"seed": randi(), "mode": lobby.mode, "map": Maps.MISSION if together else Planets.resolve(lobby.map) if low else Maps.resolve(lobby.map), "wins": lobby.wins, "fill": lobby.fill, "fighters": fighters, "opening": opening}
+	var spec := {"seed": randi(), "mode": lobby.mode, "map": lobby.map if together else Planets.resolve(lobby.map) if low else Maps.resolve(lobby.map), "wins": lobby.wins, "fill": lobby.fill, "fighters": fighters, "opening": opening}
 	if lobby.mode == "brawl":
 		spec.wins = lobby.kills
 	if together:
@@ -1003,7 +1003,7 @@ static func check_number(n: Variant) -> int:
 static func check_lobby(l: Dictionary) -> bool:
 	if not _fits(l, {"name": TYPE_STRING, "mode": TYPE_STRING, "size": TYPE_INT, "wins": TYPE_INT, "gap": TYPE_INT, "minutes": TYPE_INT, "kills": TYPE_INT, "level": TYPE_STRING, "map": TYPE_STRING, "fill": TYPE_STRING, "locked": TYPE_BOOL, "playing": TYPE_BOOL, "members": TYPE_ARRAY}):
 		return false
-	return l.mode in MODES and l.level in Mission.LEVELS and l.size in range(1, MAX_TEAM + 1) and l.fill in FILLS and l.members.size() <= MAX_TEAM * 2 + MAX_WATCHERS \
+	return l.mode in MODES and l.level in Mission.LEVELS and (not squad(l.mode) or l.map in Missions.IDS) and l.size in range(1, MAX_TEAM + 1) and l.fill in FILLS and l.members.size() <= MAX_TEAM * 2 + MAX_WATCHERS \
 		and l.members.all(func(m: Variant) -> bool: return m is Dictionary and m.get("id") is int and m.get("team") in [0, 1, WATCHER] and check_player(m) != null)
 
 
@@ -1018,7 +1018,7 @@ static func check_spec(s: Dictionary) -> bool:
 		if not s.map in Planets.IDS or not s.get("gap") is int or s.gap <= 0 or not Race.good_start(s.get("start")):
 			return false
 	elif squad(s.mode):
-		if s.map != Maps.MISSION or not s.get("level") is String or not s.level in Mission.LEVELS or not s.get("fill") in FILLS or s.fighters.size() > Mission.SEATS:
+		if not s.map in Missions.IDS or not s.get("level") is String or not s.level in Mission.LEVELS or not s.get("fill") in FILLS or s.fighters.size() > Mission.SEATS:
 			return false
 	elif not s.map in Maps.IDS:
 		return false
@@ -1229,8 +1229,7 @@ func share(duel: Duel, ids: Array[int]) -> void:
 	for e in duel.events:
 		if e.type == "shot":
 			fired.append(e)
-		elif e.type in ["round", "break", "count", "go", "hit", "destroyed", "respawn", "round_over", "finished",
-				"generator", "shield_down", "section", "carrier_lost", "wave", "rail_charge", "rail_lock", "rail_fire"]:
+		elif e.type in ["round", "break", "count", "go", "hit", "destroyed", "respawn", "round_over", "finished"] or Mission.is_news(e):
 			told.append(e)
 			if e.type == "finished":
 				e.totals = totals(duel)

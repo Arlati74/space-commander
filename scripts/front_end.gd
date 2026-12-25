@@ -545,38 +545,42 @@ func _armed() -> void:
 
 
 ## What waits out there, how hard it should be, and who comes along.
-func show_mission() -> void:
+func show_mission(switched := false) -> void:
 	_open("mission", true, show_guns)
-	_heading("THE CARRIER", "MISSION  -  BRING DOWN THE ALIEN CARRIER. FLY IT WITH FRIENDS UNDER MULTIPLAYER")
+	_heading(Missions.title(settings.operation), "MISSION  -  %s. FLY IT WITH FRIENDS UNDER MULTIPLAYER" % Missions.ALL[settings.operation].goal)
 	var picture := TextureRect.new()
-	picture.texture = Maps.picture(Maps.MISSION, settings.realistic)
+	picture.texture = Maps.picture(settings.operation, settings.realistic)
 	picture.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	picture.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
 	picture.mouse_filter = MOUSE_FILTER_IGNORE
 	picture.size = Vector2(1010, 540)
 	_put(picture, Vector2(800, 236))
-	_brief(Vector2(800, 796), 34)
+	_brief(settings.operation, Vector2(800, 796), 34)
 	var note := Ui.label("", 28, Ui.ICE)
 	var tell := func() -> void:
-		var level: Dictionary = Mission.LEVELS[settings.level]
-		note.text = level.blurb
-	var levels := Mission.LEVELS.keys()
-	var level_row := OptionRow.new("DIFFICULTY", func() -> String: return Mission.LEVELS[settings.level].name)
+		note.text = Missions.levels(settings.operation)[settings.level].blurb
+	var levels := Mission.LEVELS
+	var which_row: OptionRow = _keyed(OptionRow.new("MISSION", func() -> String: return Missions.title(settings.operation)), "which")
+	which_row.stepped.connect(func(way: int) -> void:
+		settings.operation = Missions.IDS[posmod(Missions.IDS.find(settings.operation) + way, Missions.IDS.size())]
+		show_mission.call_deferred(true))
+	var level_row := OptionRow.new("DIFFICULTY", func() -> String: return Missions.levels(settings.operation)[settings.level].name)
 	level_row.stepped.connect(func(way: int) -> void:
 		settings.level = levels[posmod(levels.find(settings.level) + way, levels.size())]
 		tell.call())
 	var wing_row := OptionRow.new("AI WINGMEN", func() -> String: return "NONE" if settings.wingmen == 0 else "%d" % settings.wingmen)
 	wing_row.stepped.connect(func(way: int) -> void: settings.wingmen = posmod(settings.wingmen + way, Mission.SEATS))
-	_add_row(level_row, Vector2(110, 250), 620)
-	_put(note, Vector2(118, 312))
-	_add_row(wing_row, Vector2(86, 374), 620)
+	_add_row(which_row, Vector2(110, 250), 620)
+	_add_row(level_row, Vector2(98, 322), 620)
+	_put(note, Vector2(106, 384))
+	_add_row(wing_row, Vector2(76, 446), 620)
 	tell.call()
-	var go := _button("LAUNCH", Vector2(66, 470), Vector2(620, 100), func() -> void:
+	var go := _button("LAUNCH", Vector2(58, 542), Vector2(620, 100), func() -> void:
 		settings.save_file()
 		start_mission.emit(), 56)
-	_chain([level_row, wing_row, go] as Array[Button])
+	_chain([which_row, level_row, wing_row, go] as Array[Button])
 	_footer([["accept", "SELECT"], ["back", "BACK"]])
-	_focus(go)
+	_focus(which_row if switched else go)
 
 
 func show_opponent() -> void:
@@ -759,10 +763,7 @@ func show_results(won: bool, duel: Duel, me: int, online := false, prize := {}) 
 ## How the mission went, and what everyone did for it.
 func _show_debrief(won: bool, mission: Mission, me: int) -> void:
 	_put(Ui.label("MISSION COMPLETE" if won else "MISSION FAILED", 150, Ui.ORANGE if won else Ui.RED, Ui.TITLE), Vector2(110, 40))
-	var left := roundi(100.0 * mission.hull / mission.hull_full)
-	var generators := mission.generators_left()
-	var story := "CARRIER DESTROYED" if won else "%d OF 6 GENERATORS LEFT" % generators if mission.shield_up else "THE CARRIER HAD %d%% OF ITS HULL LEFT" % maxi(left, 1)
-	_put(Ui.label("%s     TIME %s     %s" % [story, Hud.clock_text(mission.clock), mission.level.name], 48, Ui.WHITE, Ui.TITLE), Vector2(122, 212))
+	_put(Ui.label("%s     TIME %s     %s" % [mission.story(won), Hud.clock_text(mission.clock), mission.level.name], 48, Ui.WHITE, Ui.TITLE), Vector2(122, 212))
 	var columns := {"KILLS": 700.0, "SHIPS LOST": 860.0, "DAMAGE": 1060.0, "ACCURACY": 1240.0}
 	for title: String in columns:
 		_put(Ui.label(title, 27, Ui.DIM, Ui.STRONG), Vector2(columns[title], 300))

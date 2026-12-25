@@ -25,20 +25,20 @@ func pilots(count: int) -> Array[Fighter]:
 	return out
 
 
-func make(players := 1, wingmen := 0, level := "normal", seed_value := 1) -> Mission:
+func make(players := 1, wingmen := 0, level := "normal", seed_value := 1) -> Siege:
 	var humans: Array[int] = []
 	humans.assign(range(players))
-	return Mission.new(Arena.new("carrier"), pilots(players + wingmen), humans, level, seed_value)
+	return Siege.new(Arena.new("carrier"), pilots(players + wingmen), humans, level, seed_value)
 
 
-func until_go(m: Mission) -> void:
+func until_go(m: Siege) -> void:
 	for n in 400:
 		m.step(DT)
 		if m.phase == Duel.Phase.FIGHT:
 			return
 
 
-func events_of(m: Mission, type: String) -> Array:
+func events_of(m: Siege, type: String) -> Array:
 	return m.events.filter(func(e: Dictionary) -> bool: return e.type == type)
 
 
@@ -105,7 +105,7 @@ func _places() -> void:
 	print("pieces ", c.sections.map(func(s: Carrier.Section) -> Array: return [s.solids.pieces.size(), s.decor.size(), roundi(s.reach)]), " home ", m.arena.pieces.size(), " rocks ", m.arena.rocks.size())
 
 
-func break_shield(m: Mission) -> void:
+func break_shield(m: Siege) -> void:
 	for n in 6:
 		var i := m.pilots + m.slots + n
 		m.fighters[i].hull = 1.0
@@ -113,7 +113,7 @@ func break_shield(m: Mission) -> void:
 
 
 ## One hit by `who` on a ship or a part of the carrier.
-func strike(m: Mission, who: int, target: int) -> void:
+func strike(m: Siege, who: int, target: int) -> void:
 	var shot := Duel.Shot.new()
 	shot.owner = who
 	shot.gun = "pulse"
@@ -188,10 +188,10 @@ func _railgun() -> void:
 				m.fighters[i].hull = 0.0
 			var bow := m.carrier.pose(m.arena.time)
 			me.input = ShipInput.new()
-			me.flight.velocity = Vector3.ZERO if not dodge or m.rail != Mission.Rail.LOCKED else Vector3.RIGHT * 150.0
-			if m.rail != Mission.Rail.LOCKED:
+			me.flight.velocity = Vector3.ZERO if not dodge or m.rail != Siege.Rail.LOCKED else Vector3.RIGHT * 150.0
+			if m.rail != Siege.Rail.LOCKED:
 				me.flight.position = bow * (Carrier.MUZZLE + Vector3(0, 0, -900))
-			warned += DT if m.rail != Mission.Rail.COOLING else 0.0
+			warned += DT if m.rail != Siege.Rail.COOLING else 0.0
 			m.step(DT)
 			if events_of(m, "rail_fire"):
 				hit = not me.is_alive()
@@ -203,7 +203,7 @@ func _railgun() -> void:
 func _squad() -> void:
 	var m := make(2, 1)
 	until_go(m)
-	check(m.lives == Mission.LEVELS.normal.lives + Mission.EXTRA_LIVES, "two players have %d spare ships" % m.lives)
+	check(m.lives == Siege.LEVELS_OF.normal.lives + Mission.EXTRA_LIVES, "two players have %d spare ships" % m.lives)
 	var spare := m.lives
 	m.fighters[2].hull = 0.0
 	m._destroyed(2, -1)
@@ -251,7 +251,7 @@ func _copies() -> void:
 		host.fighters[0].hull = 100.0
 		if n == 600:
 			host.shield_up = false
-			host._lose_section(Carrier.PORT, Mission.DRIFT)
+			host._lose_section(Carrier.PORT, Siege.DRIFT)
 		host.step(DT)
 		for e in events_of(host, "respawn"):
 			guest.bring_back(e.who, e.at, e.turn, e.life)
@@ -281,7 +281,7 @@ func _talk() -> void:
 	for e: Dictionary in [{"type": "section", "index": 9}, {"type": "section"}, {"type": "rail_fire", "from": Vector3.ZERO}, {"type": "generator", "who": 0, "by": 0, "left": 1}, {"type": "wave", "index": "x"}]:
 		check(not m.makes_sense(e), "nonsense is ignored: %s" % e)
 	var fighter := {"id": 1, "team": 0, "name": "A", "ship": "kestrel", "guns": ["pulse"], "skin": "arctic"}
-	var spec := {"seed": 1, "mode": "mission", "map": Maps.MISSION, "wins": 1, "level": "easy", "fill": "empty", "fighters": [fighter]}
+	var spec := {"seed": 1, "mode": "mission", "map": "carrier", "wins": 1, "level": "easy", "fill": "empty", "fighters": [fighter]}
 	check(Net.check_spec(spec), "a mission can start with one pilot")
 	for wrong: Dictionary in [{"level": "silly"}, {"map": "relay"}, {"fighters": []}, {"fighters": [fighter, fighter, fighter, fighter, fighter]}, {"mode": "duel"}]:
 		check(not Net.check_spec(spec.merged(wrong, true)), "but not with %s" % [wrong.keys()])
@@ -323,9 +323,13 @@ func _menus() -> void:
 	await pad(JOY_BUTTON_DPAD_RIGHT)
 	check(main.settings.level != level and main.settings.wingmen != wingmen, "difficulty and wingmen change with the controller")
 	await pad(JOY_BUTTON_DPAD_UP)
+	var operation: String = main.settings.operation
+	await pad(JOY_BUTTON_DPAD_RIGHT)
+	check(menu.page == "mission" and main.settings.operation != operation, "and so does the mission itself")
+	await pad(JOY_BUTTON_DPAD_UP)
 	await pad(JOY_BUTTON_A)
 	var session: Session = main.session
-	check(session.mission != null and session.mission.pilots == main.settings.wingmen + 1 and session.mission.level == Mission.LEVELS[main.settings.level], "LAUNCH starts it")
+	check(session.mission != null and session.mission.pilots == main.settings.wingmen + 1 and session.mission.level == Missions.levels(main.settings.operation)[main.settings.level], "LAUNCH starts it")
 	check(main._activity()[0] == "mission", "others see what this pilot is doing")
 	for i in 30:
 		await physics_frame

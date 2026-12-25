@@ -300,6 +300,7 @@ static func _build_hull(kit: MeshKit, id: String, open := false) -> ArrayMesh:
 		"kestrel": return _build_kestrel(kit, open)
 		"condor": return _build_condor(kit, open)
 		"stinger": return _build_stinger(kit)
+		"mite": return _build_mite(kit)
 	return _build_skua(kit, open)
 
 
@@ -348,6 +349,7 @@ func _add_thrusters() -> void:
 		"kestrel": [[Vector3(0, 0.3, 8.1), 0.95, 10.0], [Vector3(3.6, -0.2, 7.0), 0.5, 6.0], [Vector3(-3.6, -0.2, 7.0), 0.5, 6.0]],
 		"condor": [[Vector3(4.6, 1.3, 9.7), 0.8, 9.0], [Vector3(-4.6, 1.3, 9.7), 0.8, 9.0], [Vector3(4.6, -1.3, 9.7), 0.8, 9.0], [Vector3(-4.6, -1.3, 9.7), 0.8, 9.0]],
 		"stinger": [[Vector3(0, 0.1, 5.2), 0.75, 8.0]],
+		"mite": [[Vector3(1.0, 0.0, 4.6), 0.35, 5.0], [Vector3(-1.0, 0.0, 4.6), 0.35, 5.0]],
 	}[_stats.id]
 	var jets := []
 	for j: Array in main_jets:
@@ -421,7 +423,7 @@ static func build_gun(id: String, k := MeshKit.new()) -> ArrayMesh:
 			k.loft([R.call(0.9, 0, 0, 1.15, 0.6), R.call(2.0, 0, 0, 0.6, 0.5)], METAL)
 			k.loft([R.call(0.88, 0, 0, 0.9, 0.36), R.call(0.92, 0, 0, 0.9, 0.36)], tint, true, true, true)
 			k.loft([R.call(2.0, 0, 0, 0.8, 0.7), R.call(4.8, 0, 0.05, 0.85, 0.75)], SHADE)
-		"sting":
+		"sting", "spit":
 			k.loft([R.call(-0.3, 0, 0, 0.18, 0.18), R.call(0.6, 0, 0, 0.42, 0.42), R.call(1.8, 0, 0.1, 0.3, 0.3)], tint, true, true, true)
 	return k.commit()
 
@@ -732,6 +734,28 @@ static func _build_stinger(k: MeshKit) -> ArrayMesh:
 	k.beam(Vector3(6.32, 0.46, -2.4), Vector3(5.0, -0.1, -5.4), 0.16, FIRE, true)
 	k.zone = "tail"
 	k.slab(_quad(Vector3(0.7, -0.4, 1.6), Vector3(2.6, -1.7, 4.8), Vector3(2.5, -1.7, 5.5), Vector3(0.7, -0.4, 3.6)), Vector3(0.55, 0.83, 0), 0.24, ORANGE)
+	return k.commit()
+
+
+## A parasite of the Leviathan: a louse as big as a ship, with a round mouth, plates over its
+## back and six hooked legs.
+static func _build_mite(k: MeshKit) -> ArrayMesh:
+	var R := MeshKit.ring
+	k.zone = "body"
+	k.loft([R.call(-3.9, 0, -0.1, 1.6, 1.3), R.call(-2.4, 0, 0.1, 3.2, 1.9), R.call(-0.4, 0, 0.25, 4.0, 2.3)], HULL)
+	k.loft([R.call(-0.5, 0, 0.3, 4.3, 2.5), R.call(1.2, 0, 0.35, 4.1, 2.4)], SHADE)
+	k.loft([R.call(1.1, 0, 0.25, 3.7, 2.1), R.call(2.8, 0, 0.2, 2.8, 1.6)], HULL)
+	k.loft([R.call(2.7, 0, 0.1, 2.4, 1.3), R.call(4.6, 0, 0.0, 1.0, 0.6)], SHADE)
+	k.loft([R.call(-4.5, 0, -0.1, 0.8, 0.7), R.call(-3.85, 0, -0.1, 1.3, 1.1)], FIRE, true, true, true) # its mouth
+	k.mirror = true
+	k.zone = "spine"
+	k.loft([R.call(-3.4, 1.05, 0.75, 0.42, 0.36), R.call(-2.7, 1.2, 0.85, 0.5, 0.4)], FIRE, true, true, true)
+	k.slab(_quad(Vector3(0.45, -0.3, -3.9), Vector3(0.95, -0.4, -5.6), Vector3(1.15, -0.4, -5.3), Vector3(1.0, -0.3, -3.6)), Vector3.UP, 0.4, ORANGE) # jaws
+	k.zone = "wing"
+	for n in 3:
+		var z := -1.7 + n * 1.75
+		k.slab(_quad(Vector3(1.6, 0.0, z - 0.45), Vector3(4.0, 1.1, z - 0.75 + n * 0.3), Vector3(4.1, 1.1, z - 0.2 + n * 0.3), Vector3(1.6, 0.0, z + 0.45)), Vector3(-0.4, 0.9, 0), 0.4, SHADE)
+		k.slab(_quad(Vector3(3.9, 1.15, z - 0.75 + n * 0.3), Vector3(5.5, -1.0, z - 1.4 + n * 0.9), Vector3(5.6, -1.0, z - 1.1 + n * 0.9), Vector3(4.15, 1.15, z - 0.2 + n * 0.3)), Vector3(0.8, 0.6, 0), 0.34, ORANGE)
 	return k.commit()
 
 

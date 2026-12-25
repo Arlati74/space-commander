@@ -3,7 +3,7 @@ Space duels with six degrees of freedom. Godot 4.8, no plugins.
 
 - Duels against the AI, or 1v1 up to 4v4 over the local network or the internet, in lobbies open to anyone or with a code for friends
 - Free for all: two to eight pilots, friends or AIs, everyone against everyone. Whoever is shot down comes back, and the first to a set number of kills wins
-- A mission, alone with AI wingmen or with up to three friends: bring down a giant alien carrier. Fly through its bubble, destroy the six generators, dodge the railgun and its waves of fighters, and tear it apart piece by piece
+- Two missions, alone with AI wingmen or with up to three friends. The Leviathan: a living thing almost three kilometres long that swims through an asteroid field. Burst the sores along its body while it thrashes, sheds parasites and lunges at you, then fly into its mouth and destroy its heart. The alien carrier: fly through its bubble, destroy the six generators, dodge the railgun and its waves of fighters, and tear it apart piece by piece
 - Free flight and race courses on nine space maps, from a relay station to a shattered dome city, a warship in six pieces, a clockwork station whose rings turn around you, and twin black holes that pull in debris and ships
 - Low flying over endless canyons and mountains on five planets, with arches, wrecks and other things to fly through, and a score for close calls. There is gravity, which coupled flight makes up for by itself
 - Races in low flying against friends or AIs: everyone earns points for daring, and whoever crashes or falls too far behind is out, in teams or up to eight pilots each for themselves
@@ -29,7 +29,7 @@ Rules (no nodes, so they can run on a server or in tests):
 - `fighter.gd` shield, hull, energy; `duel.gd` shots, damage, rounds; `ai_pilot.gd` the opponent
 - `ship_shape.gd` what of a ship can be hit: shots meet the parts its hull is drawn from, the world and other ships meet balls that fill it. A new or changed hull needs its balls there; `tests/test_hitboxes.gd` tells if they fit
 - `brawl.gd` the free for all, a duel in which everyone is their own team: starting places, who gets a kill, and coming back
-- `mission.gd` the mission, a duel of everyone against the AIs: levels, waves, railgun, spare ships and stages, with its numbers at the top; `carrier.gd` how the alien carrier is built, turns and breaks apart; `part.gd` what on it can be shot; `ai_wing.gd` flies the wingmen
+- `mission.gd` what all missions share, a duel of everyone against the AIs: waves and spare ships; `missions.gd` lists them; `hunt.gd` the one against the Leviathan (moods, lunges, sores, heart, with its numbers at the top), `leviathan.gd` how that is built and swims, `ai_hunter.gd` its wingmen; `siege.gd` the one against the carrier: levels, railgun and stages; `carrier.gd` how the alien carrier is built, turns and breaks apart; `part.gd` what on it can be shot; `ai_wing.gd` flies the wingmen
 - Guns are on gimbals: `duel.gd` GIMBAL_* sets how close to the nose a target must be
 - `controls.gd` bindings, presets and which device is in use; `pilot.gd` turns them into ShipInput
 - `arena.gd` solid objects, gates and spawn points; `maps.gd` the maps in space, with `dome.gd`, `titan.gd` and `clockwork.gd` for the big ones, made of `piece.gd` parts
@@ -48,7 +48,7 @@ Picture and sound:
 - `main.gd` joins menus and matches; `session.gd` runs one match and shows it
 - `menu_base.gd`, `online_menu.gd`, `settings_menu.gd` and `front_end.gd` the menu pages, each building on the one before; `stage.gd` the turntable; `hud.gd`; `ui.gd` shared style
 - `skins.gd` the decals; `paint.gd` the colours to choose from, and how a decal takes them on; `liveries.gd` the shapes on each; `livery.gd` cuts them, and the player's number, into the hull
-- `ship_model.gd`, `mesh_kit.gd` meshes built in code; `space_view.gd` scenery (`map_view.gd` is the shared part), with `hole_view.gd` for black holes and `debris_view.gd` for what falls into them; `carrier_view.gd` for the alien carrier; `effects.gd`; `sounds.gd`
+- `ship_model.gd`, `mesh_kit.gd` meshes built in code; `space_view.gd` scenery (`map_view.gd` is the shared part), with `hole_view.gd` for black holes and `debris_view.gd` for what falls into them; `carrier_view.gd` for the alien carrier and `leviathan_view.gd` for the Leviathan; `effects.gd`; `sounds.gd`
 - `station.gd` the Death Star's trenches, walls and turret zones; `station_works.gd` what is built there; `turrets.gd` who shoots; `station_view.gd` draws it
 - `atlantis.gd` the drowned city, built on the Death Star's grid, and its passages under the sea; `atlantis_works.gd` its machines; `atlantis_view.gd` draws it
 - `cretaceous.gd` the land of the dinosaurs, with its sea and lava streams; `cretaceous_works.gd` the animals and what else stands there; `wilds.gd` what they, the geysers and the asteroid do to the ship; `impact.gd` the asteroid that comes back every few minutes and never ends a run; `impact_view.gd` draws it
@@ -61,7 +61,7 @@ Picture and sound:
 - `wreck.gd` what is left of a destroyed ship: its hull cut into burning pieces; `blaze.gd` fire and smoke
 - `style.gd` switches between the two looks; `real_surface_view.gd` and `shaders/real_*` draw the realistic one
 
-Tests (also `test_livery.gd`, `test_race.gd`, `test_brawl.gd`, `test_mission.gd` (its first lines explain more), `test_chase.gd`, `test_movers.gd`, `test_clockwork.gd`, `test_horizon.gd`, `test_low_run.gd`, `test_turrets.gd`, `test_atlantis.gd`, `test_megacity.gd`, `test_cretaceous.gd`, `test_mine.gd`, `test_north_pole.gd`, `test_surface.gd`, and `test_low.gd` with a display): `godot --headless --path . -s tests/test_flight.gd` and `tests/test_duel.gd`. `test_surface.gd -- PLANET real` tests the finer ground of the realistic look. With a display:
+Tests (also `test_livery.gd`, `test_race.gd`, `test_brawl.gd`, `test_mission.gd` and `test_hunt.gd` (their first lines explain more), `test_chase.gd`, `test_movers.gd`, `test_clockwork.gd`, `test_horizon.gd`, `test_low_run.gd`, `test_turrets.gd`, `test_atlantis.gd`, `test_megacity.gd`, `test_cretaceous.gd`, `test_mine.gd`, `test_north_pole.gd`, `test_surface.gd`, and `test_low.gd` with a display): `godot --headless --path . -s tests/test_flight.gd` and `tests/test_duel.gd`. `test_surface.gd -- PLANET real` tests the finer ground of the realistic look. With a display:
 `-s tests/test_play.gd -- PICTURE_FOLDER` plays from the title page to the results, and
 `-s tests/test_controls.gd -- PICTURE_FOLDER` covers the controller, settings and rebinding, and
 `-s tests/test_style.gd -- PICTURE_FOLDER` switches looks everywhere, and
@@ -69,7 +69,7 @@ Tests (also `test_livery.gd`, `test_race.gd`, `test_brawl.gd`, `test_mission.gd`
 `-s tests/test_boarding.gd -- PICTURE_FOLDER` plays the opening scene.
 Balance: `-s tests/balance.gd -- ships 1` (or `guns`, `skill`) lets the AI fight itself.
 Leaderboards: `tests/test_scores.gd`, against a copy of the service (its first lines explain how).
-LAN match between several copies: `tools/net_match.sh GODOT FOLDER` (add `MODE=race` in front for a race, `MODE=solo` for a race of everyone for themselves, `MODE=brawl KILLS=5` for a free for all, `MODE=mission` for the mission, or `MODE=chase CHASE_SECONDS=60` for a chase). Internet match between two pretend homes: `tools/home_routers.sh`. Open lobbies: `tests/test_open_lobby.gd` (its first lines explain how).
+LAN match between several copies: `tools/net_match.sh GODOT FOLDER` (add `MODE=race` in front for a race, `MODE=solo` for a race of everyone for themselves, `MODE=brawl KILLS=5` for a free for all, `MODE=mission` for the Leviathan (`MAP=carrier` for the carrier), or `MODE=chase CHASE_SECONDS=60` for a chase). Internet match between two pretend homes: `tools/home_routers.sh`. Open lobbies: `tests/test_open_lobby.gd` (its first lines explain how).
 Menu pictures come from `tools/make_map_pictures.gd` and `tools/make_planet_pictures.gd` (add `-- real` for the realistic ones, and names of maps to redo only those).
 See all paint jobs side by side: `tools/make_skin_pictures.gd` (its first lines explain how).
 Textures come from `tools/make_textures.py`.

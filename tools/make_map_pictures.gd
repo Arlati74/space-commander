@@ -14,6 +14,7 @@ const VIEWS := { ## camera place and what it looks at
 	"horizon": [Vector3(60, 150, 760), Vector3(0, 0, 0)],
 	"drift": [Vector3(300, 330, 1500), Vector3(-60, -60, 0)],
 	"carrier": [Vector3(-420, 250, -1730), Vector3(-10, 0, -940)],
+	"leviathan": [Vector3(590, 130, -1500), Vector3(245, 55, -1235)],
 }
 
 
@@ -36,17 +37,20 @@ func _run() -> void:
 	camera.fov = 58.0
 	root.add_child(camera)
 	var strips: Array[Image] = []
-	var wanted := (Maps.IDS + [Maps.MISSION] as Array[String]).filter(func(id: String) -> bool: return id in OS.get_cmdline_user_args())
-	for id: String in Maps.IDS + [Maps.MISSION] as Array[String]:
+	var wanted := (Maps.IDS + Missions.IDS).filter(func(id: String) -> bool: return id in OS.get_cmdline_user_args())
+	for id: String in Maps.IDS + Missions.IDS:
 		if wanted and not id in wanted:
-			if id != Maps.MISSION:
+			if not id in Missions.IDS:
 				strips.append(Image.load_from_file("res://art/maps/%s%s.png" % [style, id]))
 			continue
 		world.use(id)
 		world.view.show_gates(false)
 		camera.look_at_from_position(VIEWS[id][0], VIEWS[id][1])
 		world.view.follow(camera.position, Vector3.ZERO)
-		world.view.show_time(40.0)
+		if world.arena.leviathan:
+			world.arena.leviathan.jaws.set_to(0.45)
+			world.arena.leviathan.forget()
+		world.view.show_time(0.5 if id == "leviathan" else 40.0)
 		for i in 4:
 			await process_frame
 		await RenderingServer.frame_post_draw
@@ -54,7 +58,7 @@ func _run() -> void:
 		picture.resize(550, 295, Image.INTERPOLATE_LANCZOS)
 		picture.convert(Image.FORMAT_RGB8)
 		picture.save_png("res://art/maps/%s%s.png" % [style, id])
-		if id != Maps.MISSION:
+		if not id in Missions.IDS:
 			strips.append(picture)
 	# Random: a slice of each
 	var mixed := Image.create_empty(550, 295, false, Image.FORMAT_RGB8)

@@ -549,7 +549,55 @@ def bells():
     return finish(echo(y, 0.09, 0.2), -4.0, fout=0.2)
 
 
-SOUNDS = [rail_charge, rail_fire, shield_down, bubble, sting, step, canopy, latch, power, engine_loop, boost_loop, pulse, repeater, cannon, scatter, shield_hit, hull_hit,
+def call():
+    """The Leviathan picks someone: a moan as from a whale the size of a town, and a growl under it."""
+    r = rng("call")
+    t = times(3.0)
+    n = len(t)
+    pitch = 74 + 58 * np.exp(-((t - 0.95) / 0.42) ** 2) - 13 * t + 2.5 * np.sin(2 * np.pi * 4.6 * t)
+    moan = tone(pitch, (1, 0.7, 0.42, 0.5, 0.22, 0.26, 0.1)) + 0.7 * tone(pitch * 1.498, (0.6, 0.4, 0.2, 0.15))
+    growl = tone(39 - 3 * t, (1, 0.8, 0.7, 0.55, 0.4, 0.3)) * (0.6 + 0.4 * np.sign(np.sin(2 * np.pi * 19 * t)))
+    y = moan * np.minimum(1, t / 0.35) + 0.75 * growl * np.minimum(1, t / 0.15) + 0.35 * noise(r, n, 120, 900, 2)
+    y *= np.minimum(1, (3.0 - t) / 1.3)
+    return finish(echo(soft(y, 1.9), 0.31, 0.42, 3, 1800), -1.5, fout=0.25)
+
+
+def bite():
+    """Two rows of teeth as tall as houses meet."""
+    r = rng("bite")
+    t = times(1.1)
+    n = len(t)
+    y = 1.5 * tone(sweep(t, 128, 34, 0.09), (1, 0.6, 0.3)) * np.exp(-t / 0.22) * np.minimum(1, t / 0.002)
+    y += 1.2 * noise(r, n, 300, 3800, 2) * np.exp(-t / 0.035)
+    for at in (0.018, 0.041, 0.075):
+        k = times(0.25)
+        place(y, 0.8 * noise(r, len(k), 700, 5200, 2) * np.exp(-k / 0.018), at)
+    y += 0.5 * noise(r, n, 40, 260, 2) * env(t, 0.02, 0.3)
+    return finish(echo(soft(y, 2.0), 0.13, 0.35), -1.0, fout=0.2)
+
+
+def heartbeat():
+    """The heart of the Leviathan: two thumps that are felt more than heard."""
+    r = rng("heartbeat")
+    t = times(0.85)
+    y = np.zeros(len(t))
+    for at, f, g in [(0.02, 78.0, 1.0), (0.30, 96.0, 0.7)]:
+        s = times(0.42)
+        thump = tone(sweep(s, f, f * 0.5, 0.06), (1, 0.55, 0.3, 0.15)) * np.exp(-s / 0.10) * np.minimum(1, s / 0.006)
+        place(y, g * (thump + 0.25 * noise(r, len(s), 90, 500, 2) * np.exp(-s / 0.03)), at)
+    return finish(soft(y, 1.6), -2.0, fout=0.1)
+
+
+def spit():
+    """A parasite spits: wet and short."""
+    r = rng("spit")
+    t = times(0.24)
+    y = tone(sweep(t, 760, 170, 0.035), (1, 0.4, 0.2)) * env(t, 0.003, 0.05)
+    y += 0.7 * noise(r, len(t), 500, 3600, 2) * env(t, 0.004, 0.035) * (1 + 0.8 * np.sin(2 * np.pi * 70 * t))
+    return finish(y, -4.0)
+
+
+SOUNDS = [call, bite, heartbeat, spit, rail_charge, rail_fire, shield_down, bubble, sting, step, canopy, latch, power, engine_loop, boost_loop, pulse, repeater, cannon, scatter, shield_hit, hull_hit,
           hit_confirm, impact, explosion, crash, lock_warning, count, go, ui_move, ui_accept,
           ui_back, win, lose, whoosh, combo, alarm, locked, turret, roar, screech, rumble, siren, bells]
 

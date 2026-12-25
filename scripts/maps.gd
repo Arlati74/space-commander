@@ -1,9 +1,8 @@
 class_name Maps
 extends RefCounted
-## Every map: its name, its sky, and what stands in it.
+## Every map: its name, its sky, and what stands in it. Those of Missions can't be picked for anything else.
 
 const IDS: Array[String] = ["relay", "wreck", "yard", "moon", "drift", "dome", "titan", "clockwork", "horizon"]
-const MISSION := "carrier" ## where the mission is flown. It can't be picked for anything else
 ## Sky: `base` is empty space, `cloud` two nebula colours, `planet` a gradient,
 ## `sun` the light's direction, `rock` tints loose rocks and `hull` structures.
 ## `fill` brightens the shadows of the realistic style.
@@ -48,6 +47,10 @@ const ALL := {
 		"sky": {"seed": 105, "base": Color(0.034, 0.022, 0.060), "cloud": [Color(0.52, 0.16, 0.40), Color(0.10, 0.40, 0.46)], "thick": 0.95,
 			"planet": ["2a1030", "5c2040", "a8483c", "e09a58", "fbe6b4"], "at": Vector3(-5200, -1300, -3300), "size": 1750.0, "ring": true, "fill": 2.4,
 			"sun": Vector3(0.50, 0.52, 0.62), "light": Color(1.0, 0.92, 0.86), "rock": Color(0.90, 0.84, 0.94), "hull": Color.WHITE}},
+	"leviathan": {"name": "THE LEVIATHAN", "blurb": "Something swims among the asteroids. It is hungry.",
+		"sky": {"seed": 118, "base": Color(0.012, 0.040, 0.062), "cloud": [Color(0.06, 0.46, 0.50), Color(0.30, 0.22, 0.60)], "thick": 0.95,
+			"planet": ["04202c", "0c4654", "2a8c86", "8fd6b4", "f0fbdc"], "at": Vector3(4300, -2100, -5200), "size": 1900.0, "ring": true, "fill": 2.0,
+			"sun": Vector3(-0.42, 0.70, 0.55), "light": Color(0.92, 1.0, 0.96), "rock": Color(0.82, 0.94, 0.96), "hull": Color.WHITE}},
 }
 
 
@@ -81,6 +84,7 @@ static func build(a: Arena) -> void:
 		"clockwork": Clockwork.build(a)
 		"horizon": Horizon.build(a)
 		"carrier": Carrier.build_map(a)
+		"leviathan": Leviathan.build_map(a)
 		"surface": pass # endless; see Surface
 		_: _relay(a)
 

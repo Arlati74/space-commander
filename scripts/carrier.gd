@@ -332,7 +332,7 @@ static func build_map(a: Arena) -> void:
 	a.carrier = Carrier.new()
 	for s in a.carrier.sections:
 		a.movers.append(s)
-	_build_home(a)
+	build_home(a)
 	a.spawn = launch(0)
 	a.duel_spawns = [launch(0), launch(1)]
 	# Dead ships from the fight before this one, to hide behind
@@ -366,7 +366,7 @@ static func _hulk(a: Arena, at: Transform3D) -> void:
 	a.add_beacon(at * Vector3(16, -10, 66), Color(1.0, 0.30, 0.10), 11.0, -1.0)
 
 
-static func _build_home(a: Arena) -> void:
+static func build_home(a: Arena) -> void:
 	var steel := Color(0.56, 0.62, 0.70)
 	var dark := Color(0.26, 0.31, 0.39)
 	var orange := Color(0.86, 0.46, 0.16)
