@@ -37,7 +37,7 @@ type Online struct {
 
 var doings = map[string]string{
 	"menu": "In the menu", "lobby": "In a lobby", "open": "In an open lobby", "ai": "Duel vs AI", "duel": "Duel",
-	"race": "Race", "brawl": "Free for all", "low": "Low flying", "free": "Free flight", "watch": "Watching a match",
+	"race": "Race", "brawl": "Free for all", "mission": "On a mission", "low": "Low flying", "free": "Free flight", "watch": "Watching a match",
 }
 
 var placeName = regexp.MustCompile(`^[A-Z][A-Z0-9' -]{0,23}$`)

@@ -51,6 +51,12 @@ static func put_state(b: StreamPeerBuffer, duel: Duel, heard: Array[int]) -> voi
 	b.put_u8(duel.fighters.size())
 	for i in duel.fighters.size():
 		var f := duel.fighters[i]
+		if f.kind == Fighter.PART:
+			b.put_half(f.hull)
+			continue
+		if f.slim:
+			_put_slim(b, f)
+			continue
 		var s := f.flight
 		b.put_u32(heard[i])
 		b.put_u8(f.life)
@@ -71,6 +77,7 @@ static func put_state(b: StreamPeerBuffer, duel: Duel, heard: Array[int]) -> voi
 			b.put_float(f.gimbals[slot].x)
 			b.put_float(f.gimbals[slot].y)
 			b.put_u8(int(f.locked[slot]))
+	duel.put_extra(b)
 
 
 ## Overwrites the match with the host's version. Returns the `heard` list, or an
@@ -94,6 +101,14 @@ static func get_state(b: StreamPeerBuffer, duel: Duel) -> Array[int]:
 	if b.get_u8() != duel.fighters.size():
 		return heard
 	for f in duel.fighters:
+		if f.kind == Fighter.PART:
+			f.hull = b.get_half()
+			heard.append(0)
+			continue
+		if f.slim:
+			_get_slim(b, f)
+			heard.append(0)
+			continue
 		var s := f.flight
 		heard.append(b.get_u32())
 		var life := b.get_u8()
@@ -123,18 +138,82 @@ static func get_state(b: StreamPeerBuffer, duel: Duel) -> Array[int]:
 			var y := b.get_float()
 			f.gimbals[slot] = Vector3(x, y, -sqrt(maxf(1.0 - x * x - y * y, 0.0)))
 			f.locked[slot] = b.get_u8() != 0
-		# News of who is lost and who is back comes another way, and may overtake this.
-		if life != f.life:
-			if posmod(f.life - life, 256) < 128 and not f.fallen: # from before it came back
-				f.reset(f.born)
-				f.guard = Brawl.GUARD
-			else: # it is back, but where and when is still to be told
-				f.hull = 0.0
-		elif f.fallen:
-			f.hull = 0.0
-		else:
-			f.guard = guard
+		_settle(f, life, guard)
+	duel.get_extra(b)
 	return heard
+
+
+## News of who is lost and who is back comes another way, and may overtake the state.
+static func _settle(f: Fighter, life: int, guard: float) -> void:
+	if life != f.life:
+		if posmod(f.life - life, 256) < 128 and not f.fallen: # from before it came back
+			f.reset(f.born)
+			f.guard = Brawl.GUARD
+		else: # it is back, but where and when is still to be told
+			f.hull = 0.0
+	elif f.fallen:
+		f.hull = 0.0
+	else:
+		f.guard = guard
+
+
+## What others need to know of a ship no player flies. There can be many, and those
+## that are lost take next to nothing.
+static func _put_slim(b: StreamPeerBuffer, f: Fighter) -> void:
+	var s := f.flight
+	b.put_u8(f.life)
+	b.put_u8(int(f.is_alive()) | int(s.boosting) << 1 | int(f.gone) << 2 | int(f.input.boost) << 3 | int(f.input.brake) << 4 | int(f.input.coupled) << 5)
+	if not f.is_alive():
+		return
+	for axis in 3:
+		b.put_float(s.position[axis])
+	for v: Vector3 in [s.velocity, s.turn_velocity]:
+		for axis in 3:
+			b.put_half(v[axis])
+	for part: float in [s.rotation.x, s.rotation.y, s.rotation.z, s.rotation.w]:
+		b.put_16(roundi(part * 32767.0))
+	for part: float in [f.hull, f.shield]:
+		b.put_half(part)
+	for v: Vector3 in [f.input.thrust, f.input.turn]:
+		for axis in 3:
+			b.put_8(roundi(clampf(v[axis], -1.0, 1.0) * 127.0))
+	b.put_u8(roundi(clampf(f.input.limiter, 0.0, 1.0) * 255.0))
+	b.put_u8(roundi(clampf(s.boost_level, 0.0, 1.0) * 255.0))
+	b.put_u8(roundi(clampf(f.guard, 0.0, 5.0) * 50.0))
+	b.put_8(f.target)
+
+
+static func _get_slim(b: StreamPeerBuffer, f: Fighter) -> void:
+	var s := f.flight
+	var life := b.get_u8()
+	var flags := b.get_u8()
+	f.gone = flags & 4
+	if not flags & 1:
+		f.hull = 0.0
+		if life != f.life:
+			_settle(f, life, 0.0)
+		return
+	s.position = _vector(b)
+	s.velocity = Vector3(b.get_half(), b.get_half(), b.get_half())
+	s.turn_velocity = Vector3(b.get_half(), b.get_half(), b.get_half())
+	var turn := Quaternion(b.get_16(), b.get_16(), b.get_16(), b.get_16())
+	s.rotation = turn.normalized() if turn.length_squared() > 1.0 else Quaternion.IDENTITY
+	f.hull = b.get_half()
+	f.shield = b.get_half()
+	var input := ShipInput.new()
+	input.thrust = Vector3(b.get_8(), b.get_8(), b.get_8()) / 127.0
+	input.turn = Vector3(b.get_8(), b.get_8(), b.get_8()) / 127.0
+	input.limiter = b.get_u8() / 255.0
+	input.boost = flags & 8
+	input.brake = flags & 16
+	input.coupled = flags & 32
+	s.boosting = flags & 2
+	s.boost_level = b.get_u8() / 255.0
+	var guard := b.get_u8() / 50.0
+	f.target = b.get_8()
+	input.target = f.target
+	f.input = input
+	_settle(f, life, guard)
 
 
 static func put_shot(b: StreamPeerBuffer, e: Dictionary) -> void:

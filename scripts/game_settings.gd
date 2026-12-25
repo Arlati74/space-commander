@@ -5,7 +5,7 @@ extends RefCounted
 const PATH := "user://settings.cfg"
 const SAVED: Array[String] = ["sensitivity", "invert_y", "fov", "cockpit_view", "chase_follow", "show_fps", "fullscreen",
 	"volume", "render_scale", "antialias", "bloom", "pip", "mouse_deadzone", "stick_deadzone",
-	"stick_sensitivity", "look_sensitivity", "frame_rate", "skins", "won_skins", "colors", "invert_stick", "set_throttle", "key_throttle", "mouse_rolls", "rumble", "pad_layout", "show_help", "ship", "guns", "skill", "username", "best_run", "best_score", "number", "realistic", "launch_scene", "share_scores", "show_online", "pilot_key"]
+	"stick_sensitivity", "look_sensitivity", "frame_rate", "skins", "won_skins", "colors", "invert_stick", "set_throttle", "key_throttle", "mouse_rolls", "rumble", "pad_layout", "show_help", "ship", "guns", "skill", "level", "wingmen", "username", "best_run", "best_score", "number", "realistic", "launch_scene", "share_scores", "show_online", "pilot_key"]
 
 const FRAME_RATES: Array[int] = [60, 120, 144, 165, 240, 0]
 
@@ -60,6 +60,8 @@ var skins := {"skua": "arctic", "kestrel": "arctic", "condor": "arctic"}
 var colors := {"skua": Paint.NONE.duplicate(), "kestrel": Paint.NONE.duplicate(), "condor": Paint.NONE.duplicate()} ## three for each decal, "" for its own
 var guns: Array[String] = ["pulse", "pulse", "pulse", "pulse"]
 var skill := "rookie"
+var level := Mission.LEVEL ## of the last mission flown alone, and how many wingmen came along
+var wingmen := 2
 var won_skins: Array[String] = [] ## decals won from the best opponents
 var trying := "" ## a decal still to be won that is being looked at on the paint page; not saved
 var path := PATH
@@ -141,6 +143,9 @@ func load_file() -> void:
 		ship = "skua"
 	if not AiPilot.SKILLS.has(skill):
 		skill = "rookie"
+	if not Mission.LEVELS.has(level):
+		level = Mission.LEVEL
+	wingmen = clampi(wingmen, 0, Mission.SEATS - 1)
 	sensitivity = clampf(sensitivity, 0.2, 3.0)
 	fov = clampf(fov, 60.0, 110.0)
 	chase_follow = clampf(chase_follow, 0.0, 1.0)

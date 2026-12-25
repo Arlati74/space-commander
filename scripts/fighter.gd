@@ -7,6 +7,10 @@ const SHIELD_RATE := 14.0
 const ENERGY_DELAY := 0.7
 const ENERGY_REFILL := 3.5 ## seconds from empty to full
 
+enum { PILOT, ALIEN, PART } ## the last two only in a Mission
+
+var kind := PILOT
+var slim := false ## flown by an AI in a Mission, so less of it has to be sent
 var team := 0
 var title := "" ## the name others see
 var skin := "arctic"
