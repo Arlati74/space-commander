@@ -26,6 +26,7 @@ class Shot:
 	var velocity: Vector3
 	var life: float ## seconds left before it fades or meets something solid
 	var solid: bool ## ends on a rock instead of fading
+	var movers: Array[MapMover] = [] ## moving parts of the map that may get in its way
 
 var arena: Arena
 var fighters: Array[Fighter] = []
@@ -71,6 +72,7 @@ func step(dt: float) -> void:
 				else:
 					round_index += 1
 					_start_round()
+	_step_time(dt)
 	if phase == Phase.COUNTDOWN or phase == Phase.FINISHED:
 		return
 	if phase == Phase.FIGHT:
@@ -88,9 +90,15 @@ func predict(dt: float, again := false) -> void:
 	phase_left -= dt
 	if phase == Phase.COUNTDOWN and phase_left <= 0.0:
 		phase = Phase.FIGHT
+	_step_time(dt)
 	if phase == Phase.FIGHT or phase == Phase.ROUND_OVER:
 		_step_world(dt)
 	_silent = false
+
+
+## Moving parts of the map start every round from the same place.
+func _step_time(dt: float) -> void:
+	arena.time = -clampf(phase_left, 0.0, COUNTDOWN) if phase == Phase.COUNTDOWN else arena.time + dt
 
 
 func _step_world(dt: float) -> void:
@@ -181,6 +189,7 @@ func restart_round() -> void:
 func _start_round() -> void:
 	phase = Phase.COUNTDOWN
 	phase_left = COUNTDOWN
+	arena.time = 0.0 if practice else -COUNTDOWN
 	shots.clear()
 	place_fighters()
 	events.append({"type": "round"})
@@ -269,14 +278,15 @@ func add_shots(i: int, slot: int, count: int, from: Vector3, aim: Vector3, drift
 		shot.velocity = way * gun.speed + drift
 		var speed := shot.velocity.length()
 		shot.life = gun.range / gun.speed
-		# Scenery never moves, so where the shot would hit it is worked out once.
-		var wall := arena.ray(from, shot.velocity / speed, speed * shot.life)
+		# Most scenery never moves, so where the shot would hit it is worked out once.
+		var wall := arena.solids.ray(from, shot.velocity / speed, speed * shot.life)
 		shot.solid = wall < speed * shot.life
 		shot.life = wall / speed
 		if late > 0.0:
 			shot.position += shot.velocity * late
 			shot.life -= late
 		if shot.life > 0.0:
+			shot.movers = arena.movers_along(shot.position, shot.velocity, shot.life)
 			shots.append(shot)
 
 
@@ -324,6 +334,12 @@ func _step_shots(dt: float) -> void:
 			foes[1 - fighters[i].team].append(i)
 	for shot in shots:
 		var span := minf(dt, shot.life)
+		for mover in shot.movers:
+			var free := mover.sweep(shot.position, shot.position + shot.velocity * span, arena.time, dt)
+			if free < 1.0: # it ends here, unless it meets a ship first
+				span *= free
+				shot.life = span
+				shot.solid = true
 		var struck := -1
 		for i: int in foes[fighters[shot.owner].team]:
 			if shot.position.distance_squared_to(fighters[i].flight.position) < reach * reach and fighters[i].is_alive() \

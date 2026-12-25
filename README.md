@@ -24,6 +24,7 @@ Rules (no nodes, so they can run on a server or in tests):
 - Guns are on gimbals: `duel.gd` GIMBAL_* sets how close to the nose a target must be
 - `controls.gd` bindings, presets and which device is in use; `pilot.gd` turns them into ShipInput
 - `arena.gd` solid objects, gates and spawn points; `maps.gd` the maps in space, with `dome.gd` and `titan.gd` for the two big ones, made of `piece.gd` parts
+- `map_mover.gd` parts of a map that move, such as turning rings: solid, and in the same place for every player, because they go by `arena.time` alone; `cells.gd` finds what is close by
 - `surface.gd` the endless land for low flying; `planets.gd` shape and colours of each planet
 - `features.gd` picks the obstacles there; `rock_features.gd` and `landmarks.gd` make them out of `solid.gd` parts; `low_run.gd` scores the flying
 - `race.gd` races between players in low flying; `ai_racer.gd` flies for the AIs, with `canyon_pilot.gd` finding the way
@@ -43,7 +44,7 @@ Picture and sound:
 - `wreck.gd` what is left of a destroyed ship: its hull cut into burning pieces; `blaze.gd` fire and smoke
 - `style.gd` switches between the two looks; `real_surface_view.gd` and `shaders/real_*` draw the realistic one
 
-Tests (also `test_livery.gd`, `test_race.gd`, `test_low_run.gd`, `test_turrets.gd`, `test_atlantis.gd`, `test_surface.gd`, and `test_low.gd` with a display): `godot --headless --path . -s tests/test_flight.gd` and `tests/test_duel.gd`. `test_surface.gd -- PLANET real` tests the finer ground of the realistic look. With a display:
+Tests (also `test_livery.gd`, `test_race.gd`, `test_movers.gd`, `test_low_run.gd`, `test_turrets.gd`, `test_atlantis.gd`, `test_surface.gd`, and `test_low.gd` with a display): `godot --headless --path . -s tests/test_flight.gd` and `tests/test_duel.gd`. `test_surface.gd -- PLANET real` tests the finer ground of the realistic look. With a display:
 `-s tests/test_play.gd -- PICTURE_FOLDER` plays from the title page to the results, and
 `-s tests/test_controls.gd -- PICTURE_FOLDER` covers the controller, settings and rebinding, and
 `-s tests/test_style.gd -- PICTURE_FOLDER` switches looks everywhere, and

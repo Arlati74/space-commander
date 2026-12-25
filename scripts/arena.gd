@@ -28,18 +28,12 @@ class Beacon:
 	var size: float ## metres
 	var rate: float ## blinks each second, 0 for a steady light, negative to flicker
 
-## What stands in one cube of space, so that only things close by need checking.
-class Cell:
-	var rocks: Array[Rock] = []
-	var blocks: Array[Block] = []
-	var pieces: Array[Piece] = []
-
-const GRID := 160.0
-const GRID_MARGIN := 24.0 ## things are also listed in the cells they are this close to
-
-var rocks: Array[Rock] = []
-var blocks: Array[Block] = []
-var pieces: Array[Piece] = []
+var solids := Cells.new() ## what stands still
+var rocks := solids.rocks
+var blocks := solids.blocks
+var pieces := solids.pieces
+var movers: Array[MapMover] = [] ## parts that move, each with solid things of its own
+var time := 0.0 ## seconds since the round began, below zero while counting down; movers go by this
 var decor: Array[Piece] = [] ## drawn, but ships and shots pass through
 var beacons: Array[Beacon] = [] ## glowing points of light, only for show
 var gates: Array[Transform3D] = []
@@ -52,8 +46,6 @@ var duel_spawns: Array[Transform3D] = [ ## facing each other
 
 var map := ""
 var clearings: Array[Vector4] = [] ## centre and radius of places without loose rocks
-var _cells := {} ## Vector3i -> Cell
-var _sorted := -1 ## how many things the cells were made from
 
 
 func _init(map_id := "relay") -> void:
@@ -70,23 +62,64 @@ func team_spawn(side: int, slot: int) -> Transform3D:
 ## `dt` is the time since it was last checked: whatever it met on the way counts too.
 func collide(ship: FlightModel, dt := STEP) -> float:
 	var impact := 0.0
-	var cell := _cell_at(ship.position)
-	if cell == null:
-		return 0.0
-	var start := ship.position - ship.velocity * dt
+	var cell := solids.near_to(ship.position)
 	var near := ship.stats.shape.reach + ship.velocity.length() * dt
+	if cell:
+		impact = _press_all(ship, ship.position - ship.velocity * dt, cell, near)
+	for mover in movers:
+		if mover.is_near(ship.position, near + MapMover.SLACK, time):
+			impact = maxf(impact, _meet(ship, mover, dt, near))
+	return impact
+
+
+## Against all that stands in a cell. If they belong to something that moves, `pose` is
+## where it is and `scale` its size.
+func _press_all(ship: FlightModel, start: Vector3, cell: Cells.Cell, near: float, pose := Transform3D.IDENTITY, scale := 0.0) -> float:
+	var impact := 0.0
+	var moves := scale > 0.0
+	var inverse := pose.affine_inverse() if moves else pose
+	if not moves:
+		scale = 1.0
+	near /= scale
 	for rock in cell.rocks:
 		var reach := rock.radius + near
-		if ship.position.distance_squared_to(rock.position) < reach * reach:
-			impact = maxf(impact, _press(ship, start, _ball_gap.bind(rock.position, rock.radius)))
+		if (inverse * ship.position).distance_squared_to(rock.position) < reach * reach:
+			impact = maxf(impact, _press(ship, start, _ball_gap.bind(pose * rock.position, rock.radius * scale)))
 	for block in cell.blocks:
-		var local := block.inverse * ship.position
+		var local := block.inverse * (inverse * ship.position)
 		if local.distance_squared_to(local.clamp(-block.half, block.half)) < near * near:
-			impact = maxf(impact, _press(ship, start, _block_gap.bind(block)))
+			var gap := _block_gap.bind(block)
+			impact = maxf(impact, _press(ship, start, _moved_gap.bind(gap, pose, inverse, scale) if moves else gap))
 	for piece in cell.pieces:
-		if ship.position.distance_squared_to(piece.middle) < (piece.reach + near) * (piece.reach + near) and piece.gap(ship.position).w < near:
-			impact = maxf(impact, _press(ship, start, piece.gap))
+		var at := inverse * ship.position
+		if at.distance_squared_to(piece.middle) < (piece.reach + near) * (piece.reach + near) and piece.gap(at).w < near:
+			impact = maxf(impact, _press(ship, start, _moved_gap.bind(piece.gap, pose, inverse, scale) if moves else piece.gap))
 	return impact
+
+
+## Against something that moves: the same, as seen by someone riding on it.
+func _meet(ship: FlightModel, mover: MapMover, dt: float, near: float) -> float:
+	if not mover.settle(time, dt):
+		return 0.0
+	var cell := mover.solids.near_to(mover.inverse * ship.position)
+	if cell == null:
+		return 0.0
+	var start := mover.now * (mover.back * (ship.position - ship.velocity * dt))
+	var drift := mover.drift(ship.position, dt)
+	var velocity := ship.velocity
+	ship.velocity -= drift
+	var impact := _press_all(ship, start, cell, near + drift.length() * dt, mover.now, mover.now.basis.x.length())
+	if impact > 0.0:
+		ship.velocity += drift
+	else:
+		ship.velocity = velocity
+	return impact
+
+
+static func _moved_gap(p: Vector3, gap: Callable, pose: Transform3D, inverse: Transform3D, scale: float) -> Vector4:
+	var g: Vector4 = gap.call(inverse * p)
+	var out := pose.basis * Vector3(g.x, g.y, g.z) / scale
+	return Vector4(out.x, out.y, out.z, g.w * scale)
 
 
 ## Follows every ball that fills the ship from `start` to where it is now. If one meets
@@ -162,113 +195,21 @@ func contain(ship: FlightModel, dt: float) -> void:
 		ship.velocity += inward * minf((distance - RADIUS) * 0.6, 260.0) * dt
 
 
-## Metres along the ray until something solid, or `reach` if the way is clear.
+## Metres along the ray until something solid, or `reach` if the way is clear. What
+## moves counts where it is now.
 func ray(from: Vector3, direction: Vector3, reach: float, padding := 0.0) -> float:
-	_sort()
-	if padding > GRID_MARGIN: # wider than the cells allow for
-		return _ray_in(_everything(), from, direction, reach, padding)
-	# Walk through the cells along the way, and stop at the first with a hit in it.
-	var at := Vector3i((from / GRID).floor())
-	var way := Vector3i.ZERO
-	var next := Vector3.INF ## metres to the next wall on each axis
-	var apart := Vector3.INF ## metres between walls
-	for axis in 3:
-		if absf(direction[axis]) > 0.0000001:
-			way[axis] = 1 if direction[axis] > 0.0 else -1
-			apart[axis] = GRID / absf(direction[axis])
-			next[axis] = ((at[axis] + (1 if way[axis] > 0 else 0)) * GRID - from[axis]) / direction[axis]
-	var nearest := reach
-	var gone := 0.0
-	while gone < nearest:
-		var axis := next.min_axis_index()
-		var cell: Cell = _cells.get(at)
-		if cell:
-			nearest = _ray_in(cell, from, direction, nearest, padding)
-		gone = next[axis]
-		next[axis] += apart[axis]
-		at[axis] += way[axis]
+	var nearest := solids.ray(from, direction, reach, padding)
+	for mover in movers:
+		nearest = mover.ray(from, direction, nearest, padding, time)
 	return nearest
 
 
-func _ray_in(cell: Cell, from: Vector3, direction: Vector3, reach: float, padding: float) -> float:
-	var nearest := reach
-	for rock in cell.rocks:
-		var to := rock.position - from
-		var along := to.dot(direction)
-		var radius := rock.radius + padding
-		if along < -radius or along - radius > nearest:
-			continue
-		var miss := to.length_squared() - along * along
-		if miss < radius * radius:
-			var hit := along - sqrt(radius * radius - miss)
-			if hit > 0.0:
-				nearest = minf(nearest, hit)
-			elif along > 0.0:
-				return 0.0
-	for block in cell.blocks:
-		var half := block.half + Vector3.ONE * padding
-		var hit := ray_box(block.inverse * from, block.inverse.basis * direction, -half, half)
-		if hit >= 0.0:
-			nearest = minf(nearest, hit)
-	for piece in cell.pieces:
-		var to := piece.middle - from
-		var along := to.dot(direction)
-		var radius := piece.reach + padding * 2.0
-		if along < -radius or along - radius > nearest or to.length_squared() - along * along > radius * radius:
-			continue
-		var hit := piece.ray(from, direction, padding)
-		if hit >= 0.0:
-			nearest = minf(nearest, hit)
-	return nearest
-
-
-func _cell_at(at: Vector3) -> Cell:
-	_sort()
-	return _cells.get(Vector3i((at / GRID).floor()))
-
-
-func _everything() -> Cell:
-	var all := Cell.new()
-	all.rocks = rocks
-	all.blocks = blocks
-	all.pieces = pieces
-	return all
-
-
-## Lists everything by cell, again if something was added or removed.
-func _sort() -> void:
-	var count := rocks.size() + blocks.size() + pieces.size()
-	if count == _sorted:
-		return
-	_sorted = count
-	_cells.clear()
-	for rock in rocks:
-		for cell in _cells_near(rock.position, Vector3.ONE * rock.radius):
-			cell.rocks.append(rock)
-	for block in blocks:
-		var b := block.transform.basis
-		for cell in _cells_near(block.transform.origin, b.x.abs() * block.half.x + b.y.abs() * block.half.y + b.z.abs() * block.half.z):
-			cell.blocks.append(block)
-	for piece in pieces:
-		var box := AABB(piece.faces[0][0], Vector3.ZERO)
-		for face in piece.faces:
-			for p in face:
-				box = box.expand(p)
-		for cell in _cells_near(box.get_center(), box.size * 0.5):
-			cell.pieces.append(piece)
-
-
-func _cells_near(at: Vector3, half: Vector3) -> Array[Cell]:
-	var low := Vector3i(((at - half - Vector3.ONE * GRID_MARGIN) / GRID).floor())
-	var high := Vector3i(((at + half + Vector3.ONE * GRID_MARGIN) / GRID).floor())
-	var out: Array[Cell] = []
-	for x in range(low.x, high.x + 1):
-		for y in range(low.y, high.y + 1):
-			for z in range(low.z, high.z + 1):
-				var key := Vector3i(x, y, z)
-				if not _cells.has(key):
-					_cells[key] = Cell.new()
-				out.append(_cells[key])
+## The movers that something flying straight on for `seconds` might meet.
+func movers_along(from: Vector3, velocity: Vector3, seconds: float) -> Array[MapMover]:
+	var out: Array[MapMover] = []
+	for mover in movers:
+		if mover.may_cross(from, from + velocity * seconds, seconds, time):
+			out.append(mover)
 	return out
 
 
@@ -318,30 +259,42 @@ func add_gates(points: Array[Vector3], facing := {}) -> void:
 
 
 func add_block(at: Vector3, basis: Basis, size: Vector3, kind: int) -> void:
+	blocks.append(make_block(at, basis, size, kind))
+
+
+func add_beacon(at: Vector3, color: Color, size: float, rate := 0.0) -> void:
+	beacons.append(make_beacon(at, color, size, rate))
+
+
+func add_rock(at: Vector3, radius: float, variant: int, basis := Basis.IDENTITY) -> void:
+	rocks.append(make_rock(at, radius, variant, basis))
+
+
+static func make_block(at: Vector3, basis: Basis, size: Vector3, kind: int) -> Block:
 	var block := Block.new()
 	block.transform = Transform3D(basis, at)
 	block.inverse = block.transform.affine_inverse()
 	block.half = size * 0.5
 	block.kind = kind
-	blocks.append(block)
+	return block
 
 
-func add_beacon(at: Vector3, color: Color, size: float, rate := 0.0) -> void:
+static func make_beacon(at: Vector3, color: Color, size: float, rate := 0.0) -> Beacon:
 	var beacon := Beacon.new()
 	beacon.position = at
 	beacon.color = color
 	beacon.size = size
 	beacon.rate = rate
-	beacons.append(beacon)
+	return beacon
 
 
-func add_rock(at: Vector3, radius: float, variant: int, basis := Basis.IDENTITY) -> void:
+static func make_rock(at: Vector3, radius: float, variant: int, basis := Basis.IDENTITY) -> Rock:
 	var rock := Rock.new()
 	rock.position = at
 	rock.radius = radius
 	rock.variant = variant
 	rock.basis = basis
-	rocks.append(rock)
+	return rock
 
 
 ## Loose rocks between `near` and the edge. `flat` squeezes them toward a disc.

@@ -12,6 +12,8 @@ var _gate_sizes: Array[float] = []
 var _next_gate := 0
 var _gates := Node3D.new()
 var _solids := Node3D.new()
+var _movers: Array[MapMover] = []
+var _moving: Array[Node3D] = [] ## what is drawn of each
 var _sky: Dictionary ## colours from Maps
 
 
@@ -21,10 +23,11 @@ func _init(arena: Arena) -> void:
 	add_child(_solids)
 	_add_sky()
 	_add_dust()
-	_add_rocks(arena)
-	_add_station(arena)
-	_add_pieces(arena)
-	_add_beacons(arena)
+	_add_rocks(arena.rocks, _solids)
+	_add_station(arena.blocks, _solids)
+	_add_pieces(arena.pieces, arena.decor, _solids)
+	_add_beacons(arena.beacons, _solids)
+	_add_movers(arena)
 	_add_gates(arena)
 
 
@@ -36,6 +39,30 @@ func show_gates(value: bool) -> void:
 func show_arena(value: bool) -> void:
 	_solids.visible = value
 	_dust_node.visible = value
+
+
+## Puts the moving parts where they are at that time of the round.
+func show_time(time: float) -> void:
+	for i in _movers.size():
+		var at := _movers[i].pose(time)
+		_moving[i].visible = at.basis.x.length_squared() > 0.0001
+		if _moving[i].visible:
+			_moving[i].transform = at
+
+
+func _add_movers(arena: Arena) -> void:
+	for mover in arena.movers:
+		if not mover.drawn:
+			continue
+		var node := Node3D.new()
+		_solids.add_child(node)
+		_add_rocks(mover.solids.rocks, node)
+		_add_station(mover.solids.blocks, node)
+		_add_pieces(mover.solids.pieces, mover.decor, node)
+		_add_beacons(mover.beacons, node)
+		_movers.append(mover)
+		_moving.append(node)
+	show_time(arena.time)
 
 
 ## Shows the next three gates, boldest first. They grow in rather than pop.
@@ -200,10 +227,12 @@ func _add_ring() -> void:
 	ring.rotation = Vector3(0.42, 0.0, 0.38)
 
 
-func _add_rocks(arena: Arena) -> void:
+func _add_rocks(rocks: Array[Arena.Rock], parent: Node3D) -> void:
+	if not rocks:
+		return
 	var material := Style.rock(0.5, _sky.rock)
 	for variant in 6: # the last is smooth, for rocks so big that dents would show
-		var group := arena.rocks.filter(func(r: Arena.Rock) -> bool: return r.variant == variant)
+		var group := rocks.filter(func(r: Arena.Rock) -> bool: return r.variant == variant)
 		var multi := MultiMesh.new()
 		multi.transform_format = MultiMesh.TRANSFORM_3D
 		if Style.realistic:
@@ -216,12 +245,12 @@ func _add_rocks(arena: Arena) -> void:
 		var node := MultiMeshInstance3D.new()
 		node.multimesh = multi
 		node.material_override = material
-		_solids.add_child(node)
+		parent.add_child(node)
 
 
-func _add_station(arena: Arena) -> void:
+func _add_station(blocks: Array[Arena.Block], parent: Node3D) -> void:
 	var kit := MeshKit.new()
-	for b in arena.blocks:
+	for b in blocks:
 		if b.kind == 0: # raised bands break up the large plain walls
 			var longest := b.half.max_axis_index()
 			for step: float in [-0.6, 0.0, 0.6]:
@@ -232,16 +261,16 @@ func _add_station(arena: Arena) -> void:
 				kit.box(b.transform.translated_local(shift), size, Color(0.36, 0.42, 0.52))
 		var paint: Color = [Color(0.50, 0.57, 0.66), Color(0.78, 0.42, 0.18), Color(1.0, 0.70, 0.30)][b.kind]
 		kit.box(b.transform, b.half * 2.0, paint, b.kind == 2)
-	if arena.blocks:
-		_show(kit.commit(), Style.hull(0.4, _sky.hull, 40.0), _solids)
+	if blocks:
+		_show(kit.commit(), Style.hull(0.4, _sky.hull, 40.0), parent)
 
 
 ## Large structures, in chunks so that what is out of sight costs nothing.
-func _add_pieces(arena: Arena) -> void:
+func _add_pieces(pieces: Array[Piece], decor: Array[Piece], parent: Node3D) -> void:
 	var kits := {}
 	var soft := MeshKit.new() # earth and plants
 	var clear := MeshKit.new()
-	for piece: Piece in arena.pieces + arena.decor:
+	for piece: Piece in pieces + decor:
 		var place := Vector3i((piece.middle / 500.0).round())
 		var other := piece.glass or (piece.natural and Style.realistic)
 		if not other and not kits.has(place):
@@ -251,25 +280,25 @@ func _add_pieces(arena: Arena) -> void:
 			kit.face(face, piece.middle, piece.paint, piece.lit)
 	var material := Style.hull(0.3, _sky.hull, 28.0)
 	for kit: MeshKit in kits.values():
-		_show(kit.commit(), material, _solids).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
-	if Style.realistic and arena.pieces.any(func(p: Piece) -> bool: return p.natural):
-		_show(soft.commit(), _material(load("res://shaders/real_soil.gdshader"), {"surface": Style.texture("ground")}), _solids).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
-	if arena.pieces.any(func(p: Piece) -> bool: return p.glass):
-		_show(clear.commit(), _material(preload("res://shaders/glass.gdshader")), _solids)
+		_show(kit.commit(), material, parent).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+	if Style.realistic and pieces.any(func(p: Piece) -> bool: return p.natural):
+		_show(soft.commit(), _material(load("res://shaders/real_soil.gdshader"), {"surface": Style.texture("ground")}), parent).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+	if pieces.any(func(p: Piece) -> bool: return p.glass):
+		_show(clear.commit(), _material(preload("res://shaders/glass.gdshader")), parent)
 
 
-func _add_beacons(arena: Arena) -> void:
-	if not arena.beacons:
+func _add_beacons(beacons: Array[Arena.Beacon], parent: Node3D) -> void:
+	if not beacons:
 		return
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	for b in arena.beacons:
+	for b in beacons:
 		for corner: Vector2 in [Vector2(-1, -1), Vector2(1, -1), Vector2(1, 1), Vector2(-1, -1), Vector2(1, 1), Vector2(-1, 1)]:
 			st.set_color(b.color)
 			st.set_uv(corner)
 			st.set_uv2(Vector2(b.size, b.rate))
 			st.add_vertex(b.position)
-	_show(st.commit(), _material(preload("res://shaders/beacon.gdshader")), _solids)
+	_show(st.commit(), _material(preload("res://shaders/beacon.gdshader")), parent)
 
 
 func _add_gates(arena: Arena) -> void:

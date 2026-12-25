@@ -155,7 +155,7 @@ static func _find_danger(arena: Arena, ship: FlightModel) -> Vector3:
 		return -ship.position.normalized()
 	var speed := ship.velocity.length()
 	if speed < 5.0:
-		return Vector3.ZERO
+		return _dodge_movers(arena, ship)
 	var way := ship.velocity / speed
 	var margin := ship.stats.collision_radius + 14.0
 	var look := speed * 1.2 + speed * speed / (2.0 * ship.stats.accel_retro)
@@ -171,7 +171,28 @@ static func _find_danger(arena: Arena, ship: FlightModel) -> Vector3:
 		if side.length() < reach and along < worst:
 			worst = along
 			push = (-side.normalized() if side.length() > 1.0 else way.cross(Vector3.UP).normalized()) - way * 0.35
-	var hit := arena.ray(ship.position, way, look, margin) if worst == INF else INF
+	var hit := arena.solids.ray(ship.position, way, look, margin) if worst == INF else INF
 	if hit < look:
 		push = -way + way.cross(Vector3.UP) * 0.5
+	return push.normalized() if push != Vector3.ZERO else _dodge_movers(arena, ship)
+
+
+## The same for the moving parts of a map, which may also come at a ship that stands still.
+static func _dodge_movers(arena: Arena, ship: FlightModel) -> Vector3:
+	const AHEAD := 1.6 # seconds
+	var margin := ship.stats.collision_radius + 14.0
+	var first := AHEAD
+	var push := Vector3.ZERO
+	for mover in arena.movers:
+		if not mover.is_near(ship.position, ship.velocity.length() * AHEAD + 120.0, arena.time) or not mover.settle(arena.time, Arena.STEP):
+			continue
+		var closing := ship.velocity - mover.drift(ship.position, Arena.STEP)
+		var speed := closing.length()
+		if speed < 3.0:
+			continue
+		var way := closing / speed
+		var hit := mover.ray(ship.position, way, speed * first, margin, arena.time)
+		if hit < speed * first:
+			first = hit / speed
+			push = -way + way.cross(Vector3.UP if absf(way.y) < 0.9 else Vector3.RIGHT) * 0.8
 	return push.normalized()

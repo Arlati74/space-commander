@@ -49,6 +49,8 @@ var _models: Array[ShipModel] = []
 var _effects := Effects.new()
 var _old: Array[Transform3D] = []
 var _old_aims := {} ## shot speed -> aiming mark one step ago
+var _old_time := 0.0 ## of the round, a step ago
+var _shown_time := 0.0 ## that the moving parts of the map were drawn at
 var _slips: Array[Vector3] = [] ## what is left of network corrections: position
 var _twists: Array[Quaternion] = [] ## and rotation
 var crash_age := -1.0 ## seconds since the player's own ship blew up, or -1
@@ -339,6 +341,7 @@ func _physics_process(dt: float) -> void:
 		_twists[i] = _twists[i].slerp(Quaternion.IDENTITY, 1.0 - CORRECTION_FADE)
 		_old[i] = _place(i)
 	_old_aims = _aims()
+	_old_time = duel.arena.time
 	if race:
 		_step_race(dt)
 	elif duel.predicting >= 0:
@@ -419,6 +422,18 @@ func _step_race(dt: float) -> void:
 		_stay_near_zero(mine().flight.position)
 	elif watching >= 0 and not filming():
 		_stay_near_zero(duel.fighters[watching].flight.position)
+
+
+## Moving parts of the map, where they are between two steps. In a copy of a match the
+## time jitters a little with the news from the host, so it is smoothed there.
+func _show_moving_parts(t: float, dt: float) -> void:
+	if not duel.arena.movers:
+		return
+	var time := lerpf(_old_time, duel.arena.time, t) if absf(duel.arena.time - _old_time) < 0.25 else duel.arena.time
+	if duel.predicting >= 0 and absf(time - _shown_time - dt) < 0.25:
+		time = lerpf(_shown_time + dt, time, 1.0 - exp(-6.0 * dt))
+	_shown_time = time
+	world.view.show_time(time)
 
 
 ## The match is decided by the host. Fly ahead of its news, and slide smoothly to
@@ -506,6 +521,7 @@ func _process(dt: float) -> void:
 	if crash_age >= 0.0:
 		crash_age += live
 	_effects.animate(live * _pace())
+	_show_moving_parts(t, live)
 	if boarding:
 		var late := duel.phase != Duel.Phase.COUNTDOWN or duel.phase_left < 1.0
 		if running and (not boarding.advance(dt) or online and late):
