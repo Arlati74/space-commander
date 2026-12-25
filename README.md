@@ -19,6 +19,7 @@ To play from source, open the folder in Godot 4.8 and press F5.
 Rules (no nodes, so they can run on a server or in tests):
 - `flight_model.gd` flight; `ship_stats.gd` the three ships; `blaster.gd` the four guns
 - `fighter.gd` shield, hull, energy; `duel.gd` shots, damage, rounds; `ai_pilot.gd` the opponent
+- `ship_shape.gd` what of a ship can be hit: shots meet the parts its hull is drawn from, the world and other ships meet balls that fill it. A new or changed hull needs its balls there; `tests/test_hitboxes.gd` tells if they fit
 - Guns are on gimbals: `duel.gd` GIMBAL_* sets how close to the nose a target must be
 - `controls.gd` bindings, presets and which device is in use; `pilot.gd` turns them into ShipInput
 - `arena.gd` solid objects, gates and spawn points; `maps.gd` the maps in space, with `dome.gd` and `titan.gd` for the two big ones, made of `piece.gd` parts
