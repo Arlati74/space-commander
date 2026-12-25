@@ -323,9 +323,11 @@ func ray(from: Vector3, direction: Vector3, reach: float, _padding := 0.0) -> fl
 
 func obstacles(chunk: Vector2i) -> Array[Obstacle]:
 	var part := passage_part(chunk)
-	if part < 0:
-		return super(chunk)
 	var out: Array[Obstacle] = []
+	if part < 0:
+		if has_trench(chunk) and (passage_part(chunk - Vector2i(0, 1)) >= 0 or passage_part(chunk + Vector2i(0, 1)) >= 0):
+			return out # nothing waits right behind a ramp, where nobody can see it coming
+		return super(chunk)
 	var end := part == 0 or part == ALONG - 1
 	var rng := RandomNumberGenerator.new()
 	rng.seed = hash([dice, chunk.x, chunk.y, 78])

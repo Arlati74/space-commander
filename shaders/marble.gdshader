@@ -1,5 +1,5 @@
 shader_type spatial;
-render_mode unshaded, cull_disabled;
+render_mode unshaded, cull_back;
 // The drowned city in the low poly look. UV is metres along the face, UV2.x the light it
 // gives off, UV2.y what it is made of (0 paint, 1 marble blocks, 2 marble with arches, 3 metal,
 // 4 water, 5 leaves) plus a share of 1 that tells walls apart. Vertex alpha is how much sun

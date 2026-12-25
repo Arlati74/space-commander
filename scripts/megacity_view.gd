@@ -31,7 +31,6 @@ var _city: Megacity
 var _shade: CityShade
 var _traffic: Traffic ## for the other thread alone
 var _fleets: Array[Fleet] = []
-var _far_bits := {} ## plainer ones, for chunks farther off
 var _batch: Batch ## being worked out
 var _shown: Batch
 
@@ -39,6 +38,7 @@ var _shown: Batch
 func _init(land: Surface) -> void:
 	_city = land
 	_traffic = Traffic.new(land)
+	_one_sided = true
 	super(land)
 
 
@@ -411,14 +411,10 @@ func _port_mesh() -> ArrayMesh:
 
 func _place_extras(job: Job, piece: MeshInstance3D) -> void:
 	super(job, piece)
-	_plants.erase(job.chunk)
 	piece.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	for node in piece.get_children():
 		if node is MeshInstance3D:
 			node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	var places: Dictionary = (job as Plating).more
-	for kind: String in places:
-		_crowd(piece, job.chunk, places[kind], _bits[kind], _far_bits[kind], _ground_material, 1500.0)
 
 
 # On other threads: nothing here may touch nodes ------------------------------------------------------
@@ -427,8 +423,6 @@ func _build(job: Job) -> void:
 	var plating := job as Plating
 	plating.deck.step = job.step
 	super(job)
-	plating.more = job.scenery
-	job.scenery = {} # drawn with two meshes for each kind
 	if job.step < 4:
 		_decorate(plating)
 
@@ -534,7 +528,8 @@ func _piece(deck: Deck, part: Solid, foot: Vector3, sun: float) -> void:
 		var side := part.basis.x * part.box.x
 		var up := part.basis.z * part.box.z
 		var m := foot + part.a
-		_quad(deck, m - side - up, m + side - up, m + side + up, m - side + up, part.basis.y, Color.WHITE, Color.WHITE, Vector2(0, 120), Vector2(part.box.x * 2.0, 120.0 + part.box.z * 2.0), Vector2(-9999.0, 4.002))
+		for face: float in [-1.0, 1.0]:
+			_quad(deck, m - side - up, m + side - up, m + side + up, m - side + up, part.basis.y * face, Color.WHITE, Color.WHITE, Vector2(0, 120), Vector2(part.box.x * 2.0, 120.0 + part.box.z * 2.0), Vector2(-9999.0, 4.002))
 		return
 	var kind := 1.002
 	var tint := Color(part.tint, 1.0)
@@ -587,6 +582,11 @@ func _round(deck: Deck, part: Solid, foot: Vector3, tone: Color, more: Vector2) 
 	var right := way.cross(Vector3.UP if absf(way.y) < 0.9 else Vector3.RIGHT).normalized()
 	var up := right.cross(way)
 	var length := part.a.distance_to(part.b)
+	var from := part.a
+	var to := part.b
+	if part.buried == 3 and not ball: # pieces of a ring overlap a little, so that no gaps show
+		from -= way * part.ra * 0.2
+		to += way * part.rb * 0.2
 	var slope := 0.0 if ball else (part.ra - part.rb) / maxf(length, 0.01)
 	var around := TAU * thick
 	var smooth_ := Style.realistic
@@ -601,20 +601,29 @@ func _round(deck: Deck, part: Solid, foot: Vector3, tone: Color, more: Vector2) 
 			var angle := lerpf(-PI * 0.5, PI * 0.5, t)
 			for side in sides + 1:
 				var out := turns[side] * cos(angle) + way * sin(angle) if ball else turns[side]
-				deck.points.append(foot + part.a.lerp(part.b, t) + out * (part.ra if ball else lerpf(part.ra, part.rb, t)))
+				deck.points.append(foot + from.lerp(to, t) + out * (part.ra if ball else lerpf(part.ra, part.rb, t)))
 				deck.normals.append(out if ball else (out + way * slope).normalized())
 				deck.colors.append(tone)
 				deck.extra.append(Vector2(around * side / sides, length * t))
 				deck.more.append(more)
+		var backward := right.cross(up).dot(way) > 0.0
 		for level in bands:
 			for side in sides:
 				var i := base + level * (sides + 1) + side
-				deck.order.append_array([i, i + 1, i + sides + 2, i, i + sides + 2, i + sides + 1])
+				var j := i + 1
+				if backward:
+					j = i
+					i += 1
+				var above := sides + 1
+				if not ball or level > 0: # at the poles one triangle is enough
+					deck.order.append_array([i, j, j + above])
+				if not ball or level < bands - 1:
+					deck.order.append_array([i, j + above, i + above])
 	else:
 		for level in bands:
 			var t := Vector2(level, level + 1) / bands
-			var low := foot + part.a.lerp(part.b, t.x)
-			var high := foot + part.a.lerp(part.b, t.y)
+			var low := foot + from.lerp(to, t.x)
+			var high := foot + from.lerp(to, t.y)
 			var r := Vector2(part.ra, part.rb)
 			var lean := slope
 			if ball:
@@ -644,7 +653,7 @@ func _round(deck: Deck, part: Solid, foot: Vector3, tone: Color, more: Vector2) 
 			deck.extra.append(Vector2(cos(TAU * side / sides), sin(TAU * side / sides)) * radius)
 			deck.more.append(more)
 		for n in range(1, sides - 1):
-			deck.order.append_array([i, i + n, i + n + 1])
+			deck.order.append_array([i, i + n + 1, i + n] if (end == 1) == (right.cross(up).dot(way) > 0.0) else [i, i + n, i + n + 1])
 
 
 ## Both faces of a sign or poster, each to be read from its own side.
@@ -854,7 +863,8 @@ func _bit(kind: String, step := 1) -> ArrayMesh:
 				var tip := top + out * 8.6 + Vector3(0, -3.0 - k % 2, 0)
 				var tone := Color(LEAVES[k % 3], 1.0)
 				for leaf: Array in [[top, wide * 0.2, knee, wide], [knee, wide, tip, wide * 0.1]]:
-					_quad(deck, leaf[0] - leaf[1], leaf[0] + leaf[1], leaf[2] + leaf[3], leaf[2] - leaf[3], (Vector3.UP + out * 0.5).normalized(), tone, tone, Vector2.ZERO, Vector2(3, 5), Vector2(0.0, 1.002))
+					for face: float in [1.0, -1.0]: # to be seen from below too
+						_quad(deck, leaf[0] - leaf[1], leaf[0] + leaf[1], leaf[2] + leaf[3], leaf[2] - leaf[3], (Vector3.UP * face + out * 0.5).normalized(), tone, tone, Vector2.ZERO, Vector2(3, 5), Vector2(0.0, 1.002))
 		"kiosk":
 			put.call(Solid.drum(Vector3.ZERO, Vector3(0, 6, 0), 2.8, 2.8).with_buried(3), MegacityWorks.CREAM)
 			put.call(Solid.drum(Vector3(0, 6, 0), Vector3(0, 9, 0), 4.4, 0.6), MegacityWorks.SCARLET)

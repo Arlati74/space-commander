@@ -544,7 +544,7 @@ func _wreckers() -> void:
 			_box((k - 3.5) * room / 4.0, 232, f, Vector3(3, 7.4, 8.4), COAL if k % 2 else AMBER)
 		var how := _swing(Vector3(0, 226, f), Vector3.BACK, 0.5, pace, phase + n * 1.7)
 		_pipe(Vector3(0, 226, f), Vector3(0, 116, f), 1.8, CHROME).moving(how)
-		_dome(Vector3(0, 100, f), 17, COAL, how)
+		_dome(Vector3(0, 100, f), 17, SCARLET, how)
 		_ring(Vector3(0, 100, f), 17.4, 1.6, AMBER, 14, true, how, 1.0)
 		_disc(0, 114, 122, f, 7, BRASS, 3, 0.0, how)
 
@@ -583,7 +583,7 @@ func _revolver() -> void:
 		var how := _spin(Vector3(0, 68, f), Vector3.UP, rng.randf_range(0.45, 0.65) * (1.0 if n else -1.0))
 		for k in 3:
 			var way := Vector3(cos(PI * k / 3.0), 0, sin(PI * k / 3.0))
-			var leaf := _box(0, 69, f, Vector3(80, 33, 1.6), TEAL).moving(how)
+			var leaf := _box(0, 69, f, Vector3(80, 33, 1.6), RUST).moving(how)
 			leaf.basis = _turn(f) * Basis(Vector3.UP, -PI * k / 3.0)
 			for side: float in [-1.0, 1.0]:
 				var poster := _box(0, 69, f, Vector3(16, 31, 1.9), CREAM, 1.0).moving(how)

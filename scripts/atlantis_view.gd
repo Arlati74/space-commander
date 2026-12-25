@@ -13,11 +13,14 @@ var _layers := {} ## name -> material, see Deck.layer
 var _swimmers := {} ## kind -> [mesh, material]
 var _under := -1.0 ## 1 with the eye under water
 var _haze: Color
+var _all_shown := true ## or only what can be seen from inside the tunnel
+var _shown_from := Vector2i(1 << 30, 0)
 var _atlantis: Atlantis
 
 
 func _init(land: Surface) -> void:
 	_atlantis = land
+	_one_sided = true
 	super(land)
 
 
@@ -43,6 +46,7 @@ func _dress_up() -> void:
 		_swimmers[kind] = [_swimmer(kind), _material(load("res://shaders/swimmer.gdshader"), {"water": BLUE, "circle": {"fish": 5.0, "ray": 4.5, "whale": 1.3}[kind], "pace": {"fish": 0.42, "ray": 0.2, "whale": 0.11}[kind]})]
 	for kind: String in ["cypress", "tree", "bush", "urn", "lamp", "shrine", "lotus", "awning", "vines"]:
 		_bits[kind] = _bit(kind)
+		_far_bits[kind] = _bit(kind, true)
 
 
 func _add_sky() -> void:
@@ -132,7 +136,33 @@ func follow(eye: Vector3, velocity: Vector3) -> void:
 	environment.fog_depth_end = lerpf(HAZE[1], 950.0, sqrt(_under))
 	environment.fog_depth_curve = lerpf(1.1, 0.75, _under)
 	if Style.realistic:
-		environment.ambient_light_color = Color(_look.real.ambient).lerp(Color("6fd0dc"), _under)
+		environment.ambient_light_color = Color(_look.real.ambient).lerp(Color("a5dcd6"), _under)
+		environment.ambient_light_energy = lerpf(1.25, 2.0, _under) # so that gold still looks like gold down there
+	_hide_hidden()
+
+
+## Water and rock hide the city from whoever is in the tunnel, all but what stands beyond its ends.
+func _hide_hidden() -> void:
+	var all := _under < 1.0
+	if all == _all_shown and (all or _shown_from == _middle):
+		return
+	_all_shown = all
+	_shown_from = _middle
+	for chunk: Vector2i in _pieces:
+		_pieces[chunk].visible = all or _seen_from_tunnel(chunk)
+
+
+func _seen_from_tunnel(chunk: Vector2i) -> bool:
+	var aside := absi(chunk.x - _middle.x)
+	return aside == 0 or aside <= 2 and _atlantis.passage_part(Vector2i(_middle.x, chunk.y)) < 0
+
+
+func _finish(job: Job) -> void:
+	super(job)
+	if Style.realistic and job.step == 1 and _pieces.has(job.chunk): # walls have only a front, but keep light out from behind
+		_pieces[job.chunk].cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_DOUBLE_SIDED
+	if not _all_shown and _pieces.has(job.chunk):
+		_pieces[job.chunk].visible = _seen_from_tunnel(job.chunk)
 
 
 # Crystals over the canals ------------------------------------------------------------------------
@@ -154,6 +184,8 @@ func _port_mesh() -> ArrayMesh:
 
 func _place_extras(job: Job, piece: MeshInstance3D) -> void:
 	super(job, piece)
+	for m: Mover in _movers.get(job.chunk, []):
+		m.node.extra_cull_margin = 16.0 # it is moved every frame or two
 	var deck := (job as Plating).deck
 	for name: String in deck.layers:
 		if name in _layers:
@@ -179,6 +211,7 @@ func _place_extras(job: Job, piece: MeshInstance3D) -> void:
 # On other threads: nothing here may touch nodes ------------------------------------------------
 
 func _build(job: Job) -> void:
+	(job as Plating).deck.plain = job.step > 1
 	super(job)
 	var part := _atlantis.passage_part(job.chunk)
 	if part == 0 or part == Atlantis.ALONG - 1:
@@ -211,6 +244,9 @@ func _top_face(deck: Deck, chunk: Vector2i, bends: PackedFloat32Array, x0: int, 
 		var facet := (_atlantis._roll(ix, iz) >> 7) % 1000 / 1000.0
 		# UV.x is how deep it is, UV.y sets facets apart
 		var deep := 5.0 if y == Atlantis.WATER else 2.5
+		if Style.realistic and z1 - z0 > 1: # far off its triangles would not show
+			_quad(into, a, b, c, d, Vector3.UP, Color(1, 1, 1, sun), Color(1, 1, 1, sun), Vector2(deep, facet), Vector2(deep, facet), Vector2.ZERO)
+			return
 		var parts := x1 - x0
 		var smooth := Style.realistic and z1 - z0 == 1 # no hard edges to the shade then
 		for n in parts: # triangles that zigzag
@@ -289,6 +325,23 @@ func _sheet(deck: Deck, part: Solid, foot: Vector3, level := false) -> void:
 	_quad(deck, m - side - up, m + side - up, m + side + up, m - side + up, Vector3.UP if level else part.basis.z, Color.WHITE, Color.WHITE, Vector2.ZERO, Vector2(part.box.x * 2.0, tall * 2.0), Vector2.ZERO)
 
 
+## A bar along a wall, without the sides nobody sees. `level`: 1 draws its top and bottom, 0 only
+## the top and -1 only the bottom.
+func _ledge(deck: Deck, middle: Vector3, half: Vector3, turned: Basis, off: Vector3, tone: Color, kind: int, level: int, ends: bool) -> void:
+	var x := turned.x * half.x
+	var y := Vector3(0, half.y, 0)
+	var out := turned.z * signf(turned.z.dot(off))
+	var z := out * half.z
+	var size := half * 2.0
+	var more := Vector2(0.0, kind + 0.002 + 0.01 * (absi(int(middle.x * 7.0 + middle.y * 3.0 + middle.z)) % 90))
+	_quad(deck, middle + z - x - y, middle + z + x - y, middle + z + x + y, middle + z - x + y, out, tone, tone, Vector2.ZERO, Vector2(size.x, size.y), more)
+	for side: float in [-1.0, 1.0]:
+		if level == 1 or (side > 0.0) == (level == 0):
+			_quad(deck, middle + y * side - x - z, middle + y * side + x - z, middle + y * side + x + z, middle + y * side - x + z, Vector3.UP * side, tone, tone, Vector2.ZERO, Vector2(size.x, size.z), more)
+		if ends:
+			_quad(deck, middle + x * side - z - y, middle + x * side + z - y, middle + x * side + z + y, middle + x * side - z + y, turned.x * side, tone, tone, Vector2.ZERO, Vector2(size.z, size.y), more)
+
+
 ## Cornices, pilasters, vines and water along the walls of a canal.
 func _trim(deck: Deck, chunk: Vector2i, ups: PackedFloat32Array, sunny: PackedFloat32Array, bends: PackedFloat32Array) -> void:
 	const N := Surface.CHUNK
@@ -309,13 +362,14 @@ func _trim(deck: Deck, chunk: Vector2i, ups: PackedFloat32Array, sunny: PackedFl
 			var middle := (a + b) * 0.5
 			var half := a.distance_to(b) * 0.5
 			var off := Vector3(-side, 0, 0)
-			_piece(deck, Solid.block(middle + off * 1.6 + Vector3(0, wall.y - 2.5, 0), Vector3(half, 2.6, 2.6), turned).painted(AtlantisWorks.MARBLE), Vector3.ZERO, sun)
-			_piece(deck, Solid.block(middle + off * 1.2 + Vector3(0, wall.y - 7.0, 0), Vector3(half, 1.2, 1.8), turned).painted(AtlantisWorks.GOLD), Vector3.ZERO, sun)
-			_piece(deck, Solid.block(middle + off * 1.0 + Vector3(0, 3.0, 0), Vector3(half, 3.4, 1.6), turned).painted(AtlantisWorks.SHADE), Vector3.ZERO, sun)
+			var ends := z == 0 or z == N - 1 or _wall_line(ups, z - 1, side) != wall or _wall_line(ups, z + 1, side) != wall
+			_ledge(deck, middle + off * 1.6 + Vector3(0, wall.y - 2.5, 0), Vector3(half, 2.6, 2.6), turned, off, Color(AtlantisWorks.MARBLE, sun), 1, 1, ends)
+			_ledge(deck, middle + off * 1.2 + Vector3(0, wall.y - 7.0, 0), Vector3(half, 1.2, 1.8), turned, off, Color(AtlantisWorks.GOLD, sun), 3, -1, ends)
+			_ledge(deck, middle + off * 1.0 + Vector3(0, 3.0, 0), Vector3(half, 3.4, 1.6), turned, off, Color(AtlantisWorks.SHADE, sun), 1, 0, ends)
 			var dice := _atlantis._roll(chunk.x * 40 + int(wall.x) + 300, chunk.y * N + z) >> 5
 			if posmod(z + chunk.y * N, 4) == 1:
 				var tall := (wall.y - 10.0) * 0.5
-				_piece(deck, Solid.drum(a + off * 2.0 + Vector3(0, 6, 0), a + off * 2.0 + Vector3(0, tall * 2.0, 0), 3.6, 3.0).painted(AtlantisWorks.MARBLE), Vector3.ZERO, sun)
+				_piece(deck, Solid.drum(a + off * 2.0 + Vector3(0, 6, 0), a + off * 2.0 + Vector3(0, tall * 2.0, 0), 3.6, 3.0).painted(AtlantisWorks.MARBLE).with_buried(3), Vector3.ZERO, sun)
 				_piece(deck, Solid.block(a + off * 2.0 + Vector3(0, tall * 2.0 + 1.0, 0), Vector3(5, 2, 4.4), turned).painted(AtlantisWorks.GOLD), Vector3.ZERO, sun)
 			elif dice % 100 < 7: # a waterfall
 				var fall := Solid.block(middle + off * 4.0 + Vector3(0, wall.y * 0.5, 0), Vector3(half * 0.8, wall.y * 0.5, 1), Basis(way, Vector3.UP, off))
@@ -326,14 +380,14 @@ func _trim(deck: Deck, chunk: Vector2i, ups: PackedFloat32Array, sunny: PackedFl
 			elif dice % 100 < 34: # vines
 				for k in 3:
 					var from := middle + off * 2.4 + way * ((k - 1) * 7.0) + Vector3(0, wall.y, 0)
-					var vine := Solid.drum(from, from - Vector3(0, 16.0 + (dice >> (8 + k * 5)) % 48, 0), 2.7, 0.5).painted(AtlantisWorks.LEAF)
+					var vine := Solid.drum(from, from - Vector3(0, 16.0 + (dice >> (8 + k * 5)) % 48, 0), 2.7, 0.5).painted(AtlantisWorks.LEAF).with_buried(3)
 					vine.sides = 5
 					_piece(deck, vine, Vector3.ZERO, maxf(sun, 0.3))
 			elif dice % 100 < 42 and wall.y > 150.0: # someone in bronze keeps watch
 				var foot := middle + off * 7.0
 				_piece(deck, Solid.block(foot + Vector3(0, 44, 0), Vector3(7, 3, 6)).painted(AtlantisWorks.SHADE), Vector3.ZERO, sun)
-				_piece(deck, Solid.drum(foot + Vector3(0, 46, 0), foot + Vector3(0, 60, 0), 3.8, 2.8).painted(AtlantisWorks.PATINA), Vector3.ZERO, sun)
-				_piece(deck, Solid.drum(foot + Vector3(0, 60, 0), foot + Vector3(0, 71, 0), 2.6, 4.2).painted(AtlantisWorks.PATINA), Vector3.ZERO, sun)
+				_piece(deck, Solid.drum(foot + Vector3(0, 46, 0), foot + Vector3(0, 60, 0), 3.8, 2.8).painted(AtlantisWorks.PATINA).with_buried(3), Vector3.ZERO, sun)
+				_piece(deck, Solid.drum(foot + Vector3(0, 60, 0), foot + Vector3(0, 71, 0), 2.6, 4.2).painted(AtlantisWorks.PATINA).with_buried(1), Vector3.ZERO, sun)
 				_piece(deck, Solid.ball(foot + Vector3(0, 75.5, 0), 2.7).painted(AtlantisWorks.GOLD), Vector3.ZERO, sun)
 
 
@@ -376,51 +430,52 @@ func _strew(job: Plating, _from: Vector2, ups: PackedFloat32Array, sunny: Packed
 				_put_bit(job, kind, turn, at, rng.randf_range(0.88, 1.0), sunny[z * N + x])
 
 
-func _bit(kind: String) -> ArrayMesh:
+func _bit(kind: String, plain := false) -> ArrayMesh:
 	var deck := Deck.new()
+	deck.plain = plain
 	var ball := func(at: Vector3, r: float, tone: Color) -> void:
 		var s := Solid.ball(at, r).painted(tone)
-		s.sides = 6
+		s.sides = 5 if plain else 6
 		_piece(deck, s, Vector3.ZERO, 1.0)
-	var bar := func(a: Vector3, b: Vector3, r: float, end: float, tone: Color, glow := 0.0) -> void:
-		var s := Solid.drum(a, b, r, end).painted(tone, 0.0, glow)
-		s.sides = 6
+	var bar := func(a: Vector3, b: Vector3, r: float, end: float, tone: Color, glow := 0.0, hidden := 0) -> void:
+		var s := Solid.drum(a, b, r, end).painted(tone, 0.0, glow).with_buried(hidden)
+		s.sides = 4 if plain and r < 1.0 else 6
 		_piece(deck, s, Vector3.ZERO, 1.0)
 	match kind:
 		"cypress":
-			bar.call(Vector3.ZERO, Vector3(0, 3, 0), 0.6, 0.6, AtlantisWorks.BRONZE)
-			bar.call(Vector3(0, 2, 0), Vector3(0, 8, 0), 1.4, 2.3, AtlantisWorks.LEAF)
-			bar.call(Vector3(0, 8, 0), Vector3(0, 20, 0), 2.3, 0.2, AtlantisWorks.LEAF)
+			bar.call(Vector3.ZERO, Vector3(0, 3, 0), 0.6, 0.6, AtlantisWorks.BRONZE, 0.0, 3)
+			bar.call(Vector3(0, 2, 0), Vector3(0, 8, 0), 1.4, 2.3, AtlantisWorks.LEAF, 0.0, 2)
+			bar.call(Vector3(0, 8, 0), Vector3(0, 20, 0), 2.3, 0.2, AtlantisWorks.LEAF, 0.0, 3)
 		"tree":
-			bar.call(Vector3.ZERO, Vector3(0, 6, 0), 0.8, 0.5, AtlantisWorks.BRONZE)
+			bar.call(Vector3.ZERO, Vector3(0, 6, 0), 0.8, 0.5, AtlantisWorks.BRONZE, 0.0, 3)
 			ball.call(Vector3(0, 9, 0), 4.6, AtlantisWorks.LEAF)
 			ball.call(Vector3(3, 7.4, 1.4), 3.0, AtlantisWorks.LEAF)
 		"bush":
 			ball.call(Vector3(0, 1.4, 0), 2.7, AtlantisWorks.LEAF)
 			ball.call(Vector3(2.4, 1.0, 0.8), 1.6, Color("e58fb0"))
 		"urn":
-			bar.call(Vector3.ZERO, Vector3(0, 3, 0), 1.9, 1.4, AtlantisWorks.SHADE)
-			bar.call(Vector3(0, 3, 0), Vector3(0, 6, 0), 0.8, 2.2, AtlantisWorks.GOLD)
+			bar.call(Vector3.ZERO, Vector3(0, 3, 0), 1.9, 1.4, AtlantisWorks.SHADE, 0.0, 1)
+			bar.call(Vector3(0, 3, 0), Vector3(0, 6, 0), 0.8, 2.2, AtlantisWorks.GOLD, 0.0, 3)
 			ball.call(Vector3(0, 6.8, 0), 2.1, AtlantisWorks.LEAF)
 		"lamp":
-			bar.call(Vector3.ZERO, Vector3(0, 9, 0), 0.7, 0.4, AtlantisWorks.GOLD)
-			bar.call(Vector3(0, 9, 0), Vector3(0, 12, 0), 1.3, 0.2, AtlantisWorks.CRYSTAL, 1.0)
+			bar.call(Vector3.ZERO, Vector3(0, 9, 0), 0.7, 0.4, AtlantisWorks.GOLD, 0.0, 3)
+			bar.call(Vector3(0, 9, 0), Vector3(0, 12, 0), 1.3, 0.2, AtlantisWorks.CRYSTAL, 1.0, 2)
 		"shrine":
 			for k in 4:
 				var a := TAU * k / 4.0 + 0.785
-				bar.call(Vector3(cos(a) * 5.0, 0, sin(a) * 5.0), Vector3(cos(a) * 5.0, 9, sin(a) * 5.0), 0.8, 0.7, AtlantisWorks.MARBLE)
+				bar.call(Vector3(cos(a) * 5.0, 0, sin(a) * 5.0), Vector3(cos(a) * 5.0, 9, sin(a) * 5.0), 0.8, 0.7, AtlantisWorks.MARBLE, 0.0, 3)
 			bar.call(Vector3(0, 9, 0), Vector3(0, 10.4, 0), 7.2, 7.2, AtlantisWorks.MARBLE)
-			bar.call(Vector3(0, 10.4, 0), Vector3(0, 15, 0), 6.6, 0.5, AtlantisWorks.GOLD)
+			bar.call(Vector3(0, 10.4, 0), Vector3(0, 15, 0), 6.6, 0.5, AtlantisWorks.GOLD, 0.0, 3)
 		"lotus":
 			for k in 5:
 				var a := TAU * k / 5.0
-				bar.call(Vector3(cos(a) * 6.0, 0.1, sin(a) * 6.0), Vector3(cos(a) * 6.0, 0.4, sin(a) * 6.0), 2.4, 2.4, AtlantisWorks.LEAF)
-			bar.call(Vector3(0, 0, 0), Vector3(0, 5, 0), 2.6, 1.6, AtlantisWorks.MARBLE)
+				bar.call(Vector3(cos(a) * 6.0, 0.1, sin(a) * 6.0), Vector3(cos(a) * 6.0, 0.4, sin(a) * 6.0), 2.4, 2.4, AtlantisWorks.LEAF, 0.0, 1)
+			bar.call(Vector3(0, 0, 0), Vector3(0, 5, 0), 2.6, 1.6, AtlantisWorks.MARBLE, 0.0, 1)
 			bar.call(Vector3(0, 5, 0), Vector3(0, 13, 0), 0.8, 1.7, AtlantisWorks.FOAM)
 		"awning":
 			for x: float in [-4.0, 4.0]:
-				bar.call(Vector3(x, 0, 2.5), Vector3(x, 5, 2.5), 0.3, 0.3, AtlantisWorks.GOLD)
-				bar.call(Vector3(x, 0, -2.5), Vector3(x, 6.5, -2.5), 0.3, 0.3, AtlantisWorks.GOLD)
+				bar.call(Vector3(x, 0, 2.5), Vector3(x, 5, 2.5), 0.3, 0.3, AtlantisWorks.GOLD, 0.0, 3)
+				bar.call(Vector3(x, 0, -2.5), Vector3(x, 6.5, -2.5), 0.3, 0.3, AtlantisWorks.GOLD, 0.0, 3)
 			_piece(deck, Solid.block(Vector3(0, 5.9, 0), Vector3(5, 0.25, 3.6), Basis(Vector3.RIGHT, 0.3)).painted(AtlantisWorks.LAPIS), Vector3.ZERO, 1.0)
 		_:
 			bar.call(Vector3.ZERO, Vector3(0, -14, 0), 1.6, 0.3, AtlantisWorks.LEAF)
@@ -473,10 +528,10 @@ func _ramp(job: Plating, part: int) -> void:
 				row.append(_around(job.chunk, into - start, radius, Atlantis.HIGH, lerpf(top, -PI - top, float(k) / ROUND)))
 			rows.append(row)
 		for k in ROUND:
-			var inward := (Vector3(SIDE * 0.5, Atlantis.HIGH, rows[0][k].z) - rows[0][k]).normalized()
+			var inward := (Vector3((rows[0][0].x + rows[0][ROUND].x) * 0.5, Atlantis.HIGH, rows[0][k].z) - rows[0][k]).normalized()
 			var normal := (rows[0][k + 1] - rows[0][k]).cross(rows[1][k] - rows[0][k]).normalized()
 			normal *= 1.0 if normal.dot(inward) > 0.0 else -1.0
-			var gold := n == STEPS - 1 or k % 6 == 0
+			var gold := n == STEPS - 1
 			var tone := Color(AtlantisWorks.GOLD if gold else AtlantisWorks.MARBLE, 0.35)
 			_quad(deck, rows[0][k], rows[0][k + 1], rows[1][k + 1], rows[1][k], normal, tone, tone, Vector2(k * 21.0, n * 18.0), Vector2((k + 1) * 21.0, (n + 1) * 18.0), Vector2(0.0, 3.1 if gold else 1.1))
 
