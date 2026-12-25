@@ -43,12 +43,13 @@ var _canopy: MeshInstance3D ## only while boarding
 var _seat: MeshInstance3D ## the cockpit in the hull, while it can be seen
 var _frame := Node3D.new() ## the canopy seen from the seat: two side bars and one overhead
 var _frame_fit := Vector2.ZERO
+var screens: CockpitScreens ## only in the player's own ship
 var _skin := {}
 var _plumes := {} ## local thrust direction -> material
 var _levels := {}
 
 
-func _init(stats: ShipStats, loadout: Array[String], skin := {}, with_cockpit := false) -> void:
+func _init(stats: ShipStats, loadout: Array[String], skin := {}, pilot: Session = null) -> void:
 	_stats = stats
 	add_child(_outside)
 	if skin.is_empty():
@@ -74,7 +75,7 @@ func _init(stats: ShipStats, loadout: Array[String], skin := {}, with_cockpit :=
 		_flashes.append(flash)
 		_flash_left.append(0.0)
 	set_guns(loadout)
-	if with_cockpit:
+	if pilot:
 		cockpit.position = stats.eye
 		cockpit.visible = false
 		add_child(cockpit)
@@ -90,6 +91,11 @@ func _init(stats: ShipStats, loadout: Array[String], skin := {}, with_cockpit :=
 			_frame.add_child(part)
 		_frame.position.z = FRAME_HINGE
 		cockpit.add_child(_frame)
+		screens = CockpitScreens.new(pilot, stats, _material, skin.get("accent", ORANGE))
+		add_child(screens)
+		screens.sway(Vector3.ZERO)
+		_frame.add_child(screens.hanging)
+		cockpit.add_child(screens.dashboard)
 		fit_frame(75.0, 16.0 / 9.0)
 	var bubble := SphereMesh.new()
 	bubble.radial_segments = 20
@@ -177,7 +183,8 @@ func set_cockpit_view(seated: bool) -> void:
 ## Runs the frame's side bars dead straight from the hull beside the dashboard to
 ## the top corners of the screen, for a view this many degrees high and this wide
 ## for its height. The bar that joins them overhead stays out of view.
-func fit_frame(lens: float, shape: float) -> void:
+func fit_frame(lens: float, shape: float, pixels := 1080.0) -> void:
+	screens.fit(lens, shape, pixels)
 	if _frame_fit.is_equal_approx(Vector2(lens, shape)):
 		return
 	_frame_fit = Vector2(lens, shape)
@@ -226,11 +233,11 @@ func _open_hull() -> void:
 	hull.mesh = _hull_mesh(true)
 	if _seat == null:
 		_seat = MeshInstance3D.new()
-		_seat.mesh = _cached("seat %s %s" % [_stats.id, _skin.id], func() -> ArrayMesh:
+		_seat.mesh = _cached("seat %s %s%s" % [_stats.id, _skin.id, " live" if screens else ""], func() -> ArrayMesh:
 			var kit := MeshKit.new() # the accent comes from the skin, the rest does not
 			var accent: Color = _skin.get("accent", ORANGE)
 			kit.painter = func(color: Color, _zone: String) -> Color: return accent if color == ORANGE else color
-			_add_seat(kit, _stats)
+			_add_seat(kit, _stats, screens != null)
 			return kit.commit())
 		_seat.material_override = _material
 		_outside.add_child(_seat)
@@ -470,7 +477,7 @@ static func _well_planes(stats: ShipStats) -> Array[Plane]:
 
 ## The cockpit under the glass: a well cut into the hull with a floor, walls,
 ## seat, instruments and controls. Its colours stay the same on every skin.
-static func _add_seat(k: MeshKit, stats: ShipStats) -> void:
+static func _add_seat(k: MeshKit, stats: ShipStats, live := false) -> void:
 	var id := stats.id
 	var w := _well(stats)
 	var lining := Color(0.50, 0.56, 0.65)
@@ -540,8 +547,9 @@ static func _add_seat(k: MeshKit, stats: ShipStats) -> void:
 	var top: float = sill.call(w.front) + 0.10
 	var panel_z: float = w.front + 0.10
 	var wide: float = w.wide_front * 2.0
-	k.box(Transform3D(face, Vector3(wide * 0.34, top - 0.14, panel_z + 0.085)), Vector3(wide * 0.22, 0.14, 0.015), screen, true)
-	for i in 4: # a small readout
+	if not live: # painted ones, for ships seen from outside
+		k.box(Transform3D(face, Vector3(wide * 0.34, top - 0.14, panel_z + 0.085)), Vector3(wide * 0.22, 0.14, 0.015), screen, true)
+	for i in 0 if live else 4: # a small readout
 		var tall := 0.026 * (i % 3 + 1)
 		k.box(Transform3D(face, Vector3(wide * (0.275 + 0.043 * i), top - 0.14, panel_z + 0.085) + face * Vector3(0, tall * 0.5 - 0.045, 0.012)), Vector3(wide * 0.026, tall, 0.004), Color(0.22, 0.60, 0.48) if i % 2 else Color(0.32, 0.60, 0.70), true)
 	for i in 3:
@@ -556,8 +564,9 @@ static func _add_seat(k: MeshKit, stats: ShipStats) -> void:
 	k.box(Transform3D(face, Vector3(0, top - 0.18, panel_z + 0.03)), Vector3(wide * 0.96, 0.30, 0.10), deep)
 	k.box(Transform3D(Basis(Vector3.RIGHT, 0.12), Vector3(0, top + 0.0, panel_z + 0.03)), Vector3(wide * 0.98, 0.035, 0.26), soft)
 	k.box(Transform3D(Basis(Vector3.RIGHT, 0.12), Vector3(0, top + 0.004, panel_z + 0.163)), Vector3(wide * 0.98, 0.02, 0.012), ORANGE)
-	k.box(Transform3D(face, Vector3(0, top - 0.14, panel_z + 0.085)), Vector3(wide * 0.38, 0.17, 0.012), glow, true) # a bright edge
-	k.box(Transform3D(face, Vector3(0, top - 0.14, panel_z + 0.087)), Vector3(wide * 0.36, 0.155, 0.015), screen, true)
+	if not live:
+		k.box(Transform3D(face, Vector3(0, top - 0.14, panel_z + 0.085)), Vector3(wide * 0.38, 0.17, 0.012), glow, true) # a bright edge
+		k.box(Transform3D(face, Vector3(0, top - 0.14, panel_z + 0.087)), Vector3(wide * 0.36, 0.155, 0.015), screen, true)
 	# Stick on the right, throttle on the left, where the hands rest
 	k.beam(Vector3(0.26, shelf, z - 0.36), Vector3(0.24, hips + 0.25, z - 0.37), 0.035, trim)
 	k.box(X.translated(Vector3(0.24, hips + 0.26, z - 0.37)), Vector3(0.05, 0.10, 0.05), soft)

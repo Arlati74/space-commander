@@ -1,15 +1,11 @@
 class_name Hud
-extends Control
+extends Instruments
 ## Flight instruments, drawn on a canvas that is always 1080 units tall or more.
 
 const RING := 330.0 ## radius of the curved gauges
 const STICK_RADIUS := 170.0
-const RADAR_RANGE := 1600.0
-const LINE := 3.0
 const RUSH: Array[String] = ["", "BOOSTED ", "SUPER "] ## before the name of a trick, by how fast it was
-const FRIEND := Color("7be08f")
 
-var session: Session
 var _toast := ""
 var _toast_color := Ui.WHITE
 var _toast_left := 0.0
@@ -18,17 +14,11 @@ var _big_color := Ui.WHITE
 var _big_left := 0.0
 var _hit_left := 0.0
 var _hit_kill := false
-var _map_spots := PackedVector2Array() ## canyon floor on the little map
-var _feet := {} ## chunk -> where obstacles stand, in whole-world metres
-var _feet_land: Surface
 var _tricks: Array[Dictionary] = [] ## callouts for daring flying, newest first
 var _score_bump := 0.0 ## the score swells when points arrive
 var _lock := 0.0 ## eases to 1 while the guns hold the target
 var _feed: Array[Dictionary] = [] ## who shot down whom, for a few seconds
 var _hurt: Array[Dictionary] = [] ## {"from": world direction, "left": seconds}
-
-
-const MAP_RANGE := 1800.0 ## metres
 
 
 func _init(owner_session: Session) -> void:
@@ -121,11 +111,12 @@ func _draw() -> void:
 		_film(scene)
 		if scene.power <= 0.0 or not _start_up(mid, me, scene.power):
 			return
+	var screens := session.on_screens() # they carry every gauge; the glass keeps what lines up with the world
 	if me.is_alive():
 		if session.land:
 			if session.race:
 				_others()
-			_height(mid)
+			_height(mid, not screens)
 			_turret_warning(mid)
 			_callouts(mid)
 		elif session.duel.practice:
@@ -137,9 +128,10 @@ func _draw() -> void:
 		if not session.controls.using_pad: # a real stick needs no picture of one
 			_stick(mid)
 		_reticle(mid)
-		_gauges(mid, me)
-		_health(Vector2(64, size.y - 150), me)
-		_radar(Vector2(mid.x, size.y - 118))
+		if not screens:
+			_gauges(mid, me)
+			_health(Vector2(64, size.y - 150), me)
+			_radar(Vector2(mid.x, size.y - 118))
 		_damage_arcs(mid)
 		if not session.land and me.flight.position.length() > Arena.RADIUS and fmod(Time.get_ticks_msec() / 1000.0, 0.6) < 0.4:
 			_text(Vector2(mid.x, 230), "LEAVING ARENA - TURN BACK", 44, Ui.RED, 0.5, Ui.STRONG)
@@ -151,7 +143,8 @@ func _draw() -> void:
 			_text(Vector2(mid.x, size.y - 54), "%s  NEXT" % session.controls.hint("target"), 26, Ui.DIM, 0.5)
 	if session.online and scene == null and session.duel.phase == Duel.Phase.COUNTDOWN and session.duel.phase_left > Duel.COUNTDOWN + 0.3:
 		_text(Vector2(mid.x, mid.y - 200), "WAITING FOR THE OTHER PILOTS", 34, Ui.ICE, 0.5)
-	_scoreboard(mid)
+	if not screens:
+		_scoreboard(mid)
 	for i in _feed.size():
 		_text(Vector2(size.x - 40, 86 + i * 34), _feed[i].text, 28, Color(_feed[i].color, minf(_feed[i].left, 1.0)), 1.0)
 	if _toast_left > 0.0:
@@ -195,6 +188,10 @@ func _start_up(mid: Vector2, me: Fighter, power: float) -> bool:
 		return true
 	var on := func(from: float) -> bool: # each part flickers for a moment
 		return power > from and (power > from + 0.1 or fmod(power * 47.0, 1.0) < 0.55)
+	if session.on_screens(): # the screens light up by themselves
+		if on.call(0.62):
+			_reticle(mid)
+		return false
 	var sweep := smoothstep(0.05, 0.5, power)
 	for side: float in [180.0, 0.0]:
 		draw_arc(mid, RING, deg_to_rad(side - 35.0 * sweep), deg_to_rad(side + 35.0 * sweep), 40, Color(Ui.ICE, 0.8), 3.0, true)
@@ -213,38 +210,6 @@ func _start_up(mid: Vector2, me: Fighter, power: float) -> bool:
 			_text(Vector2(mid.x - 110, mid.y - 210 + i * 34), checks[i], 28, Color(Ui.WHITE, 0.85))
 			_text(Vector2(mid.x + 110, mid.y - 210 + i * 34), "READY" if good else "...", 28, Ui.ICE if good else Ui.DIM, 1.0)
 	return false
-
-
-## Text on a baseline at `at`; align is 0 left, 0.5 centred, 1 right.
-func _text(at: Vector2, text: String, font_size: int, color: Color, align := 0.0, font: Font = Ui.STRONG) -> void:
-	var w := font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x
-	var p := Vector2(at.x - w * align, at.y)
-	draw_string_outline(font, p, text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, 9 if session.land else 6, Color(0.01, 0.02, 0.06, (0.8 if session.land else 0.55) * color.a))
-	draw_string(font, p, text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, color)
-
-
-func _line(a: Vector2, b: Vector2, color: Color, width := LINE) -> void:
-	draw_line(a, b, Color(0.01, 0.02, 0.06, 0.45 * color.a), width + 2.5, true)
-	draw_line(a, b, color, width, true)
-
-
-## A gauge along part of a circle. Angles in degrees, clockwise from the right.
-func _arc_gauge(mid: Vector2, radius: float, from: float, to: float, value: float, color: Color, width := 9.0) -> void:
-	draw_arc(mid, radius, deg_to_rad(from), deg_to_rad(to), 40, Color(0.03, 0.06, 0.13, 0.55), width + 5.0, true)
-	draw_arc(mid, radius, deg_to_rad(from), deg_to_rad(to), 40, Color(0.5, 0.7, 0.9, 0.16), width, true)
-	if value > 0.005:
-		draw_arc(mid, radius, deg_to_rad(from), deg_to_rad(lerpf(from, to, clampf(value, 0, 1))), 40, color, width, true)
-
-
-func _slab(x: float, y: float, w: float, h: float, color: Color) -> void:
-	var lean := h * 0.3
-	draw_colored_polygon(PackedVector2Array([Vector2(x + lean, y), Vector2(x + w + lean, y), Vector2(x + w, y + h), Vector2(x, y + h)]), color)
-
-
-func _bar(x: float, y: float, w: float, h: float, value: float, color: Color) -> void:
-	_slab(x, y, w, h, Color(0.03, 0.06, 0.13, 0.7))
-	if value > 0.004:
-		_slab(x, y, w * clampf(value, 0, 1), h, color)
 
 
 func _on_screen(world: Vector3) -> Variant:
@@ -368,9 +333,12 @@ func _target(mid: Vector2) -> void:
 		var arm := minf(r * 0.5, 22.0)
 		_line(c, c - Vector2(s.x * arm, 0), Ui.RED)
 		_line(c, c - Vector2(0, s.y * arm), Ui.RED)
-	_text(p + Vector2(0, -r - 40), "%s  %d M" % [foe.title.to_upper(), roundi(distance)], 26, Ui.WHITE, 0.5)
-	_bar(p.x - 52, p.y - r - 30, 104, 7, foe.shield / foe.stats.shield, Color("38b6ff"))
-	_bar(p.x - 55, p.y - r - 20, 104, 7, foe.hull / foe.stats.hull, Ui.RED)
+	if session.on_screens(): # one of them has the rest
+		_text(p + Vector2(0, -r - 16), "%d M" % roundi(distance), 26, Ui.WHITE, 0.5)
+	else:
+		_text(p + Vector2(0, -r - 40), "%s  %d M" % [foe.title.to_upper(), roundi(distance)], 26, Ui.WHITE, 0.5)
+		_bar(p.x - 52, p.y - r - 30, 104, 7, foe.shield / foe.stats.shield, Color("38b6ff"))
+		_bar(p.x - 55, p.y - r - 20, 104, 7, foe.hull / foe.stats.hull, Ui.RED)
 	_lock_mark(p, r)
 	_pips(p, distance)
 
@@ -453,12 +421,13 @@ func _gate_marker(mid: Vector2) -> void:
 
 
 ## Height above the ground, and a warning when the way ahead is solid.
-func _height(mid: Vector2) -> void:
+func _height(mid: Vector2, gauge := true) -> void:
 	var ship := session.mine().flight
 	var above := maxf(session.land.above_ground(ship.position) - ship.stats.collision_radius, 0.0)
 	var low := above < 25.0
-	_text(Vector2(mid.x, mid.y + 292), "%d M" % roundi(above), 40, Ui.ORANGE if low else Ui.WHITE, 0.5, Ui.TITLE)
-	_text(Vector2(mid.x, mid.y + 318), "ABOVE GROUND", 22, Ui.DIM, 0.5)
+	if gauge:
+		_text(Vector2(mid.x, mid.y + 292), "%d M" % roundi(above), 40, Ui.ORANGE if low else Ui.WHITE, 0.5, Ui.TITLE)
+		_text(Vector2(mid.x, mid.y + 318), "ABOVE GROUND", 22, Ui.DIM, 0.5)
 	var speed := ship.velocity.length()
 	if speed > 80.0 and session.land.ray(ship.position, ship.velocity / speed, speed * 0.75) < speed * 0.74 and fmod(Time.get_ticks_msec() / 1000.0, 0.24) < 0.15:
 		_text(Vector2(mid.x, mid.y - 190), "TURN AWAY", 44, Ui.RED, 0.5, Ui.STRONG)
@@ -530,113 +499,6 @@ func _score() -> void:
 		_text(Vector2(x, 158), RUSH[low.rush] + "SKIMMING", 28, Ui.ICE)
 
 
-## The canyons around the ship, seen from above with the nose pointing up.
-func _canyon_map(at: Vector2, w: float, tilt: float) -> void:
-	const ACROSS := 10
-	var land := session.land
-	var place := session.places[session.me]
-	var ahead := Vector2(-place.basis.z.x, -place.basis.z.z).normalized()
-	var right := Vector2(-ahead.y, ahead.x)
-	var cell := w / (ACROSS + 0.5)
-	if Engine.get_process_frames() % 6 == 0 or _map_spots.is_empty():
-		_map_spots.clear()
-		for y in range(-ACROSS, ACROSS + 1):
-			for x in range(-ACROSS, ACROSS + 1):
-				if x * x + y * y <= ACROSS * ACROSS:
-					var spot := (right * x + ahead * y) * MAP_RANGE / ACROSS
-					if land.is_floor(place.origin.x + spot.x, place.origin.z + spot.y):
-						_map_spots.append(Vector2(x, -y))
-	for spot in _map_spots:
-		draw_rect(Rect2(at + (spot - Vector2(0.5, 0.5)) * Vector2(cell, cell * tilt), Vector2(cell, cell * tilt)), Color(Ui.ORANGE, 0.55))
-	_map_obstacles(at, w, tilt, Vector2(place.origin.x, place.origin.z), right, ahead)
-	if session.race: # the others, at the edge if they are farther off
-		for i in session.places.size():
-			var f := session.duel.fighters[i]
-			if i != session.me and f.is_alive():
-				var off := session.places[i].origin - place.origin
-				var spot := (Vector2(off.x, off.z) / MAP_RANGE).limit_length(0.94)
-				var p := at + Vector2(spot.dot(right), -spot.dot(ahead) * tilt) * w
-				draw_circle(p, 7.0, Ui.INK, true, -1.0, true)
-				draw_circle(p, 5.0, FRIEND if f.team == session.mine().team else Ui.RED, true, -1.0, true)
-	draw_colored_polygon(PackedVector2Array([at + Vector2(0, -8), at + Vector2(7, 6), at + Vector2(-7, 6)]), Ui.WHITE)
-
-
-## Obstacles as dots. Making a chunk's obstacles takes a moment, so only one new
-## chunk is looked at each frame.
-func _map_obstacles(at: Vector2, w: float, tilt: float, ship: Vector2, right: Vector2, ahead: Vector2) -> void:
-	var land := session.land
-	if land != _feet_land or _feet.size() > 300:
-		_feet_land = land
-		_feet.clear()
-	var side := Surface.CHUNK * Surface.CELL
-	var moved := Vector2(land.shift().x, land.shift().z)
-	var here := ship + moved
-	var middle := land.chunk_at(Vector3(ship.x, 0, ship.y))
-	var span := ceili(MAP_RANGE / side)
-	var wanted: Variant = null
-	var closest := INF
-	for x in range(-span, span + 1):
-		for z in range(-span, span + 1):
-			var chunk := middle + Vector2i(x, z)
-			var off := land.middle_of(chunk).distance_to(here)
-			if off > MAP_RANGE + side * 0.7:
-				continue
-			if not _feet.has(chunk):
-				if off < closest:
-					closest = off
-					wanted = chunk
-				continue
-			for foot: Vector2 in _feet[chunk]:
-				var spot := (foot - here) / MAP_RANGE
-				if spot.length() < 0.96:
-					var p := at + Vector2(spot.dot(right), -spot.dot(ahead) * tilt) * w
-					draw_circle(p, 3.6, Color(Ui.INK, 0.85), true, -1.0, true)
-					draw_circle(p, 2.4, Ui.ICE, true, -1.0, true)
-	if wanted != null:
-		var feet := PackedVector2Array()
-		for o in land.obstacles(wanted):
-			feet.append(Vector2(o.at.x, o.at.z))
-		_feet[wanted] = feet
-
-
-## A flat disc seen at an angle. Stalks show how far above or below things are.
-func _radar(at: Vector2) -> void:
-	var w := 128.0
-	var tilt := 0.42
-	draw_set_transform(at, 0.0, Vector2(1.0, tilt))
-	draw_circle(Vector2.ZERO, w, Color(0.03, 0.07, 0.15, 0.6), true, -1.0, true)
-	draw_arc(Vector2.ZERO, w, 0, TAU, 56, Color(Ui.ICE, 0.7), 3.0, true)
-	draw_arc(Vector2.ZERO, w * 0.5, 0, TAU, 40, Color(Ui.ICE, 0.25), 2.0, true)
-	draw_line(Vector2.ZERO, Vector2(-w * 0.62, -w * 0.78), Color(Ui.ICE, 0.25), 2.0, true)
-	draw_line(Vector2.ZERO, Vector2(w * 0.62, -w * 0.78), Color(Ui.ICE, 0.25), 2.0, true)
-	draw_set_transform(Vector2.ZERO)
-	draw_colored_polygon(PackedVector2Array([at + Vector2(0, -6), at + Vector2(6, 5), at + Vector2(-6, 5)]), Ui.WHITE)
-	if session.land:
-		_canyon_map(at, w, tilt)
-		return
-	var inverse := session.places[session.me].affine_inverse()
-	if session.duel.practice:
-		_blip(at, w, tilt, inverse * session.gate_position(), Ui.ORANGE)
-		return
-	for i in session.duel.fighters.size():
-		var f := session.duel.fighters[i]
-		if i != session.me and f.is_alive():
-			var color := FRIEND if f.team == session.mine().team else Ui.RED
-			_blip(at, w, tilt, inverse * session.places[i].origin, color, 6.0 if f.team == session.mine().team or i == session.mine().target or session.duel.fighters.size() < 3 else 4.5)
-
-
-func _blip(at: Vector2, w: float, tilt: float, local: Vector3, color: Color, dot := 6.0) -> void:
-	var scaled := local / RADAR_RANGE
-	if scaled.length() > 1.0:
-		scaled = scaled.normalized()
-	# Square root spacing gives the close, busy part more room.
-	scaled *= 1.0 / sqrt(maxf(scaled.length(), 0.02))
-	var foot := at + Vector2(scaled.x * w, scaled.z * w * tilt)
-	var top := foot - Vector2(0, scaled.y * w * 0.6)
-	_line(foot, top, Color(color, 0.7), 2.0)
-	draw_circle(top, dot, color, true, -1.0, true)
-
-
 func _damage_arcs(mid: Vector2) -> void:
 	for h in _hurt:
 		var local: Vector3 = session.camera.global_basis.inverse() * h.from
@@ -650,16 +512,9 @@ func _damage_arcs(mid: Vector2) -> void:
 ## Who is ahead in a race, as a bar between both sides. Full to one end, and that side is out.
 func _tug(mid: Vector2) -> void:
 	var race := session.race
-	var ours := [-INF, -INF] # best points still flying on each side
-	for i in race.points.size():
-		if race.fighters[i].is_alive():
-			var side := int(race.fighters[i].team != session.mine().team)
-			ours[side] = maxf(ours[side], race.points[i])
-	var flying := session.mine().is_alive()
-	var mine: float = race.points[session.me] if flying else ours[0]
-	if mine == -INF or ours[1] == -INF:
+	var lead := session.race_lead()
+	if is_nan(lead):
 		return
-	var lead: float = mine - ours[1]
 	var share := clampf(lead / race.gap, -1.0, 1.0)
 	const HALF := 260.0
 	var y := 104.0
@@ -713,10 +568,6 @@ func _scoreboard(mid: Vector2) -> void:
 					var at := Vector2(mid.x + way * (reach + 8 + n * 24), 84)
 					draw_circle(at, 7.0, (FRIEND if side == 0 else Ui.RED) if f.is_alive() else Color(1, 1, 1, 0.16), true, -1.0, true)
 					n += 1
-
-
-static func clock_text(t: float) -> String:
-	return "%d:%05.2f" % [int(t / 60.0), fmod(t, 60.0)]
 
 
 ## The controls of whichever device is in use.

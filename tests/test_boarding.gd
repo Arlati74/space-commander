@@ -119,7 +119,7 @@ func _run() -> void:
 	for id in ShipStats.IDS:
 		var guns: Array[String] = ["pulse"]
 		var stats := ShipStats.by_id(id)
-		var model := ShipModel.new(stats, guns, {}, true)
+		var model := ShipModel.new(stats, guns, {}, main.session)
 		root.add_child(model)
 		var straight := true
 		for lens: float in [60.0, 75.0, 110.0]:
@@ -174,7 +174,7 @@ func _run() -> void:
 	for id in ShipStats.IDS:
 		var guns: Array[String] = ["pulse"]
 		var stats := ShipStats.by_id(id)
-		var model := ShipModel.new(stats, guns, {}, true)
+		var model := ShipModel.new(stats, guns, {}, main.session)
 		root.add_child(model)
 		var b := Boarding.new(stats, Skins.BY_SHIP[id][0], model, main.sounds, main.settings)
 		root.add_child(b)

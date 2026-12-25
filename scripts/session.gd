@@ -168,7 +168,7 @@ func _start(match_up: Duel, seat: int, scene: bool) -> void:
 	me = seat
 	for i in duel.fighters.size():
 		var f := duel.fighters[i]
-		_models.append(ShipModel.new(f.stats, f.guns, _skin_of(f), i == me))
+		_models.append(ShipModel.new(f.stats, f.guns, _skin_of(f), self if i == me else null))
 		add_child(_models[i])
 		Wreck.cuts(f.stats, _skin_of(f)) # worked out now, not in the middle of a fight
 	_old.resize(duel.fighters.size())
@@ -235,7 +235,7 @@ func end() -> void:
 func apply_view() -> void:
 	if _models and boarding == null:
 		_models[me].set_cockpit_view(settings.cockpit_view)
-		_models[me].fit_frame(settings.fov, _screen_shape())
+		_models[me].fit_frame(settings.fov, _screen_shape(), _screen_pixels())
 
 
 ## Straight to the seat.
@@ -500,6 +500,8 @@ func _process(dt: float) -> void:
 			_models[i].show_thrust(f.flight, live)
 		_models[i].aim_guns(f.gimbals)
 		_models[i].animate(live)
+	if _models[me].screens:
+		_models[me].screens.show_pages(_models[me].inside and mine().is_alive(), boarding.power if boarding else 1.0)
 	_effects.draw_bolts(duel.shots + turrets.bolts, (1.0 - t) / Engine.physics_ticks_per_second)
 	if crash_age >= 0.0:
 		crash_age += live
@@ -512,7 +514,7 @@ func _process(dt: float) -> void:
 		if running:
 			camera.transform = places[me] * boarding.view
 			camera.fov = boarding.lens
-			_models[me].fit_frame(settings.fov, _screen_shape())
+			_models[me].fit_frame(settings.fov, _screen_shape(), _screen_pixels())
 	elif running:
 		_place_camera(dt)
 	var flight := mine().flight
@@ -911,10 +913,30 @@ func _film_wreck(dt: float) -> void:
 	camera.fov = lerpf(62.0, 54.0, smoothstep(0.0, 1.8, crash_age))
 
 
+## Points ahead of the best rival still flying, or not a number if nobody is.
+func race_lead() -> float:
+	var ours := [-INF, -INF] # best points still flying on each side
+	for i in race.points.size():
+		if race.fighters[i].is_alive():
+			var side := int(race.fighters[i].team != mine().team)
+			ours[side] = maxf(ours[side], race.points[i])
+	var own: float = race.points[me] if mine().is_alive() else ours[0]
+	return NAN if own == -INF or ours[1] == -INF else own - ours[1]
+
+
+## Are the instruments on the cockpit's screens, instead of over the picture?
+func on_screens() -> bool:
+	return settings.cockpit_view and duel != null and mine().is_alive()
+
+
 ## Width over height.
 func _screen_shape() -> float:
 	var size := get_viewport().get_visible_rect().size
 	return size.x / maxf(size.y, 1.0)
+
+
+func _screen_pixels() -> float:
+	return get_window().size.y
 
 
 func _place_camera(dt: float) -> void:
@@ -938,7 +960,8 @@ func _place_camera(dt: float) -> void:
 		# The pilot's head lags a little behind the thrusters.
 		_sway = _sway.lerp(-mine().flight.acceleration * 0.0007, 1.0 - exp(-7.0 * dt))
 		camera.transform = places[me] * Transform3D(look, mine().stats.eye + _sway + jolt * 0.05)
-		_models[me].fit_frame(camera.fov, _screen_shape())
+		_models[me].screens.sway(_sway)
+		_models[me].fit_frame(camera.fov, _screen_shape(), _screen_pixels())
 	else:
 		_chase_rotation = _chase_rotation.slerp(places[me].basis.get_rotation_quaternion(), 1.0 - exp(-7.0 * dt)).normalized()
 		var basis := Basis(_chase_rotation) * look
