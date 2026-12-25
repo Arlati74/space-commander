@@ -1,13 +1,13 @@
 {
-  "version": "0.37",
-  "url": "https://raw.githubusercontent.com/Arlati74/space-commander/4040ed427004d9c91bebb6c3e86207aa739d1828/SpaceCommander.zip",
-  "size": 90372034,
-  "sha256": "549b924dbbad1b0f0843c579235a4d17f3d156ab05fc8a9b14a998acd377105b",
+  "version": "0.38",
+  "url": "https://raw.githubusercontent.com/Arlati74/space-commander/4ddfec3f1f5ac2fbf03c68979db54f4589714a3c/SpaceCommander.zip",
+  "size": 90378965,
+  "sha256": "79b2d77ae127ad841e32109b5631ee411ec437853df609b3bea9940a639764cc",
   "notes": [
-    "Multiplayer: 15 seconds to change ship and guns between rounds, or less if everyone is ready",
-    "Lobbies work fully on a controller: LB / RB jumps between the settings and the ship and team buttons",
-    "RUN IT BACK: the host starts the next match straight from the results",
-    "On-screen letters for codes, passwords and names. Slow PCs no longer drop out while a planet loads"
+    "New race option: free for all, up to eight pilots each for themselves",
+    "You're out if you crash or fall too far behind the racer right ahead of you",
+    "Your place and the gap to the next racer show at the top",
+    "If someone ahead drops out, you get room to catch up"
   ],
   "launcher": {
     "version": "2.0.1",
@@ -16,6 +16,15 @@
     "sha256": "941161a891ee4dd6f0c2132bec65927f12e4d48e3850dfaf69e69101203ae899"
   },
   "history": [
+    {
+      "version": "0.37",
+      "notes": [
+        "Multiplayer: 15 seconds to change ship and guns between rounds, or less if everyone is ready",
+        "Lobbies work fully on a controller: LB / RB jumps between the settings and the ship and team buttons",
+        "RUN IT BACK: the host starts the next match straight from the results",
+        "On-screen letters for codes, passwords and names. Slow PCs no longer drop out while a planet loads"
+      ]
+    },
     {
       "version": "0.36",
       "notes": [
@@ -234,14 +243,6 @@
       "version": "0.19.1",
       "notes": [
         "Low Flying keeps a separate best distance and best score for each map"
-      ]
-    },
-    {
-      "version": "0.19",
-      "notes": [
-        "Play with friends over the internet: send them your lobby's join code",
-        "They pick MULTIPLAYER, then JOIN WITH CODE. No router setup",
-        "Works for duels and Low Flying races"
       ]
     }
   ]
