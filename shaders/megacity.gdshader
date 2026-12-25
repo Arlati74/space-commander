@@ -35,7 +35,7 @@ void fragment() {
 		paint *= hollow * 0.74;
 	} else if (kind > 4.5 && kind < 5.5) {
 		float wet;
-		road(UV, floor(own / 10.0), blur, paint, lamp, wet);
+		road(UV, floor(own / 10.0), 1.0 - step(4.5, mod(own, 10.0)), blur, paint, lamp, wet);
 		// Wet streets hold the colours of the signs, more so the flatter you look at them
 		vec3 way = normalize(place - CAMERA_POSITION_WORLD);
 		float grazing = pow(1.0 - abs(way.y), 3.0);

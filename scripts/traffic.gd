@@ -1,21 +1,28 @@
 class_name Traffic
 extends RefCounted
-## The flying cars and trains of the megacity. They keep to lanes that run on for ever, and
-## where each one is follows from the time alone, so nothing has to be stored or sent.
+## The traffic of the megacity. It keeps to lanes that run on for ever, and where everything
+## is follows from the time alone, so nothing has to be stored or sent.
 ##
-## Every lane has a height of its own, so no two streams ever meet: what crosses an avenue
-## passes between the avenue's own lanes. Obstacles in an avenue leave its LANES clear.
+## Along the avenues that pilots follow, space buses fly their way, slower than any ship. Each
+## of their two lanes takes the way past an obstacle that WAYS gives for its kind. Small cars stay high
+## above, where nobody has to look out for them. Every lane there has a height of its own, so no two streams meet.
 
-const LANES: Array[Vector2] = [Vector2(48, 22), Vector2(100, 118)] ## of an avenue, to both sides: metres aside, and up
-const CLEAR := 11.0 ## metres around the middle of a lane that a car may need
-const ACROSS: Array[float] = [48.0, 74.0, 150.0, 185.0] ## heights of the lanes in streets that run east
-const ALONG: Array[float] = [135.0, 168.0, 205.0, 240.0] ## and in those that run north
-const LIFT := 24.0 ## how much higher the eastern avenues' lanes go where avenues meet
+const WAYS := { ## how far aside, to both sides, and how high the buses pass each kind of obstacle
+	"": Vector2(40, 70), "sunburst": Vector2(35, 48), "clock": Vector2(58, 40), "hoops": Vector2(76, 36), "rotary": Vector2(72, 68),
+	"blades": Vector2(42, 118), "skyways": Vector2(38, 115), "airships": Vector2(34, 105), "wheel": Vector2(60, 72), "cranes": Vector2(36, 114),
+	"robot": Vector2(74, 72), "rockets": Vector2(72, 78), "atoms": Vector2(36, 40), "lifts": Vector2(37, 86), "saucers": Vector2(34, 84),
+	"galleria": Vector2(30, 58), "wreckers": Vector2(38, 52), "screens": Vector2(80, 56), "revolver": Vector2(36, 142), "expresses": Vector2(40, 121)}
+const TURN := 110.0 ## metres before and after the end of a chunk in which they change from one way to the next
+const UNDER := 46.0 ## how high they pass the railway: below it
+const OVER := 126.0 ## or above
+const ACROSS: Array[float] = [305.0, 335.0, 365.0, 395.0] ## heights of the lanes over streets that run east
+const ALONG: Array[float] = [320.0, 350.0, 380.0, 410.0] ## and over those that run north
 const RAIL := 82.0 ## top of the train's track
 const STREET := 14.0 ## metres from the middle of a street to its lanes
-enum {COUPE, CAB, VAN, BUS, TRAIN}
-const LONG := [15.0, 16.0, 19.0, 32.0, 150.0] ## metres
-const THICK := [3.4, 3.4, 4.2, 5.0, 6.0] ## radius
+enum {COUPE, CAB, VAN, BUS, TRAIN, LINER}
+const LONG := [15.0, 16.0, 19.0, 32.0, 150.0, 66.0] ## metres
+const THICK := [3.4, 3.4, 4.2, 5.0, 6.0, 8.5] ## radius
+const LIVERY: Array[Color] = [Color("ff8a2b"), Color("ffc93c"), Color("35d6c4"), Color("ff5a7a")] ## of the buses: easy to see
 const PAINT: Array[Color] = [Color("d8433b"), Color("2f9e9a"), Color("e9e2cf"), Color("3f63b8"), Color("e58a2c"), Color("7c4fb0"), Color("9fb0b8"), Color("c23b7a")]
 
 class Lane:
@@ -94,15 +101,15 @@ func lay(k: int, east: bool, avenue: bool) -> Array[Lane]:
 		lane.full = full
 		out.append(lane)
 		return lane
-	if avenue: # everyone keeps to the right
-		for lane in LANES:
+	if avenue:
+		if not east: # all go one way, and those who fly low start that way too
 			for side: float in [-1.0, 1.0]:
-				add.call(side * lane.x, lane.y, side * (-1.0 if not east else 1.0) * rng.randf_range(44, 66), rng.randf_range(100, 125), 62)
+				add.call(side, 0.0, rng.randf_range(95, 120), rng.randf_range(1080, 1240), 88)
 	else:
 		var heights := (ACROSS if east else ALONG).duplicate()
 		if east and posmod(k, _land.cross_every) == 4:
-			heights = [48.0, 150.0, 185.0]
-			var train: Lane = add.call(0.0, RAIL + THICK[TRAIN], (1.0 if rng.randf() < 0.5 else -1.0) * rng.randf_range(95, 120), 760.0, 82)
+			heights.pop_front()
+			var train: Lane = add.call(0.0, RAIL + THICK[TRAIN], (1.0 if rng.randf() < 0.5 else -1.0) * rng.randf_range(62, 78), 900.0, 82)
 			train.rail = true
 		for n in 2:
 			var up: float = heights.pop_at(rng.randi() % heights.size())
@@ -113,13 +120,28 @@ func lay(k: int, east: bool, avenue: bool) -> Array[Lane]:
 
 ## A place on a lane, `along` metres from the middle of the world.
 func spot(lane: Lane, along: float) -> Vector3:
+	if lane.avenue:
+		var way := _way(floori(lane.line / Station.SIDE), along)
+		return Vector3(lane.line + _land.bend(along) + lane.aside * way.x / _land._square(along), way.y, along)
 	if not lane.east:
 		return Vector3(lane.line + _land.bend(along) + lane.aside / _land._square(along), lane.up, along)
-	var up := lane.up
-	if lane.avenue:
-		var u := along - _land.bend(lane.line)
-		up += LIFT * (1.0 - smoothstep(170.0, 330.0, absf(u - Station.nearest_trench(u))))
-	return Vector3(along, up, lane.line + lane.aside)
+	return Vector3(along, lane.up, lane.line + lane.aside)
+
+
+## How far aside and how high the buses are in the avenue of a column of chunks.
+func _way(column: int, along: float) -> Vector2:
+	var row := floori(along / Station.SIDE)
+	var into := along - row * Station.SIDE
+	var here: Vector2 = WAYS[_land.feature_kind(Vector2i(column, row))]
+	var late := into > Station.SIDE * 0.5
+	var off := Station.SIDE - into if late else into
+	if off >= TURN:
+		return here
+	var other: Vector2 = WAYS[_land.feature_kind(Vector2i(column, row + 1 if late else row - 1))]
+	var edge := (here + other) * 0.5
+	if posmod(row + int(late), _land.cross_every) == 4: # the railway crosses there
+		edge.y = UNDER if edge.y < 86.0 else OVER
+	return edge.lerp(here, smoothstep(0.0, 1.0, off / TURN))
 
 
 ## All cars of a lane between two places along it.
@@ -135,12 +157,12 @@ func cars(lane: Lane, from: float, to: float, time: float) -> Array[Car]:
 			continue
 		var car := Car.new()
 		car.id = Vector3i(lane.id & 0x7fffffff, k, 1)
-		car.kind = TRAIN if lane.rail else [COUPE, COUPE, COUPE, CAB, CAB, VAN, VAN, BUS][(roll >> 16) & 7]
+		car.kind = TRAIN if lane.rail else LINER if lane.avenue else [COUPE, COUPE, COUPE, CAB, CAB, VAN, VAN, BUS][(roll >> 16) & 7]
 		car.at = spot(lane, along)
-		var ahead := signf(lane.speed) * 6.0
-		car.way = (spot(lane, along + ahead) - car.at).normalized()
-		car.speed = absf(lane.speed)
-		car.tone = Color("f2b632") if car.kind == CAB else PAINT[(roll >> 19) & 7]
+		var ahead := (spot(lane, along + signf(lane.speed) * 6.0) - car.at) / 6.0
+		car.way = ahead.normalized()
+		car.speed = absf(lane.speed) * ahead.length()
+		car.tone = LIVERY[(roll >> 19) & 3] if car.kind == LINER else Color("f2b632") if car.kind == CAB else PAINT[(roll >> 19) & 7]
 		out.append(car)
 	return out
 

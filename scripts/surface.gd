@@ -711,7 +711,7 @@ func start_near(at: Vector3) -> Transform3D:
 		if not _starts_well(spot):
 			continue
 		var along := _slope(spot).normalized().orthogonal()
-		for way: Vector2 in [along, -along]:
+		for way in _start_ways(along):
 			var y := height(spot.x, spot.y) + 70.0
 			var place := Vector3(spot.x, y, spot.y) - shift()
 			var facing := Vector3(way.x, 0, way.y)
@@ -725,6 +725,11 @@ func start_near(at: Vector3) -> Transform3D:
 		if most >= 700.0:
 			break
 	return best
+
+
+## Which ways one may start along a canyon.
+func _start_ways(along: Vector2) -> Array[Vector2]:
+	return [along, -along]
 
 
 func _starts_well(spot: Vector2) -> bool:

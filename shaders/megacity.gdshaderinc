@@ -95,8 +95,8 @@ void facade(vec2 uv, float kind, float own, float top, float blur, inout vec3 pa
 }
 
 // Asphalt that shines after the rain, with lines of light to drive by. `sort` is 0 for an avenue,
-// 1 for a street, 2 where they meet and 3 for pavement. `wet` is what it mirrors.
-void road(vec2 uv, float sort, float blur, inout vec3 paint, out vec3 lamp, out float wet) {
+// 1 for a street, 2 where they meet and 3 for pavement; `arrows` is 1 where buses go. `wet` is what it mirrors.
+void road(vec2 uv, float sort, float arrows, float blur, inout vec3 paint, out vec3 lamp, out float wet) {
 	lamp = vec3(0.0);
 	float soft = max(blur, 0.1);
 	float side = abs(uv.x);
@@ -106,9 +106,9 @@ void road(vec2 uv, float sort, float blur, inout vec3 paint, out vec3 lamp, out 
 		lamp += vec3(1.0, 0.75, 0.30) * dash * (1.0 - smoothstep(0.7, 0.7 + soft, abs(side - 74.0))) * 0.9 * fade;
 		lamp += vec3(0.25, 0.85, 1.0) * (1.0 - smoothstep(0.8, 0.8 + soft, abs(side - 24.0))) * 1.1 * fade;
 		lamp += vec3(1.0, 0.25, 0.55) * (1.0 - smoothstep(0.8, 0.8 + soft, abs(side - 122.0))) * 1.2 * fade;
-		// Arrows that run along the lanes
-		float run = fract((uv.y * sign(uv.x) * 1.0 + abs(side - 48.0) * 0.9) / 40.0 + TIME * 0.9);
-		lamp += vec3(0.20, 0.65, 0.95) * step(abs(side - 48.0), 9.0) * smoothstep(0.86, 0.9, run) * 0.8 * (1.0 - smoothstep(1.0, 5.0, blur));
+		// Arrows that run the way the buses go
+		float run = fract((-uv.y - abs(side - 48.0) * 0.9) / 40.0 + TIME * 0.9);
+		lamp += vec3(0.20, 0.65, 0.95) * step(abs(side - 48.0), 9.0) * smoothstep(0.86, 0.9, run) * 0.8 * arrows * (1.0 - smoothstep(1.0, 5.0, blur));
 	} else if (sort < 1.5) {
 		lamp += vec3(1.0, 0.75, 0.30) * step(0.5, fract(uv.y / 16.0)) * (1.0 - smoothstep(0.5, 0.5 + soft, side)) * 0.9 * fade;
 		lamp += vec3(0.25, 0.85, 1.0) * (1.0 - smoothstep(0.6, 0.6 + soft, abs(side - 34.0))) * 0.8 * fade;

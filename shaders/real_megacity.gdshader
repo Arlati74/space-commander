@@ -44,7 +44,7 @@ void fragment() {
 		lamp += (street_glow(vec3(place.x + 200.0, max(place.y + up.y * 120.0, 0.0), place.z)) * 0.30 + vec3(1.0, 0.7, 0.4) * speck * 0.25) * glass * (0.25 + 0.75 * pow(1.0 - abs(dot(NORMAL, VIEW)), 2.0));
 	} else if (kind > 4.5 && kind < 5.5) {
 		float wet;
-		road(UV, floor(own / 10.0), blur, paint, lamp, wet);
+		road(UV, floor(own / 10.0), 1.0 - step(4.5, mod(own, 10.0)), blur, paint, lamp, wet);
 		wet *= smoothstep(0.35, 0.6, texture(noise, UV / 120.0).r + 0.12);
 		float tar = texture(stone, UV / 9.0).b;
 		paint *= mix(0.6, 1.2, tar) * (1.0 - 0.4 * wet);

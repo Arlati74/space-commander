@@ -17,7 +17,7 @@ func _initialize() -> void:
 	quit(1 if failures else 0)
 
 
-## Nothing that moves or stands in an avenue ever reaches into its lanes.
+## Nothing that moves or stands in an avenue is ever in the way of the buses.
 func _lanes() -> void:
 	for kind: String in Planets.ALL.megacity.canyon:
 		var worst := INF
@@ -27,7 +27,7 @@ func _lanes() -> void:
 			land.shape = land.shape.duplicate(true)
 			land.shape.busy = 1.0
 			land.shape.canyon = {kind: 1.0}
-			for chunk: Vector2i in [Vector2i(0, 1 + n * 5), Vector2i(2 + n * 4, Station.CROSS_AT)]:
+			for chunk: Vector2i in [Vector2i(0, 1 + n * 5), Vector2i(0, 3 + n * 5)]:
 				var made := land._feature(chunk)
 				if made == null:
 					continue
@@ -41,7 +41,7 @@ func _lanes() -> void:
 								for time in 5 if part.motion else 1:
 									Solid.clock = 3.0 + time * 1.37
 									worst = minf(worst, part.gap(p).w)
-		check(tried > 6 and worst > 6.5, "%s leaves the lanes clear: %.1f m, %d tried" % [kind, worst, tried])
+		check(tried > 6 and worst > Traffic.THICK[Traffic.LINER] + 1.5, "%s leaves the buses room: %.1f m, %d tried" % [kind, worst, tried])
 
 
 ## Cars of different lanes never touch, nor do those of one lane.
@@ -84,7 +84,7 @@ func _things_in_lanes() -> void:
 				if o.at.distance_to(car.at) > o.reach:
 					continue
 				for part in o.parts:
-					if part.hard and part.gap(car.at - o.at).w < 4.0:
+					if part.hard and part.gap(car.at - o.at).w < (9.0 if car.kind == Traffic.LINER else 4.0):
 						inside[o.kind if o.kind else "crown"] = inside.get(o.kind if o.kind else "crown", 0) + 1
 	check(tried > 2000 and walls == 0 and inside.is_empty(), "no car flies through anything: %d looked at, %d in walls, others %s" % [tried, walls, inside])
 
@@ -135,6 +135,7 @@ func _solid() -> void:
 
 func _starts() -> void:
 	var clear := 0
+	var along := 0
 	for n in 80:
 		Solid.clock = n * 1.9
 		var land := Megacity.new(100 + n)
@@ -143,7 +144,9 @@ func _starts() -> void:
 		# and for the first second
 		free = free and land.ray(place.origin, -place.basis.z, 200.0) >= 199.0
 		clear += int(free)
+		along += int(place.basis.z.z < 0.0)
 	check(clear == 80, "every start is in the open, clear of traffic: %d of 80" % clear)
+	check(along == 80, "and looks the way the buses go: %d of 80" % along)
 
 
 func _fly(land: Megacity, from: Vector3, way: Vector3, meters: float, speed := 300.0, moving := true) -> Dictionary:
@@ -170,7 +173,7 @@ func _pays() -> void:
 	land._near.clear() # from before the change
 	var car := _car(land)
 	var up: Vector3 = Vector3.UP * (Traffic.THICK[car.kind] + 5.0 + 5.0)
-	var kinds := _fly(land, car.at - car.way * 70.0 + up, car.way, 170.0)
+	var kinds := _fly(land, car.at - car.way * 90.0 + up, car.way, 330.0)
 	check(kinds.get("traffic", 0) == 1, "a close pass of a car pays once: %s" % kinds)
 	# Along an alley
 	var paid := 0

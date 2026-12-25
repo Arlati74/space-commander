@@ -3,8 +3,9 @@ extends AtlantisWorks
 ## What stands in the avenues and squares of the megacity, and on its roofs, in the
 ## streamlined shapes that people of the 1930s gave to the future. One function for each kind,
 ## listed with weights in Planets. In an avenue each leaves a way through at least 90 m wide
-## or high, and keeps out of the lanes of Traffic.
+## or high, and leaves the buses the way that Traffic.WAYS gives for it.
 
+const FREE: Array[Vector2] = [Vector2(48, 22), Vector2(100, 118)] ## left open on both sides of an avenue: metres aside, and up
 const CREAM := Color("d9cfb8")
 const TEAL := Color("2c6f78")
 const RUST := Color("b4502e")
@@ -36,11 +37,11 @@ func _hue(n := -1) -> Color:
 	return neon[(rng.randi() if n < 0 else n) % 3]
 
 
-## Is a round thing across an avenue clear of all lanes?
+## Does a round thing across an avenue leave the FREE places, low down and along the walls?
 static func clear(x: float, y: float, radius: float) -> bool:
-	for lane in Traffic.LANES:
+	for lane in FREE:
 		for side: float in [-1.0, 1.0]:
-			if Vector2(x - side * lane.x, y - lane.y).length() < radius + Traffic.CLEAR + 1.0:
+			if Vector2(x - side * lane.x, y - lane.y).length() < radius + 12.0:
 				return false
 	return true
 
@@ -888,7 +889,7 @@ func rail(avenue: bool) -> void:
 		_disc(x, 0, 5, 0, 10, COAL, 8)
 		_disc(x, top - 18.0, top - 7.0, 0, 4, BRASS, 11)
 	if avenue: # hung from an arch, so that the road stays open
-		for side: float in [-9.0, 9.0]: # low enough to stay under the upper lanes
+		for side: float in [-9.0, 9.0]: # low enough for the buses to pass over it
 			for k in 10:
 				var a := PI * k / 10.0
 				var b := PI * (k + 1) / 10.0

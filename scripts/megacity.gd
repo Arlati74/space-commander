@@ -294,7 +294,7 @@ func ray(from: Vector3, direction: Vector3, reach: float, _padding := 0.0) -> fl
 ## What stands around a place, and the cars that are passing right now.
 func near(at: Vector3) -> Array[Obstacle]:
 	var out := super(at)
-	if at.y > 340.0:
+	if at.y > 440.0:
 		return out
 	if _cars.size() > 600:
 		_cars.clear()
@@ -303,7 +303,7 @@ func near(at: Vector3) -> Array[Obstacle]:
 		var o: Obstacle = _cars.get(car.id)
 		if o == null:
 			o = Obstacle.new()
-			o.kind = "train" if car.kind == Traffic.TRAIN else "car"
+			o.kind = {Traffic.TRAIN: "train", Traffic.LINER: "bus"}.get(car.kind, "car")
 			o.id = car.id
 			var part := Solid.new()
 			part.motion = Solid.Motion.new()
@@ -324,9 +324,14 @@ func near(at: Vector3) -> Array[Obstacle]:
 	return out
 
 
+## With the traffic, never against it.
+func _start_ways(along: Vector2) -> Array[Vector2]:
+	return [along if along.y > 0.0 else -along]
+
+
 func start_near(at: Vector3) -> Transform3D:
 	var place := super(at)
-	place.origin.y = 74.0 # between the lanes
+	place.origin.y = 74.0
 	return place
 
 
@@ -417,12 +422,24 @@ func _rail(chunk: Vector2i) -> Obstacle:
 	return o
 
 
-func _feature(chunk: Vector2i) -> Obstacle:
+## The dice of what stands in a stretch of avenue, or null if nothing does.
+func _feature_dice(chunk: Vector2i) -> RandomNumberGenerator:
 	if has_trench(chunk) == has_cross(chunk): # where avenues meet all stays open
 		return null
 	var rng := RandomNumberGenerator.new()
 	rng.seed = hash([dice, chunk.x, chunk.y, 77])
-	if rng.randf() > shape.busy:
+	return null if rng.randf() > shape.busy else rng
+
+
+## What kind that is, without building it. Safe from any thread.
+func feature_kind(chunk: Vector2i) -> String:
+	var rng := _feature_dice(chunk)
+	return StationWorks.pick(shape.canyon, rng) if rng else ""
+
+
+func _feature(chunk: Vector2i) -> Obstacle:
+	var rng := _feature_dice(chunk)
+	if rng == null:
 		return null
 	var z := (chunk.y + 0.5) * SIDE
 	var site := _site((chunk.x + 0.5) * SIDE, 0.0, z)

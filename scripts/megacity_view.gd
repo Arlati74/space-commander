@@ -200,7 +200,9 @@ func _car(kind: int) -> Array[ArrayMesh]:
 		s.sides = n
 		_piece(into, s, Vector3.ZERO, 0.7)
 	var half := long * 0.5
-	if kind == Traffic.TRAIN:
+	if kind == Traffic.LINER:
+		_liner(put, body, trim)
+	elif kind == Traffic.TRAIN:
 		for k in 3:
 			var z := (k - 1) * 49.0
 			put.call(trim, Solid.drum(Vector3(0, 0, z - 23.0), Vector3(0, 0, z + 23.0), 5.6, 5.6).painted([MegacityWorks.CHROME, MegacityWorks.CREAM, MegacityWorks.CHROME][k]), 12)
@@ -250,8 +252,43 @@ func _car(kind: int) -> Array[ArrayMesh]:
 	return [_deck_mesh(body), _deck_mesh(trim)]
 
 
+## A space bus, big and bright. Pilots come up from behind, so its tail tells the most: a ring
+## of light, a wall of lamps and three jets.
+func _liner(put: Callable, body: Deck, trim: Deck) -> void:
+	var line := [[-33.0, 3.6], [-29.0, 6.4], [-20.0, 8.3], [21.0, 8.3], [28.0, 7.2], [31.0, 6.6]]
+	for n in line.size() - 1:
+		put.call(body, Solid.drum(Vector3(0, 0, line[n][0]), Vector3(0, 0, line[n + 1][0]), line[n][1], line[n + 1][1]).painted(Color.WHITE), 14)
+	for z: float in [-20.0, -9.0, 10.0, 21.0]:
+		put.call(trim, Solid.drum(Vector3(0, 0, z - 0.6), Vector3(0, 0, z + 0.6), 8.7, 8.7).painted(MegacityWorks.CHROME), 14)
+	for side: float in [-1.0, 1.0]:
+		for z: float in [-14.5, 15.5]:
+			put.call(trim, Solid.block(Vector3(side * 7.2, 3.4, z), Vector3(0.9, 1.5, 4.4), Basis(Vector3.BACK, side * 0.4)).painted(MegacityWorks.AMBER, 0.0, 1.0))
+		put.call(trim, Solid.block(Vector3(side * 6.4, -5.2, 0), Vector3(0.7, 0.6, 24)).painted(MegacityWorks.CYAN, 0.0, 1.0))
+		put.call(trim, Solid.ball(Vector3(side * 4.4, -1.5, -30.0), 1.9).painted(MegacityWorks.PEARL, 0.0, 1.0))
+		# Fins with lamps at their tips
+		put.call(body, Solid.block(Vector3(side * 8.6, 6.4, 24), Vector3(0.6, 5.2, 7), Basis(Vector3.BACK, side * -0.6) * Basis(Vector3.RIGHT, -0.35)).painted(Color.WHITE))
+		put.call(trim, Solid.ball(Vector3(side * 11.4, 11.0, 29), 1.7).painted(MegacityWorks.SCARLET, 0.0, 1.0))
+	# Its name, to be read from either side
+	var sign := Solid.block(Vector3(0, 0.4, 0.5), Vector3(8.6, 4.3, 8.75), Basis(Vector3.UP, PI * 0.5)).painted(MegacityWorks.PINK, 0.0, 1.0)
+	sign.rough = 10.0 + 6.0 # ROCKET
+	put.call(trim, sign)
+	put.call(trim, Solid.block(Vector3(0, 3.6, -26.6), Vector3(4.2, 1.7, 2.4), Basis(Vector3.RIGHT, 0.5)).painted(MegacityWorks.CYAN, 0.0, 0.8)) # windscreen
+	put.call(trim, Solid.block(Vector3(0, 9.4, 4), Vector3(0.6, 2.2, 17)).painted(MegacityWorks.CHROME))
+	put.call(trim, Solid.drum(Vector3(0, 0, 31), Vector3(0, 0, 31.6), 6.3, 6.3).painted(MegacityWorks.COAL), 14)
+	for k in 14: # the ring
+		var a := TAU * k / 14.0
+		var b := TAU * (k + 1) / 14.0
+		put.call(trim, Solid.drum(Vector3(cos(a), sin(a), 0) * 8.0 + Vector3(0, 0, 30.6), Vector3(cos(b), sin(b), 0) * 8.0 + Vector3(0, 0, 30.6), 1.4, 1.4).painted(MegacityWorks.SCARLET, 0.0, 1.0), 6)
+	put.call(trim, Solid.block(Vector3(0, 2.7, 31.8), Vector3(4.6, 1.3, 0.4)).painted(MegacityWorks.AMBER, 0.0, 1.0))
+	for x: float in [-3.4, 0.0, 3.4]:
+		put.call(trim, Solid.drum(Vector3(x, -2.0, 31.4), Vector3(x, -2.0, 33.6), 1.6, 1.3).painted(MegacityWorks.CHROME), 8)
+		put.call(trim, Solid.drum(Vector3(x, -2.0, 33.5), Vector3(x, -2.0, 52.0), 1.3, 0.1).painted(MegacityWorks.CYAN, 0.0, 1.0), 8)
+
+
 ## The same car with only what can be seen from afar.
 func _far_car(kind: int) -> Array[ArrayMesh]:
+	if kind == Traffic.LINER: # there are few of them, and they have to be seen
+		return _car(kind)
 	var body := Deck.new()
 	var trim := Deck.new()
 	var half: float = Traffic.LONG[kind] * 0.5
@@ -387,7 +424,7 @@ func _top_face(deck: Deck, chunk: Vector2i, bends: PackedFloat32Array, x0: int, 
 		_quad(deck, a, b, c, d, Vector3.UP, tone, tone, uv0 - Vector2(off, 0), uv1 - Vector2(off, 0), Vector2(0.0, 5.0 if column < 0 else 5.1))
 	else: # runs east: UV turned by a quarter
 		var off := SIDE * 0.5 if row < 0 else 0.0 if z0 < N / 2 else SIDE
-		_quad(deck, d, a, b, c, Vector3.UP, tone, tone, Vector2(off - z1 * C, x0 * C), Vector2(off - z0 * C, x1 * C), Vector2(0.0, 5.0 if row < 0 else 5.1))
+		_quad(deck, d, a, b, c, Vector3.UP, tone, tone, Vector2(off - z1 * C, x0 * C), Vector2(off - z0 * C, x1 * C), Vector2(0.0, 5.05 if row < 0 else 5.1))
 
 
 func _wall(deck: Deck, a: Vector3, b: Vector3, low: float, high: float, facing: float, sun: float, from: Vector2, along: Vector2, line: int) -> void:
