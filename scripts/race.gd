@@ -3,6 +3,7 @@ extends Duel
 ## A race in low flying between two teams. Everyone starts side by side and earns points
 ## as in LowRun. Whoever crashes is out, and so is whoever falls more than `gap` points
 ## behind the best pilot of the other team. The last team in the air wins the round.
+## In a `solo` race everyone is a team of their own, held to the racer right ahead of them.
 ##
 ## Every player's own copy flies their ship and counts their points, so that no delay on
 ## the line can cause a crash. The host's copy also flies the AIs, and it alone judges
@@ -16,6 +17,9 @@ const LATE := 0.65 ## share of the gap from which it gets dangerous
 
 var land: Surface
 var gap := GAP
+var solo := false
+var ahead: Array[int] = [] ## solo: the racer right ahead of each, or -1
+var limit: Array[float] = [] ## solo: how far behind that one each may fall. More than `gap` for a while after someone in between is gone
 var judge := true ## this copy decides
 var seat := 0 ## the fighter flown by the player here
 var here: Array[bool] = [] ## fighters whose flying is worked out in this copy
@@ -32,14 +36,19 @@ var _reports: Array[Array] = [] ## host: what guests said of their own end
 
 
 ## `flown` lists the fighters this copy works out. The land already has its start.
-func _init(on: Surface, everyone: Array[Fighter], own_seat: int, flown: Array[int], hosting := true, points_gap := GAP) -> void:
+func _init(on: Surface, everyone: Array[Fighter], own_seat: int, flown: Array[int], hosting := true, points_gap := GAP, alone := false) -> void:
 	land = on
 	seat = own_seat
 	judge = hosting
 	gap = points_gap
+	solo = alone
+	if solo:
+		score.resize(everyone.size())
 	for i in everyone.size():
 		here.append(i in flown)
 		points.append(0.0)
+		ahead.append(-1)
+		limit.append(gap)
 		fate.append("")
 		total.append(0.0)
 		best.append(0.0)
@@ -93,9 +102,15 @@ func place_fighters() -> void:
 	var filled := [0, 0]
 	for i in fighters.size():
 		var f := fighters[i]
-		f.reset(land.spawn.translated_local(_lane((f.team + round_index) % 2, filled[f.team])))
-		filled[f.team] += 1
+		if solo: # everyone starts in another place each round
+			var slot := (i + round_index) % fighters.size()
+			f.reset(land.spawn.translated_local(_lane(slot % 2, slot / 2)))
+		else:
+			f.reset(land.spawn.translated_local(_lane((f.team + round_index) % 2, filled[f.team])))
+			filled[f.team] += 1
 		points[i] = 0.0
+		ahead[i] = -1
+		limit[i] = gap
 		fate[i] = ""
 		runs[i].reset()
 		guards[i].reset()
@@ -163,6 +178,8 @@ func follow(dt: float) -> void:
 		clock += dt
 	if phase == Phase.FIGHT or phase == Phase.ROUND_OVER:
 		_step_world(dt)
+	if phase == Phase.FIGHT:
+		_rank()
 
 
 func _step_world(dt: float) -> void:
@@ -234,13 +251,60 @@ func _lose(who: int, why: String) -> void:
 
 # Judging, on the host ------------------------------------------------------------------------
 
-## How many points a pilot is behind the best of the other team who still flies. Less than 0 is ahead.
+## How many points a pilot is behind the best of the other team who still flies, or in a
+## solo race behind the racer right ahead. Less than 0 is ahead.
 func behind(who: int) -> float:
+	if solo and ahead[who] >= 0:
+		return points[ahead[who]] - points[who]
 	var top := -INF
 	for i in fighters.size():
 		if fighters[i].team != fighters[who].team and fighters[i].is_alive():
 			top = maxf(top, points[i])
 	return top - points[who] if top > -INF else 0.0
+
+
+## A racer's place among those still flying, from 1. Equal points share a place.
+func place_of(who: int) -> int:
+	var place := 1
+	for i in fighters.size():
+		place += int(fighters[i].is_alive() and points[i] > points[who])
+	return place
+
+
+func flying() -> int:
+	return fighters.filter(func(f: Fighter) -> bool: return f.is_alive()).size()
+
+
+## Solo: finds who is right ahead of whom. Nobody is out at once because that changed:
+## when the one ahead is gone and the next is far away, there is room to fall half a gap
+## further back, and catching up takes that room away again.
+func _rank() -> void:
+	if not solo:
+		return
+	var before := ahead.duplicate()
+	var allowed := limit.duplicate()
+	for i in fighters.size():
+		ahead[i] = -1
+		if not fighters[i].is_alive():
+			continue
+		for other in fighters.size():
+			if fighters[other].is_alive() and points[other] > points[i] and (ahead[i] < 0 or points[other] < points[ahead[i]]):
+				ahead[i] = other
+	for i in fighters.size():
+		var next := ahead[i]
+		if next < 0:
+			limit[i] = gap
+			continue
+		var room := behind(i) + gap * 0.5
+		if next != before[i]:
+			var passed := before.find(next) # whose place this is now, along with the room they had
+			if before[i] >= 0 and not fighters[before[i]].is_alive():
+				limit[i] = room
+			elif passed >= 0:
+				limit[i] = allowed[passed]
+			else:
+				limit[i] = float(gap) if behind(i) <= gap else room
+		limit[i] = clampf(limit[i], gap, maxf(gap, room))
 
 
 ## A guest's word that their own ship is gone.
@@ -254,9 +318,10 @@ func _check_round() -> void:
 		points[r[0]] = r[2]
 		_lose(r[0], r[1])
 	_reports.clear()
-	for i in fighters.size():
-		if fighters[i].is_alive() and behind(i) > gap:
-			_lose(i, "gap")
+	_rank()
+	var late := range(fighters.size()).filter(func(i: int) -> bool: return fighters[i].is_alive() and behind(i) > (limit[i] if solo else float(gap)))
+	for i: int in late:
+		_lose(i, "gap")
 	super()
 	if phase == Phase.ROUND_OVER:
 		events[-1].points = points.duplicate()
@@ -312,8 +377,10 @@ func hear(e: Dictionary) -> bool:
 			var before := events.size()
 			_lose(e.who, e.why if e.get("why") in ["crash", "shot", "gap", "left"] else "crash")
 			events.resize(before)
+		"break":
+			phase = Phase.BREAK
 		"round_over":
-			if not e.get("winner") is int or not _numbers(e.get("points"), points.size()) or not _numbers(e.get("score"), 2):
+			if not e.get("winner") in range(-1, score.size()) or not _numbers(e.get("points"), points.size()) or not _numbers(e.get("score"), score.size()):
 				return false
 			phase = Phase.ROUND_OVER
 			phase_left = ROUND_PAUSE
@@ -321,7 +388,7 @@ func hear(e: Dictionary) -> bool:
 			score.assign(e.score)
 			_bank()
 		"finished":
-			if not e.get("winner") is int:
+			if not e.get("winner") in range(-1, score.size()):
 				return false
 			phase = Phase.FINISHED
 			if _numbers(e.get("points"), points.size()):

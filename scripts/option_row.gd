@@ -9,7 +9,7 @@ var read: Callable ## returns the current value as text
 var amount: Callable ## returns 0..1 for a value shown as a bar
 var rapid := false ## keeps stepping while held
 var arrows := true ## off for a row that is only pressed
-var _pushed := false
+static var _pushed := false ## the stick is held; shared, as a page may be drawn again under it
 var _click_way := 0
 var _wait := 0.0
 
@@ -33,8 +33,7 @@ func _gui_input(event: InputEvent) -> void:
 			var push := absf(event.axis_value) > 0.6
 			if push and not _pushed:
 				_step(1 if event.axis_value > 0.0 else -1)
-			if push or absf(event.axis_value) < 0.3:
-				_pushed = push
+			_pushed = _pushed or push
 			accept_event()
 	elif event.is_action_pressed("ui_left", true):
 		_step(-1)
@@ -42,6 +41,12 @@ func _gui_input(event: InputEvent) -> void:
 	elif event.is_action_pressed("ui_right", true) or event.is_action_pressed("ui_accept"):
 		_step(1)
 		accept_event()
+
+
+## Called with every event, whatever has the highlight.
+static func notice(event: InputEvent) -> void:
+	if event is InputEventJoypadMotion and event.axis == JOY_AXIS_LEFT_X and absf(event.axis_value) < 0.3:
+		_pushed = false
 
 
 func _process(dt: float) -> void:

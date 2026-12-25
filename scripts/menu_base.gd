@@ -40,6 +40,7 @@ func _center() -> void:
 
 
 func _input(event: InputEvent) -> void:
+	OptionRow.notice(event)
 	if event is InputEventMouseMotion and event.screen_relative != Vector2.ZERO:
 		_moved_at = Engine.get_process_frames()
 
@@ -98,6 +99,13 @@ func _chain(buttons: Array[Button]) -> void:
 	for i in buttons.size():
 		buttons[i].focus_neighbor_bottom = buttons[(i + 1) % buttons.size()].get_path()
 		buttons[i].focus_neighbor_top = buttons[i - 1].get_path()
+
+
+## Makes left and right do the same.
+func _chain_across(buttons: Array[Button]) -> void:
+	for i in buttons.size():
+		buttons[i].focus_neighbor_right = buttons[(i + 1) % buttons.size()].get_path()
+		buttons[i].focus_neighbor_left = buttons[i - 1].get_path()
 
 
 ## The button that was pressed when this page was last left.

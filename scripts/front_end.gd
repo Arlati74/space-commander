@@ -24,6 +24,10 @@ var _slot := 0
 var _foe_ship := "random"
 var _roster: Control ## on the page before a match: who is ready
 var _clock: Label
+var _run_back: Button
+var _run_back_note: Label ## on the results: why there is no going again
+var _standing := "" ## how the match stands, between two rounds
+var _round_title := ""
 var _all_set := false ## this player is ready
 var _told := 0.0 ## seconds until the others hear of a new choice, or 0
 var _second := 0
@@ -202,22 +206,46 @@ func show_ships() -> void:
 	_focus(chosen)
 
 
-## The last choice before a match, all on one page because the time is short.
+## Time to choose again before the next round.
+func show_break(duel: Duel, me: int) -> void:
+	var race := duel as Race
+	var ours: int = duel.score[duel.fighters[me].team]
+	var theirs := 0
+	var best_other := 0
+	for side in duel.score.size():
+		if side != duel.fighters[me].team and duel.score[side] >= theirs:
+			theirs = duel.score[side]
+			best_other = side
+	_round_title = "ROUND %d" % (duel.round_index + 2)
+	_standing = "%s %d : %d.  FIRST TO %d WINS.  CHANGE YOUR SHIP, OR JUST GET READY" % ["YOU LEAD" if ours > theirs else "YOU ARE BEHIND" if ours < theirs else "IT IS EVEN AT", ours, theirs, duel.wins]
+	if race and race.solo:
+		var most := "YOU LEAD" if ours > theirs else "NOBODY HAS WON YET" if theirs == 0 else "%s LEADS WITH %d" % [race.fighters[best_other].title.to_upper(), theirs] if theirs > ours else "NOBODY HAS MORE"
+		_standing = "ROUNDS WON:  %d.  %s.  FIRST TO %d WINS" % [ours, most, duel.wins]
+	page = ""
+	show_pick()
+
+
+## The last choice before a match or a round, all on one page because the time is short.
 func show_pick() -> void:
-	if page != "pick":
+	var again := page == "pick"
+	var between: bool = net.lobby.playing # two rounds
+	if not again:
 		_told = 0.0
 		_second = 0
 		_all_set = false
-		if page in ["results", "pause"]:
+		if page in ["results", "pause"] and not between:
 			wants_stage.emit()
 		net.search(false)
 		net.update_me(settings.player(), true)
-	var had := _focused_key() if page == "pick" else ""
+	var had := _focused_key() if again else ""
 	_open("pick", false, _unpick)
-	var racing: bool = net.lobby.mode == "race"
+	var racing := Net.racing(net.lobby.mode)
 	var stats := ShipStats.by_id(settings.ship)
 	var ready := _all_set
-	_heading("GET READY", "%s: %s" % ["LOW FLYING RACE" if racing else "DUEL", "RANDOM MAP" if _place_title(net.lobby) == "RANDOM" else _place_title(net.lobby)])
+	if between:
+		_heading(_round_title, _standing)
+	else:
+		_heading("GET READY", "%s: %s" % ["LOW FLYING RACE" if racing else "DUEL", "RANDOM MAP" if _place_title(net.lobby) == "RANDOM" else _place_title(net.lobby)])
 	_clock = Ui.label("", 130, Ui.ORANGE, Ui.TITLE)
 	_clock.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	_clock.size.x = 300
@@ -264,11 +292,11 @@ func show_pick() -> void:
 	_put(_roster, Vector2(1400, 226))
 	show_roster()
 	_show_clock()
-	var back := "NOT READY" if ready else "CANCEL THE START" if net.is_host() else ""
+	var back := "NOT READY" if ready else "MATCH MENU" if between else "CANCEL THE START" if net.is_host() else ""
 	_footer([["accept", "SELECT"]] + ([] if ready else [["skin", "CHANGE DECAL"]]) + ([["back", back]] if back else []))
 	preview.emit(settings.ship, settings.loadout(), settings.skin(settings.ship))
-	var again := _find_key(had)
-	_focus(again if again and not ready else go if ready else ship)
+	var kept := _find_key(had)
+	_focus(kept if kept and not ready else go if ready or between and not again else ship)
 
 
 ## Who plays, and who is ready.
@@ -276,12 +304,13 @@ func show_roster() -> void:
 	for child in _roster.get_children():
 		child.queue_free()
 	var y := 0.0
-	for side: int in [net.me().get("team", 0), 1 - net.me().get("team", 0)]:
+	var solo: bool = net.lobby.mode == "solo"
+	for side: int in [0] if solo else [net.me().get("team", 0), 1 - net.me().get("team", 0)]:
 		var ours: bool = side == net.me().get("team", 0)
-		_put(Ui.label("YOUR TEAM" if ours else "ENEMY TEAM", 34, Hud.FRIEND if ours else Ui.RED, Ui.TITLE), Vector2(-y * Ui.SLANT, y), _roster)
+		_put(Ui.label("ALL RACERS" if solo else "YOUR TEAM" if ours else "ENEMY TEAM", 34, Ui.ORANGE if solo else Hud.FRIEND if ours else Ui.RED, Ui.TITLE), Vector2(-y * Ui.SLANT, y), _roster)
 		y += 46
-		var seats: Array = net.team(side)
-		for n: int in net.lobby.size:
+		var seats: Array = net.lobby.members if solo else net.team(side)
+		for n: int in net.lobby.size * (2 if solo else 1):
 			var human := n < seats.size()
 			if not human and net.lobby.fill == "empty":
 				break
@@ -317,6 +346,10 @@ func set_ready(on: bool) -> void:
 func _unpick() -> void:
 	if _all_set:
 		set_ready(false)
+	elif net.lobby.playing:
+		if _told > 0.0: # a change nobody has heard of yet
+			_tell()
+		show_pause(false, true)
 	elif net.is_host():
 		net.stop_picking()
 
@@ -339,10 +372,14 @@ func _process(dt: float) -> void:
 	if _told > 0.0:
 		_told -= dt
 		if _told <= 0.0 or net.pick_left <= 0.0:
-			_told = 0.0
-			settings.save_file()
-			net.update_me(settings.player(), true)
+			_tell()
 			preview.emit(settings.ship, settings.loadout(), settings.skin(settings.ship))
+
+
+func _tell() -> void:
+	_told = 0.0
+	settings.save_file()
+	net.update_me(settings.player(), true)
 
 
 ## Decal, three colours and a number, with the ship turning beside them.
@@ -613,33 +650,56 @@ func show_results(won: bool, duel: Duel, me: int, online := false, prize := {}) 
 	_open("results", true)
 	var race := duel as Race
 	var ours := duel.fighters[me].team
-	_put(Ui.label("VICTORY" if won else "DEFEATED", 150, Ui.ORANGE if won else Ui.RED, Ui.TITLE), Vector2(110, 40))
-	_put(Ui.label("%d - %d     %s TIME %s" % [duel.score[ours], duel.score[1 - ours], "RACE" if race else "FIGHT", Hud.clock_text(duel.clock)], 48, Ui.WHITE, Ui.TITLE), Vector2(122, 212))
+	var solo := race != null and race.solo
+	var order := range(duel.fighters.size())
+	if solo:
+		var walkover: bool = duel.score.max() < duel.wins # everyone else has left
+		order.sort_custom(func(a: int, b: int) -> bool:
+			if walkover and duel.fighters[a].gone != duel.fighters[b].gone:
+				return duel.fighters[b].gone
+			return race.total[a] > race.total[b] if duel.score[a] == duel.score[b] else duel.score[a] > duel.score[b])
+	_put(Ui.label("VICTORY" if won else "%s PLACE" % Hud.nth(order.find(me) + 1) if solo else "DEFEATED", 150, Ui.ORANGE if won else Ui.RED, Ui.TITLE), Vector2(110, 40))
+	_put(Ui.label("%s     %s TIME %s" % [("WON BY %s" % duel.fighters[order[0]].title.to_upper() if not won else "%d ROUNDS WON" % duel.score[me] if duel.score[me] != 1 else "1 ROUND WON") if solo else "%d - %d" % [duel.score[ours], duel.score[1 - ours]], "RACE" if race else "FIGHT", Hud.clock_text(duel.clock)], 48, Ui.WHITE, Ui.TITLE), Vector2(122, 212))
 	var columns := {"KILLS": 620.0, "DEATHS": 770.0, "DAMAGE": 930.0, "ACCURACY": 1110.0}
 	if race:
-		columns = {"POINTS": 620.0, "BEST ROUND": 790.0, "CRASHES": 970.0, "LEFT BEHIND": 1110.0}
+		columns = {"POINTS": 620.0, "ROUNDS WON" if solo else "BEST ROUND": 790.0, "CRASHES": 970.0, "LEFT BEHIND": 1110.0}
 	for title: String in columns:
 		_put(Ui.label(title, 27, Ui.DIM, Ui.STRONG), Vector2(columns[title], 300))
 	var y := 340.0
-	for side: int in [ours, 1 - ours]:
-		for i in duel.fighters.size():
+	for side: int in [ours] if solo else [ours, 1 - ours]:
+		for i: int in order:
 			var f := duel.fighters[i]
-			if f.team != side:
+			if f.team != side and not solo:
 				continue
-			var color := Ui.ORANGE if i == me else Hud.FRIEND if side == ours else Ui.RED
+			var color := Ui.ORANGE if i == me else Ui.ICE if solo else Hud.FRIEND if side == ours else Ui.RED
+			if solo:
+				_put(Ui.label("%d" % (order.find(i) + 1), 36, color, Ui.TITLE), Vector2(84, y - 2))
 			_put(Ui.label(f.title.to_upper(), 36, color, Ui.STRONG), Vector2(122, y))
 			_put(Ui.label(f.stats.display_name, 30, Ui.DIM, Ui.STRONG), Vector2(430, y + 4))
 			var numbers := ["%d" % f.kills, "%d" % f.deaths, "%d" % roundi(f.damage_dealt), "%d%%" % roundi(_accuracy(f))]
 			if race:
-				numbers = ["%d" % roundi(race.total[i]), "%d" % roundi(race.best[i]), "%d" % race.crashes[i], "%d" % race.dropped[i]]
+				numbers = ["%d" % roundi(race.total[i]), "%d" % (duel.score[i] if solo else roundi(race.best[i])), "%d" % race.crashes[i], "%d" % race.dropped[i]]
 			for n in 4:
 				_put(Ui.label(numbers[n], 36, Ui.WHITE, Ui.STRONG), Vector2(columns.values()[n], y))
 			y += 46
 		y += 14
 	var first: Button
 	if online:
-		first = _button("BACK TO LOBBY", Vector2(110, 800), Vector2(480, 84), func() -> void: back_to_lobby.emit())
-		_button("LEAVE LOBBY", Vector2(94, 900), Vector2(480, 72), func() -> void: leave.emit())
+		var rows: Array[Button] = []
+		if net.is_host():
+			_run_back = _button("RUN IT BACK", Vector2(110, 740), Vector2(480, 84), net.start_match)
+			rows.append(_run_back)
+			_run_back_note = Ui.label("", 30, Ui.ORANGE, Ui.STRONG)
+			_put(_run_back_note, Vector2(620, 760))
+		rows.append(_button("BACK TO LOBBY", Vector2(94, 836), Vector2(480, 72), func() -> void: back_to_lobby.emit()))
+		rows.append(_button("LEAVE LOBBY", Vector2(78, 920), Vector2(480, 72), func() -> void: leave.emit()))
+		_chain(rows)
+		_footer([["accept", "SELECT"]])
+		first = rows[0]
+		if net.is_host():
+			show_run_back()
+			if _run_back.disabled:
+				first = rows[1]
 	else:
 		if prize:
 			_put(Ui.label("NEW SKIN UNLOCKED", 34, Ui.ICE, Ui.STRONG), Vector2(700, 640))
@@ -653,6 +713,18 @@ func show_results(won: bool, duel: Duel, me: int, online := false, prize := {}) 
 		_button("CHANGE SHIP", Vector2(94, 836), Vector2(480, 72), func() -> void: leave.emit(); choose_ship("ai"))
 		_button("MAIN MENU", Vector2(78, 920), Vector2(480, 72), func() -> void: leave.emit())
 	_focus(first)
+
+
+## The host can go again at once, as long as there is somebody to play with.
+func show_run_back() -> void:
+	if page != "results" or not net.is_host() or not is_instance_valid(_run_back):
+		return
+	var why := net.not_ready()
+	_run_back_note.text = why
+	if why and _run_back.has_focus():
+		_run_back.find_valid_focus_neighbor(SIDE_BOTTOM).grab_focus()
+	_run_back.disabled = why != ""
+	_run_back.focus_mode = FOCUS_NONE if why else FOCUS_ALL
 
 
 # Pieces --------------------------------------------------------------------

@@ -7,7 +7,7 @@ extends RefCounted
 ## A player who joined someone else's match runs a copy that only predicts: it
 ## moves ships and draws shots, while the host decides who was hit.
 
-enum Phase { COUNTDOWN, FIGHT, ROUND_OVER, FINISHED }
+enum Phase { COUNTDOWN, FIGHT, ROUND_OVER, FINISHED, BREAK }
 
 const COUNTDOWN := 3.0
 const ROUND_PAUSE := 3.5
@@ -36,12 +36,14 @@ var phase := Phase.COUNTDOWN
 var phase_left := COUNTDOWN
 var round_index := 0
 var wins := 3 ## rounds that win the match
-var score: Array[int] = [0, 0] ## per team
+var score: Array[int] = [0, 0] ## per team, of which a race can have more than two
 var dice_seed := 1
 var clock := 0.0 ## seconds fought this match
+var breaks := false ## after a round everything waits in Phase.BREAK until `resume`, so that pilots may change ships
 var practice := false ## alone in the arena: no opponent, rounds or damage
 var wreck_speed := 0.0 ## in practice: hitting something this fast ends the flight; 0 for never
 var predicting := -1 ## in a copy of a hosted match: the fighter flown here
+var _resumed := false
 var _silent := false ## replaying the past, so nothing may be shown twice
 var _dice := RandomNumberGenerator.new()
 
@@ -68,12 +70,18 @@ func step(dt: float) -> void:
 			if phase_left <= 0.0:
 				if score.max() >= wins:
 					phase = Phase.FINISHED
-					events.append({"type": "finished", "winner": 0 if score[0] > score[1] else 1})
+					events.append({"type": "finished", "winner": score.find(score.max())})
+				elif breaks:
+					phase = Phase.BREAK
+					_resumed = false
+					events.append({"type": "break"})
 				else:
-					round_index += 1
-					_start_round()
+					_next_round()
+		Phase.BREAK:
+			if _resumed:
+				_next_round()
 	_step_time(dt)
-	if phase == Phase.COUNTDOWN or phase == Phase.FINISHED:
+	if phase == Phase.COUNTDOWN or phase == Phase.FINISHED or phase == Phase.BREAK:
 		return
 	if phase == Phase.FIGHT:
 		clock += dt
@@ -141,12 +149,19 @@ func remove(i: int) -> void:
 	if f.is_alive() and not practice:
 		f.hull = 0.0
 		events.append({"type": "destroyed", "who": i, "by": -1})
-	var staying := [false, false]
-	for other in fighters:
-		staying[other.team] = staying[other.team] or not other.gone
-	if phase != Phase.FINISHED and staying[0] != staying[1]:
+	var staying := _teams(func(other: Fighter) -> bool: return not other.gone)
+	if phase != Phase.FINISHED and staying.size() == 1:
 		phase = Phase.FINISHED
-		events.append({"type": "finished", "winner": 0 if staying[0] else 1})
+		events.append({"type": "finished", "winner": staying[0]})
+
+
+## The teams that have a fighter like that.
+func _teams(like: Callable) -> Array[int]:
+	var out: Array[int] = []
+	for f in fighters:
+		if not f.team in out and like.call(f):
+			out.append(f.team)
+	return out
 
 
 ## Seconds until a shot fired now could reach the target, or -1 if it never can.
@@ -181,6 +196,26 @@ static func lag_point(shooter: Fighter, target: Fighter, shot_speed: float) -> V
 	return shooter.flight.position + (shooter.flight.forward() * shot_speed - drift) * t
 
 
+## The next round begins with the next step.
+func resume() -> void:
+	_resumed = true
+
+
+func _next_round() -> void:
+	round_index += 1
+	_start_round()
+
+
+## A copy of a hosted match goes on to the round the host has begun.
+func follow_round(index: int) -> void:
+	round_index = index
+	phase = Phase.COUNTDOWN
+	phase_left = COUNTDOWN
+	arena.time = -COUNTDOWN
+	shots.clear()
+	place_fighters()
+
+
 func restart_round() -> void:
 	events.clear()
 	_start_round()
@@ -192,7 +227,7 @@ func _start_round() -> void:
 	arena.time = 0.0 if practice else -COUNTDOWN
 	shots.clear()
 	place_fighters()
-	events.append({"type": "round"})
+	events.append({"type": "round", "index": round_index})
 	if practice:
 		fighters[0].reset(arena.spawn)
 		phase = Phase.FIGHT
@@ -336,10 +371,9 @@ func _step_shots(dt: float) -> void:
 	var kept: Array[Shot] = []
 	# Most shots are nowhere near a ship, so rule those out with little work.
 	var reach := dt * 1900.0 + 25.0 # further than any shot and ship can close in a step
-	var foes: Array[Array] = [[], []] # per shooting team
-	for i in fighters.size():
-		if fighters[i].is_alive():
-			foes[1 - fighters[i].team].append(i)
+	var foes: Array[Array] = [] # per shooting team
+	for side in score.size():
+		foes.append(range(fighters.size()).filter(func(i: int) -> bool: return fighters[i].team != side and fighters[i].is_alive()))
 	for shot in shots:
 		var span := minf(dt, shot.life)
 		for mover in shot.movers:
@@ -494,15 +528,13 @@ func _touch(i: int, k: int, dt: float) -> void:
 
 
 func _check_round() -> void:
-	var up := [false, false]
-	for f in fighters:
-		up[f.team] = up[f.team] or f.is_alive()
-	if up[0] and up[1]:
+	var up := _teams(func(f: Fighter) -> bool: return f.is_alive())
+	if up.size() > 1:
 		return
 	phase = Phase.ROUND_OVER
 	phase_left = ROUND_PAUSE
 	var winner := -1
-	if up[0] != up[1]:
-		winner = 0 if up[0] else 1
+	if up.size() == 1:
+		winner = up[0]
 		score[winner] += 1
 	events.append({"type": "round_over", "winner": winner})

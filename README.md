@@ -4,7 +4,7 @@ Space duels with six degrees of freedom. Godot 4.8, no plugins.
 - Duels against the AI, or 1v1 up to 4v4 over the local network or the internet, in lobbies open to anyone or with a code for friends
 - Free flight and race courses on nine space maps, from a relay station to a shattered dome city, a warship in six pieces, a clockwork station whose rings turn around you, and twin black holes that pull in debris and ships
 - Low flying over endless canyons and mountains on five planets, with arches, wrecks and other things to fly through, and a score for close calls. There is gravity, which coupled flight makes up for by itself
-- Races in low flying against friends or AIs: everyone earns points for daring, and whoever crashes or falls too far behind is out
+- Races in low flying against friends or AIs: everyone earns points for daring, and whoever crashes or falls too far behind is out, in teams or up to eight pilots each for themselves
 - The Death Star, also for low flying: endless trenches full of machines, with zones where turrets lock on and shoot
 - Atlantis, also for low flying: canals through a marble city full of moving machines, and glass tunnels along the bottom of the sea
 - Cretaceous, also for low flying: winding river gorges, lanes between giant conifers and glowing caves full of dinosaurs (the T. rex can be shot), with an asteroid that returns every few minutes and a blast to outrun
@@ -57,7 +57,7 @@ Tests (also `test_livery.gd`, `test_race.gd`, `test_movers.gd`, `test_clockwork.
 `-s tests/test_boarding.gd -- PICTURE_FOLDER` plays the opening scene.
 Balance: `-s tests/balance.gd -- ships 1` (or `guns`, `skill`) lets the AI fight itself.
 Leaderboards: `tests/test_scores.gd`, against a copy of the service (its first lines explain how).
-LAN match between several copies: `tools/net_match.sh GODOT FOLDER` (add `MODE=race` in front for a race). Internet match between two pretend homes: `tools/home_routers.sh`. Open lobbies: `tests/test_open_lobby.gd` (its first lines explain how).
+LAN match between several copies: `tools/net_match.sh GODOT FOLDER` (add `MODE=race` in front for a race, or `MODE=solo` for a free-for-all). Internet match between two pretend homes: `tools/home_routers.sh`. Open lobbies: `tests/test_open_lobby.gd` (its first lines explain how).
 Menu pictures come from `tools/make_map_pictures.gd` and `tools/make_planet_pictures.gd` (add `-- real` for the realistic ones, and names of maps to redo only those).
 See all paint jobs side by side: `tools/make_skin_pictures.gd` (its first lines explain how).
 Textures come from `tools/make_textures.py`.

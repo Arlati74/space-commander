@@ -44,6 +44,7 @@ func events_of(race: Race, type: String) -> Array:
 
 func _run() -> void:
 	_rules()
+	_solo()
 	_starts()
 	await _two_copies()
 	await _bots()
@@ -127,6 +128,66 @@ func _rules() -> void:
 	race.fighters[0].flight.velocity = Vector3(0, -400, 0)
 	race.step(DT)
 	check(race.fate[0] == "crash" and race.phase == Duel.Phase.FIGHT, "and the team goes on without who crashed")
+
+
+## Everyone for themselves.
+func _solo() -> void:
+	var all: Array[int] = [0, 1, 2, 3]
+	var race := Race.new(Surface.make(6, "mesa"), pilots(all), 0, all, true, 5000, true)
+	race.wins = 1
+	var spots := {}
+	for f in race.fighters:
+		spots[f.flight.position.round()] = true
+	check(spots.size() == 4, "everyone starts in a place of their own")
+	until_go(race)
+	in_the_sky(race)
+	race.step(DT)
+	var earn := func(points: Array, on := race) -> void:
+		for i in 4:
+			on.runs[i].score = points[i]
+		on.step(DT)
+	earn.call([12000.0, 8000.0, 4000.0, 100.0])
+	check(race.fate == (["", "", "", ""] as Array[String]) and race.place_of(3) == 4 and race.ahead == ([-1, 0, 1, 2] as Array[int]), "only the racer right ahead counts, not the leader: %s" % [race.fate])
+	check(is_equal_approx(race.behind(0), -4000.0) and is_equal_approx(race.behind(3), 3900.0), "the first knows how far ahead, the others how far behind")
+	# Number 2 crashes: the next one ahead is suddenly 8000 away
+	race.fighters[1].flight.position = Vector3(0, race.land.ground(0, 0).w + 3.0, 0)
+	race.fighters[1].flight.velocity = Vector3(0, -400, 0)
+	race.step(DT)
+	for n in 30:
+		race.step(DT)
+	check(race.fate == (["", "crash", "", ""] as Array[String]) and race.ahead[2] == 0 and is_equal_approx(race.limit[2], 10500.0), "nobody is out because someone else crashed: %s, room %s" % [race.fate, race.limit])
+	earn.call([12000.0, 8000.0, 5500.0, 1000.0])
+	check(is_equal_approx(race.limit[2], 9000.0), "catching up takes the extra room away: %s" % [race.limit])
+	# Whoever passes takes over that room, and no more
+	earn.call([12000.0, 8000.0, 5500.0, 5600.0])
+	check(race.fate[3] == "" and race.ahead[3] == 0 and race.ahead[2] == 3 and is_equal_approx(race.limit[3], 8900.0) and race.limit[2] == 5000.0, "passing someone brings their room: %s %s" % [race.ahead, race.limit])
+	earn.call([16000.0, 8000.0, 5500.0, 5600.0])
+	check(race.fate[3] == "gap" and race.fate[2] == "" and race.phase == Duel.Phase.FIGHT, "too far behind the one ahead is out, but not everyone further back at once: %s" % [race.fate])
+	for n in 5:
+		race.step(DT)
+	check(race.fate[2] == "", "who is behind that one goes on after the next: room %s" % [race.limit])
+	earn.call([22000.0, 8000.0, 5500.0, 5600.0])
+	check(race.fate[2] == "gap" and race.phase == Duel.Phase.ROUND_OVER and race.score == ([1, 0, 0, 0] as Array[int]), "the last in the air wins the round: %s" % [race.score])
+	for n in 60 * 5:
+		race.step(DT)
+		if race.phase == Duel.Phase.FINISHED:
+			break
+	check(events_of(race, "finished").size() == 1 and events_of(race, "finished")[0].winner == 0, "and the match")
+	# Two passing each other all the time stay within reach of the leader
+	race = Race.new(Surface.make(6, "mesa"), pilots(all), 0, all, true, 5000, true)
+	until_go(race)
+	in_the_sky(race)
+	for n in 400:
+		earn.call([n * 30.0, 10.0 + n % 2 * 20.0, 20.0, 0.0], race)
+		if "gap" in race.fate:
+			break
+	check(race.fate[1] == "gap" or race.fate[2] == "gap", "taking turns ahead of each other is no way to stay in: %s" % [race.fate])
+	race = Race.new(Surface.make(6, "mesa"), pilots(all), 0, all, true, 5000, true)
+	for i in [0, 1]:
+		race.remove(i)
+	check(race.phase != Duel.Phase.FINISHED, "two can go on when others leave")
+	race.remove(3)
+	check(race.phase == Duel.Phase.FINISHED and race.events[-1].winner == 2, "whoever stays wins")
 
 
 func _starts() -> void:
@@ -247,6 +308,30 @@ func _two_copies() -> void:
 	check(b.phase == Duel.Phase.FINISHED and b.total == a.total, "and so do the end and the totals: %s" % [b.total])
 	for bad: Dictionary in [{"type": "round", "index": 3, "start": null}, {"type": "round_over", "winner": 0, "points": [1], "score": [0, 0]}, {"type": "destroyed"}, {"type": "count"}]:
 		check(not b.hear(bad), "nonsense is ignored: %s" % bad.type)
+	# The lobby for everyone for themselves
+	host.match_over()
+	host.configure("size", 1)
+	host.configure("mode", "solo")
+	check(host.lobby.size == 4 and host.lobby.map == "station", "a race for all has eight seats, and keeps the planet")
+	host.configure("fill", "rookie")
+	specs.clear()
+	host.begin_match()
+	for n in 200:
+		await process_frame
+		if specs.size() == 2:
+			break
+	var spec: Dictionary = specs.get(guest, {})
+	check(specs.size() == 2 and spec.mode == "solo" and spec.fighters.map(func(f: Dictionary) -> int: return f.team) == range(8), "both get it, with eight racers on their own")
+	var names := {}
+	for f: Dictionary in spec.fighters:
+		names[f.name] = true
+	check(names.size() == 8, "and eight names")
+	spec = spec.duplicate(true)
+	spec.fighters[2].team = 1
+	check(not Net.check_spec(spec), "two racers in one place are refused")
+	host.match_over()
+	host.configure("mode", "duel")
+	check(host.lobby.size == 1 and host.lobby.map == "random" and host.team(0).size() == 1, "back in a duel the teams are as before")
 	guest.leave()
 	host.leave()
 

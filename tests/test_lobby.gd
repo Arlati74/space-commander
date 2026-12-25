@@ -40,6 +40,28 @@ func tap(code: Key, unicode := 0) -> void:
 		await frames(2)
 
 
+func pad(button: JoyButton) -> void:
+	for down: bool in [true, false]:
+		var e := InputEventJoypadButton.new()
+		e.button_index = button
+		e.pressed = down
+		e.pressure = 1.0 if down else 0.0
+		Input.parse_input_event(e)
+		await frames(2)
+
+
+func stick(axis: JoyAxis, value: float) -> void:
+	var e := InputEventJoypadMotion.new()
+	e.axis = axis
+	e.axis_value = value
+	Input.parse_input_event(e)
+	await frames(2)
+
+
+func at() -> String:
+	return main.menu._focused_key()
+
+
 func type(text: String) -> void:
 	for c in text:
 		await tap(OS.find_keycode_from_string(c.to_upper()), c.unicode_at(0))
@@ -145,10 +167,12 @@ func _run() -> void:
 	await tap(KEY_ESCAPE)
 	check(main.menu.page == "" and not main.session.menu_open, "and Esc closes it")
 	await until(func() -> bool: return main.session.duel.phase == Duel.Phase.FIGHT)
+	await _between_rounds(friend)
 	other.leave()
 	await until(func() -> bool: return main.menu.page == "results")
 	check(main.menu.page == "results" and main.session.duel.score.size() == 2, "a friend who leaves gives up the match")
 	await save("t_walkover")
+	check(main.menu._run_back.disabled and main.menu._run_back_note.text != "", "with nobody left there is no running it back: %s" % main.menu._run_back_note.text)
 	await press("BACK TO LOBBY")
 	check(main.menu.page == "lobby" and not main.net.lobby.playing and main.net.lobby.members.size() == 1, "and the lobby is open again")
 	await tap(KEY_ESCAPE)
@@ -160,8 +184,8 @@ func _run() -> void:
 	await until(func() -> bool: return main.net.found.size() > 0)
 	await frames(4)
 	await save("t_lobbies")
-	var entry: Array = main.menu._frame.get_children().filter(func(b: Node) -> bool: return b is Button and str(b.get_meta("key", "")).begins_with("lobby"))
-	check(entry.size() == 1, "the friend's lobby is listed")
+	var entry: Array = main.menu._frame.get_children().filter(func(b: Node) -> bool: return b is Button and b.get_meta("key", "") == "lobby %d" % other._uid)
+	check(entry.size() == 1, "the friend's lobby is listed: %d" % entry.size())
 	entry[0].grab_focus()
 	await tap(KEY_ENTER)
 	await frames(3)
@@ -189,6 +213,8 @@ func _run() -> void:
 	await tap(KEY_ESCAPE)
 	check(main.menu.page == "title", "Esc goes to the title")
 
+	await _by_controller()
+
 	# The name in settings
 	main.menu.show_settings(main.menu.show_title)
 	await frames(2)
@@ -200,3 +226,185 @@ func _run() -> void:
 	await save("t_settings")
 	print("%d failed" % failures)
 	quit(1 if failures else 0)
+
+
+## Everyone may choose again after a round, and the next one is flown with that.
+func _between_rounds(friend: Dictionary) -> void:
+	var heard := []
+	other.news.connect(func(events: Array) -> void: heard.append_array(events))
+	var duel: Duel = main.session.duel
+	duel.fighters[1].hull = 0.0
+	await until(func() -> bool: return main.menu.page == "pick", 6.0)
+	await frames(3)
+	check(main.menu.page == "pick" and duel.phase == Duel.Phase.BREAK and main.session.duel == duel, "after a round there is time to choose again: %s" % main.menu.page)
+	check(main.net.pick_left > 13.0 and main.net.pick_left <= 15.0 and main.stage.visible and not main.hud.visible, "for 15 seconds: %.1f" % main.net.pick_left)
+	check(at() == "ready", "Ready is one press away: %s" % at())
+	await until(func() -> bool: return other.picking())
+	check(other.picking() and heard.any(func(e: Dictionary) -> bool: return e.type == "break"), "the friend is told")
+	await save("t_break")
+	await tap(KEY_ESCAPE)
+	check(main.menu.page == "pause", "Esc opens the match menu, and the match is not called off")
+	other.update_me(friend, true)
+	await create_timer(0.3).timeout
+	check(main.menu.page == "pause", "which stays open while others choose")
+	await tap(KEY_ESCAPE)
+	check(main.menu.page == "pick" and main.net.picking(), "and Esc goes back to choosing")
+	main.menu._find_key("ship").grab_focus()
+	var before: String = main.settings.ship
+	await tap(KEY_RIGHT)
+	await frames(3)
+	friend = friend.duplicate()
+	friend.merge({"ship": "skua", "guns": ["scatter", "scatter"]}, true)
+	other.update_me(friend, false)
+	await press("READY")
+	await until(func() -> bool: return duel.phase == Duel.Phase.COUNTDOWN)
+	await frames(3)
+	check(duel.round_index == 1 and duel.score == ([1, 0] as Array[int]) and main.menu.page == "" and main.hud.visible and not main.stage.visible, "once both are ready the next round begins, and the score stays")
+	check(main.settings.ship != before and duel.fighters[0].stats.id == main.settings.ship and duel.fighters[1].stats.id == "skua" and duel.fighters[1].guns.size() == 2 and duel.fighters[1].guns[0] == "scatter", "with the new ships: %s and %s" % [duel.fighters[0].stats.id, duel.fighters[1].stats.id])
+	check(duel.fighters[1].hull == duel.fighters[1].stats.hull and main.session._models.size() == 2 and main.session.visible and not main.session.menu_open, "whole, and in view")
+	var rounds := heard.filter(func(e: Dictionary) -> bool: return e.type == "round")
+	check(rounds.size() == 1 and rounds[0].index == 1 and rounds[0].ships[0].ship == main.settings.ship, "the friend hears who flies what")
+	await save("t_round_two")
+	await until(func() -> bool: return duel.phase == Duel.Phase.FIGHT)
+	duel.fighters[0].hull = 0.0
+	await until(func() -> bool: return main.menu.page == "pick", 6.0)
+	main.net.pick_left = 0.2
+	await until(func() -> bool: return duel.phase == Duel.Phase.COUNTDOWN)
+	check(duel.round_index == 2 and duel.score == ([1, 1] as Array[int]), "or when the time is over")
+	await until(func() -> bool: return duel.phase == Duel.Phase.FIGHT)
+	duel.fighters[0].hull = 0.0
+	duel.fighters[1].hull = 0.0
+	await until(func() -> bool: return main.menu.page == "pick", 6.0)
+	check(duel.phase == Duel.Phase.BREAK, "a third time, and now the friend leaves")
+
+
+## All the multiplayer pages with nothing but a controller.
+func _by_controller() -> void:
+	await pad(JOY_BUTTON_DPAD_DOWN)
+	check(main.controls.using_pad, "a controller takes over")
+	main.menu.show_lobbies()
+	await frames(2)
+	await pad(JOY_BUTTON_A)
+	check(main.menu.page == "lobby" and at() == "size", "A creates a lobby: %s" % at())
+	await stick(JOY_AXIS_LEFT_X, 0.8)
+	await frames(3)
+	for value: float in [0.9, 1.0, 0.95, 0.7]:
+		await stick(JOY_AXIS_LEFT_X, value)
+	check(main.net.lobby.size == 2, "one push of the stick is one step: %d" % main.net.lobby.size)
+	await stick(JOY_AXIS_LEFT_X, 0.0)
+	await stick(JOY_AXIS_LEFT_X, -1.0)
+	await stick(JOY_AXIS_LEFT_X, 0.0)
+	check(main.net.lobby.size == 1, "and back: %d" % main.net.lobby.size)
+	main.net.configure("fill", "rookie")
+	await frames(3)
+	await save("t_lobby_pad")
+	await pad(JOY_BUTTON_RIGHT_SHOULDER)
+	check(at() == "start", "RB goes to the buttons: %s" % at())
+	var seen := [at()]
+	for i in 3:
+		await pad(JOY_BUTTON_DPAD_RIGHT)
+		seen.append(at())
+	check(seen == ["start", "ship", "switch", "leave"], "right goes through them: %s" % [seen])
+	# Everyone for themselves: no sides to switch
+	main.net.configure("mode", "solo")
+	await frames(3)
+	await save("t_lobby_solo")
+	check(main.net.lobby.size == 4 and at() == "leave", "eight seats, and the button is kept: %s" % at())
+	seen = []
+	for i in 3:
+		await pad(JOY_BUTTON_DPAD_RIGHT)
+		seen.append(at())
+	check(seen == ["start", "ship", "leave"], "without a button to switch: %s" % [seen])
+	main.net.configure("mode", "duel")
+	await frames(3)
+	check(main.net.lobby.size == 1, "a duel is one against one again")
+	await pad(JOY_BUTTON_LEFT_SHOULDER)
+	check(at() == "size", "LB goes back to the setting: %s" % at())
+	await pad(JOY_BUTTON_LEFT_SHOULDER)
+	check(at() == "leave", "and to the button: %s" % at())
+	await pad(JOY_BUTTON_DPAD_DOWN)
+	seen = [at()]
+	for i in 8:
+		if at() == "start":
+			break
+		await pad(JOY_BUTTON_DPAD_DOWN)
+		seen.append(at())
+	check(seen[-1] == "start" and "size" in seen and "password" in seen and "fill" in seen, "down goes round through every setting: %s" % [seen])
+	await pad(JOY_BUTTON_DPAD_UP)
+	check(at() == "password", "up is the last setting: %s" % at())
+	await pad(JOY_BUTTON_A)
+	await frames(3)
+	check(main.menu.page == "ask", "A asks for the password")
+	for button: JoyButton in [JOY_BUTTON_A, JOY_BUTTON_DPAD_RIGHT, JOY_BUTTON_A, JOY_BUTTON_DPAD_DOWN, JOY_BUTTON_A, JOY_BUTTON_A, JOY_BUTTON_X]:
+		await pad(button)
+	var line: LineEdit = main.menu._frame.find_children("*", "LineEdit", true, false)[0]
+	check(line.text == "QWS", "which can be picked key by key: %s" % line.text)
+	await save("t_keys")
+	await pad(JOY_BUTTON_START)
+	await frames(3)
+	check(main.menu.page == "lobby" and main.net._password == "QWS" and main.net.lobby.locked, "and set")
+	other.join("127.0.0.1", main.net.lobby.port, {"name": "Rex", "ship": "skua", "guns": ["pulse", "pulse"], "skin": "magma"}, "qws")
+	await until(func() -> bool: return other.in_lobby())
+	check(other.in_lobby(), "capitals do not matter to who types it")
+	await frames(3)
+	check(at() == "start", "and Start is next: %s" % at())
+	await pad(JOY_BUTTON_A)
+	await frames(3)
+	check(main.menu.page == "pick" and at() == "ship", "the match can be started")
+	await stick(JOY_AXIS_LEFT_X, 1.0)
+	var ship: String = main.settings.ship
+	await stick(JOY_AXIS_LEFT_X, 0.9)
+	check(main.settings.ship == ship, "one push is one ship")
+	await stick(JOY_AXIS_LEFT_X, 0.0)
+	await pad(JOY_BUTTON_DPAD_UP)
+	check(at() == "ready", "up is Ready: %s" % at())
+	await pad(JOY_BUTTON_A)
+	await frames(3)
+	check(not main.net.me().choosing, "which A presses")
+	await pad(JOY_BUTTON_B)
+	await pad(JOY_BUTTON_B)
+	await frames(3)
+	check(main.menu.page == "lobby", "B takes it back, and then calls it off: %s" % main.menu.page)
+	main.net.configure("wins", 1)
+	main.net.configure("fill", "empty")
+	main.net.configure("map", "random")
+	for n in 2:
+		main.net.start_match() if n == 0 else await pad(JOY_BUTTON_A)
+		await until(func() -> bool: return main.menu.page == "pick" and other.picking())
+		check(main.menu.page == "pick" and other.picking() and main.stage.visible, "A on RUN IT BACK gives everyone time to choose" if n else "a match with one round")
+		main.net.pick_left = 0.0
+		await until(func() -> bool: return main.session.running and main.session.duel.phase == Duel.Phase.FIGHT, 10.0)
+		check(main.session.duel.score == ([0, 0] as Array[int]) and main.session.duel.fighters.size() == 2, "it starts from nothing")
+		main.session.duel.fighters[1].hull = 0.0
+		await until(func() -> bool: return main.menu.page == "results", 8.0)
+		await frames(3)
+		check(root.gui_get_focus_owner() == main.menu._run_back, "at the end RUN IT BACK is one press away")
+	await save("t_run_back")
+	await pad(JOY_BUTTON_DPAD_DOWN)
+	await pad(JOY_BUTTON_A)
+	await frames(3)
+	check(main.menu.page == "lobby", "and BACK TO LOBBY below it: %s" % main.menu.page)
+	await pad(JOY_BUTTON_B)
+	await pad(JOY_BUTTON_DPAD_DOWN)
+	await pad(JOY_BUTTON_A)
+	await frames(2)
+	check(main.menu.page == "lobbies", "B leaves, after a question: %s" % main.menu.page)
+	other.host({"name": "Rex", "ship": "skua", "guns": ["pulse", "pulse"], "skin": "magma"})
+	await until(func() -> bool: return main.net.found.size() > 0)
+	await frames(4)
+	main.menu._find_key("create").grab_focus()
+	await pad(JOY_BUTTON_DPAD_DOWN)
+	await pad(JOY_BUTTON_DPAD_RIGHT)
+	check(at().begins_with("lobby"), "right goes to the lobbies found: %s" % at())
+	await pad(JOY_BUTTON_DPAD_LEFT)
+	check(at() == "create", "left goes back: %s" % at())
+	await pad(JOY_BUTTON_DPAD_RIGHT)
+	await pad(JOY_BUTTON_A)
+	await until(func() -> bool: return main.menu.page == "lobby")
+	check(main.menu.page == "lobby" and main.net.role == Net.Role.GUEST, "A joins")
+	await pad(JOY_BUTTON_LEFT_SHOULDER)
+	await save("t_guest_pad")
+	await pad(JOY_BUTTON_B)
+	check(main.menu.page == "lobbies", "B leaves it")
+	other.leave()
+	await tap(KEY_ESCAPE)

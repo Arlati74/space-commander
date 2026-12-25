@@ -39,8 +39,21 @@ var since_shot := 99.0
 func _init(ship_id: String, loadout: Array[String], side := 0, called := "") -> void:
 	team = side
 	title = called
+	refit(ship_id, loadout)
+
+
+## Puts the pilot in another ship, or the same one with other guns. Totals stay.
+func refit(ship_id: String, loadout: Array[String]) -> void:
+	var before := flight
 	stats = ShipStats.by_id(ship_id)
 	flight = FlightModel.new(stats)
+	if before: # until `reset`, it is where the old one was
+		flight.position = before.position
+		flight.rotation = before.rotation
+	guns.clear()
+	cooldowns.clear()
+	locked.clear()
+	gimbals.clear()
 	for slot in stats.gun_slots.size():
 		guns.append(loadout[slot % loadout.size()] if loadout else "pulse")
 		cooldowns.append(0.0)
