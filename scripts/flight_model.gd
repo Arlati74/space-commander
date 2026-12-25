@@ -86,3 +86,5 @@ func _step_thrust(input: ShipInput, dt: float) -> void:
 			acceleration[axis] = command[axis] * (high[axis] if command[axis] > 0.0 else -low[axis])
 		# Thrust can redirect momentum but cannot add speed past the limit.
 		velocity = (velocity + rotation * acceleration * dt).limit_length(maxf(old_speed, limit))
+		# Falling can, though. Above, the flight computer holds the ship up by itself.
+		velocity += Vector3.DOWN * stats.gravity * dt

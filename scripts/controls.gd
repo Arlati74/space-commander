@@ -29,8 +29,12 @@ const ACTIONS := [ ## id, name, opposite direction on the same stick
 ## Sticks turn the ship on a controller; on keyboard the mouse does.
 const TURN: Array[String] = ["pitch_up", "pitch_down", "yaw_left", "yaw_right"]
 const LOOK: Array[String] = ["look_left", "look_right", "look_up", "look_down"]
-## Both point the ship with the right stick; the left one moves it, and looks
-## around while "look" is held. In "standard" it also rolls, with the modifier.
+## The first two are the game's own: the right stick points the ship; the left one
+## moves it, and looks around while "look" is held. In "standard" it also rolls,
+## with the modifier. The others follow the defaults of the game they are named
+## after (Elite's "Control pad with yaw"), and what those have no button for, or
+## use for something this game lacks, is on the buttons left over. An id is saved
+## in the player's settings, so it must stay as it is.
 const LAYOUTS := {
 	"standard": {
 		"pitch_up": "axis:3-", "pitch_down": "axis:3+", "yaw_left": "axis:2-", "yaw_right": "axis:2+",
@@ -48,12 +52,47 @@ const LAYOUTS := {
 		"fire": "axis:5+", "boost": "axis:4+", "brake": "btn:7", "couple": "btn:8", "target": "btn:14",
 		"limit_up": "btn:11", "limit_down": "btn:12", "view": "btn:3", "reset": "btn:4", "help": "btn:13", "modifier": "",
 	},
+	"elite dangerous": {
+		"pitch_up": "axis:1-", "pitch_down": "axis:1+", "yaw_left": "axis:2-", "yaw_right": "axis:2+",
+		"roll_left": "axis:0-", "roll_right": "axis:0+", "forward": "btn:10", "back": "btn:9",
+		"left": "btn:13", "right": "btn:14", "up": "axis:3-", "down": "axis:3+",
+		"look": "btn:8", "look_left": "axis:2-", "look_right": "axis:2+", "look_up": "axis:3-", "look_down": "axis:3+",
+		"fire": "axis:5+", "boost": "btn:1", "brake": "btn:2", "couple": "btn:7", "target": "btn:3",
+		"limit_up": "btn:11", "limit_down": "btn:12", "view": "btn:0", "reset": "btn:4", "help": "m|btn:0", "modifier": "axis:4+",
+	},
+	"star citizen": { # strafing is LT + right stick there; here the stick also does it alone
+		"pitch_up": "axis:1-", "pitch_down": "axis:1+", "yaw_left": "axis:0-", "yaw_right": "axis:0+",
+		"roll_left": "m|axis:0-", "roll_right": "m|axis:0+", "forward": "btn:10", "back": "btn:9",
+		"left": "axis:2-", "right": "axis:2+", "up": "axis:3-", "down": "axis:3+",
+		"look": "btn:2", "look_left": "axis:2-", "look_right": "axis:2+", "look_up": "axis:3-", "look_down": "axis:3+",
+		"fire": "axis:5+", "boost": "btn:1", "brake": "btn:0", "couple": "m|btn:7", "target": "btn:3",
+		"limit_up": "btn:11", "limit_down": "btn:12", "view": "btn:14", "reset": "btn:4", "help": "btn:13", "modifier": "axis:4+",
+	},
 }
 const KEYBOARD := {
 	"roll_left": "key:81", "roll_right": "key:69", "forward": "key:87", "back": "key:83", "left": "key:65", "right": "key:68",
 	"up": "key:32", "down": "key:4194326", "fire": "mouse:1", "boost": "key:4194325", "brake": "key:88", "couple": "key:67", "target": "key:84",
 	"limit_up": "mouse:4", "limit_down": "mouse:5", "view": "key:86", "reset": "key:82", "help": "key:72", "look": "key:4194328",
+	"yaw_left": "", "yaw_right": "",
 }
+const KEY_LAYOUTS := {
+	"standard": KEYBOARD,
+	"elite dangerous": {
+		"roll_left": "", "roll_right": "", "forward": "key:87", "back": "key:83", "left": "key:81", "right": "key:69",
+		"up": "key:82", "down": "key:70", "fire": "mouse:1", "boost": "key:4194306", "brake": "key:88", "couple": "key:90", "target": "key:84",
+		"limit_up": "mouse:4", "limit_down": "mouse:5", "view": "key:86", "reset": "key:4194308", "help": "key:72", "look": "mouse:3",
+		"yaw_left": "key:65", "yaw_right": "key:68",
+	},
+	"star citizen": {
+		"roll_left": "key:81", "roll_right": "key:69", "forward": "key:87", "back": "key:83", "left": "key:65", "right": "key:68",
+		"up": "key:32", "down": "key:4194326", "fire": "mouse:1", "boost": "key:4194325", "brake": "key:88", "couple": "key:67", "target": "key:84",
+		"limit_up": "mouse:4", "limit_down": "mouse:5", "view": "key:4194335", "reset": "key:82", "help": "key:72", "look": "key:90",
+		"yaw_left": "", "yaw_right": "",
+	},
+}
+## In Elite the throttle stays where it is put, and moving the mouse sideways rolls.
+const ELITE := "elite dangerous"
+const CUSTOM := "custom"
 const XBOX := {"btn:0": "A", "btn:1": "B", "btn:2": "X", "btn:3": "Y", "btn:4": "VIEW", "btn:6": "MENU", "btn:7": "LS CLICK", "btn:8": "RS CLICK",
 	"btn:9": "LB", "btn:10": "RB", "btn:11": "D-PAD UP", "btn:12": "D-PAD DOWN", "btn:13": "D-PAD LEFT", "btn:14": "D-PAD RIGHT",
 	"axis:4+": "LT", "axis:5+": "RT", "axis:0-": "LS LEFT", "axis:0+": "LS RIGHT", "axis:1-": "LS UP", "axis:1+": "LS DOWN",
@@ -137,39 +176,48 @@ func rumble(weak: float, strong: float, seconds: float) -> void:
 		Input.start_joy_vibration(_device, weak, strong, seconds)
 
 
+## Two opposite actions on the keyboard alone, as -1..1.
+func keys(negative: String, positive: String) -> float:
+	return _strength.get(key_binding(positive), 0.0) - _strength.get(key_binding(negative), 0.0)
+
+
 # Names for hints -------------------------------------------------------------
 
-func hint(action: String) -> String:
-	return describe(pad_binding(action) if using_pad else key_binding(action))
+func hint(action: String, pad := using_pad) -> String:
+	return describe(pad_binding(action) if pad else key_binding(action))
 
 
 ## Opposite actions as one hint, such as "LS LEFT / RIGHT".
-func pair_hint(first: String, second: String) -> String:
-	var a := hint(first)
-	var b := hint(second)
+func pair_hint(first: String, second: String, pad := using_pad) -> String:
+	var a := hint(first, pad)
+	var b := hint(second, pad)
 	var words := a.rsplit(" ", true, 1)
 	if words.size() == 2 and b.begins_with(words[0] + " "):
 		return a + " / " + b.substr(words[0].length() + 1)
 	return a + " / " + b
 
 
-func turn_hint() -> String:
-	if not using_pad:
-		return "MOUSE"
+func turn_hint(pad := using_pad) -> String:
+	if not pad:
+		return "MOUSE UP / DOWN + " + pair_hint("yaw_left", "yaw_right", false) if settings.mouse_rolls else "MOUSE"
 	var pitch := pad_binding("pitch_up")
 	var yaw := pad_binding("yaw_left")
 	if pitch.begins_with("axis:1") and yaw.begins_with("axis:0"):
 		return "LEFT STICK"
 	if pitch.begins_with("axis:3") and yaw.begins_with("axis:2"):
 		return "RIGHT STICK"
-	return describe(pitch) + " / " + describe(yaw)
+	return pair_hint("pitch_up", "pitch_down", true) + " + " + pair_hint("yaw_left", "yaw_right", true)
 
 
-func look_hint() -> String:
-	if not using_pad:
-		return hint("look") + " + MOUSE"
+func roll_hint(pad := using_pad) -> String:
+	return "MOUSE LEFT / RIGHT" if settings.mouse_rolls and not pad else pair_hint("roll_left", "roll_right", pad)
+
+
+func look_hint(pad := using_pad) -> String:
+	if not pad:
+		return hint("look", false) + " + MOUSE"
 	var side := pad_binding("look_left")
-	return hint("look") + " + " + ("RIGHT STICK" if side.begins_with("axis:2") else "LEFT STICK" if side.begins_with("axis:0") else describe(side))
+	return hint("look", true) + " + " + ("RIGHT STICK" if side.begins_with("axis:2") else "LEFT STICK" if side.begins_with("axis:0") else describe(side))
 
 
 func describe(binding: String) -> String:
@@ -222,6 +270,64 @@ func bind(action: String, for_pad: bool, binding: String) -> void:
 func use_layout(id: String) -> void:
 	settings.pad_layout = id
 	settings.pad_binds = LAYOUTS[id].duplicate()
+
+
+# Presets -----------------------------------------------------------------------
+
+## Everything a preset sets on one device.
+static func preset_state(id: String, for_pad: bool) -> Dictionary:
+	if for_pad:
+		return {"binds": LAYOUTS[id], "set_throttle": id == ELITE}
+	return {"binds": KEY_LAYOUTS[id], "key_throttle": id == ELITE, "mouse_rolls": id == ELITE}
+
+
+func _state(for_pad: bool) -> Dictionary:
+	if for_pad:
+		return {"binds": settings.pad_binds, "set_throttle": settings.set_throttle}
+	return {"binds": settings.key_binds, "key_throttle": settings.key_throttle, "mouse_rolls": settings.mouse_rolls}
+
+
+## The preset the player's controls match, or "custom".
+func preset(for_pad: bool) -> String:
+	var now := _state(for_pad)
+	for id: String in LAYOUTS if for_pad else KEY_LAYOUTS:
+		if preset_state(id, for_pad) == now:
+			return id
+	return CUSTOM
+
+
+func use_preset(id: String, for_pad: bool) -> void:
+	_put_state(preset_state(id, for_pad), for_pad)
+	if for_pad:
+		settings.pad_layout = id
+
+
+## Goes to the next preset. Controls the player made themselves are kept, and
+## are one of the stops, so that looking at the presets loses nothing.
+func step_preset(way: int, for_pad: bool) -> void:
+	var now := preset(for_pad)
+	var own: Dictionary = settings.own_pad if for_pad else settings.own_keys
+	if now == CUSTOM:
+		own.merge(_state(for_pad).duplicate(true), true)
+	var ids: Array = (LAYOUTS if for_pad else KEY_LAYOUTS).keys()
+	if own:
+		ids.append(CUSTOM)
+	var next: String = ids[posmod(ids.find(now) + way, ids.size())]
+	if next != CUSTOM:
+		use_preset(next, for_pad)
+		return
+	_put_state(own, for_pad)
+	if for_pad:
+		settings.pad_layout = CUSTOM
+
+
+func _put_state(state: Dictionary, for_pad: bool) -> void:
+	release_all()
+	for key: String in state:
+		if key == "binds":
+			settings.set("pad_binds" if for_pad else "key_binds", state.binds.duplicate())
+		else:
+			settings.set(key, state[key])
 
 
 func _assign(binds: Dictionary, action: String, binding: String) -> void:

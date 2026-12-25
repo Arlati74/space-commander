@@ -291,7 +291,7 @@ func look_around(relative: Vector2) -> void:
 
 func toggle_coupled() -> void:
 	pilot.coupled = not pilot.coupled
-	_hud.toast("COUPLED: DRIFT IS CANCELLED" if pilot.coupled else "DECOUPLED: YOU KEEP DRIFTING")
+	_hud.toast(("COUPLED: THE SHIP HOLDS ITSELF UP" if land else "COUPLED: DRIFT IS CANCELLED") if pilot.coupled else "DECOUPLED: GRAVITY PULLS YOU DOWN" if land else "DECOUPLED: YOU KEEP DRIFTING")
 
 
 ## Turns to the enemy nearest the crosshair, or to the next one if that is

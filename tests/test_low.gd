@@ -137,6 +137,25 @@ func _run() -> void:
 	check(session.mine().is_alive() and session._effects._wrecks.is_empty(), "but the trigger does, and nothing is left lying about")
 	for n in 30:
 		await physics_frame
+	# Gravity, flown by the real controls with nobody touching them
+	var flown := session.fly
+	session.fly = Callable()
+	var ship := session.mine().flight
+	ship.position.y = 1100.0
+	ship.velocity = Vector3.ZERO
+	for n in 60:
+		await physics_frame
+	check(absf(ship.position.y - 1100.0) < 0.5, "coupled, the ship holds its height: %.1f m" % (ship.position.y - 1100.0))
+	main._command("couple")
+	for n in 60:
+		await physics_frame
+	await save("low_falling")
+	check(ship.position.y < 1090.0 and ship.velocity.y < -25.0, "decoupled, it falls: %.0f m, %.0f m/s" % [ship.position.y - 1100.0, ship.velocity.y])
+	main._command("couple")
+	for n in 90:
+		await physics_frame
+	check(ship.velocity.length() < 0.5, "and coupled again it catches itself")
+	session.fly = flown
 	main._pause()
 	await process_frame
 	await save("low_pause")

@@ -3,12 +3,13 @@ Space duels with six degrees of freedom. Godot 4.8, no plugins.
 
 - Duels against the AI, or 1v1 up to 4v4 over the local network or the internet, where friends join with a code
 - Free flight and race courses on seven space maps, from a relay station to a shattered dome city and a warship in six pieces
-- Low flying over endless canyons and mountains on five planets, with arches, wrecks and other things to fly through, and a score for close calls
+- Low flying over endless canyons and mountains on five planets, with arches, wrecks and other things to fly through, and a score for close calls. There is gravity, which coupled flight makes up for by itself
 - Races in low flying against friends or AIs: everyone earns points for daring, and whoever crashes or falls too far behind is out
 - The Death Star, also for low flying: endless trenches full of machines, with zones where turrets lock on and shoot
 - Atlantis, also for low flying: canals through a marble city full of moving machines, and glass tunnels along the bottom of the sea
 - Your pilot walks up and climbs aboard before a match (skip it with any button, or switch it off in settings)
 - Nine decals for each ship, in any three colors you like, and your own number on the hull
+- Controller, or keyboard and mouse, with presets that fly like Elite Dangerous or Star Citizen; every button can be changed
 - Two looks: low poly (the default) or realistic, switched on the title page or in settings
 
 **Just want to play?** [Download the launcher for Windows](https://github.com/Arlati74/space-commander/raw/download/SpaceCommanderLauncher.exe) and run it. It installs the game, updates it and starts it. The game alone is also there as a [zip](https://github.com/Arlati74/space-commander/raw/download/SpaceCommander.zip).
@@ -19,7 +20,7 @@ Rules (no nodes, so they can run on a server or in tests):
 - `flight_model.gd` flight; `ship_stats.gd` the three ships; `blaster.gd` the four guns
 - `fighter.gd` shield, hull, energy; `duel.gd` shots, damage, rounds; `ai_pilot.gd` the opponent
 - Guns are on gimbals: `duel.gd` GIMBAL_* sets how close to the nose a target must be
-- `controls.gd` bindings, layouts and which device is in use; `pilot.gd` turns them into ShipInput
+- `controls.gd` bindings, presets and which device is in use; `pilot.gd` turns them into ShipInput
 - `arena.gd` solid objects, gates and spawn points; `maps.gd` the maps in space, with `dome.gd` and `titan.gd` for the two big ones, made of `piece.gd` parts
 - `surface.gd` the endless land for low flying; `planets.gd` shape and colours of each planet
 - `features.gd` picks the obstacles there; `rock_features.gd` and `landmarks.gd` make them out of `solid.gd` parts; `low_run.gd` scores the flying
