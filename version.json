@@ -1,12 +1,10 @@
 {
-  "version": "0.19.2",
-  "url": "https://raw.githubusercontent.com/Arlati74/space-commander/61ca80952b5cb2694f88ca11fcd1d1c627e8492f/SpaceCommander.zip",
-  "size": 87074850,
-  "sha256": "4f71f6c11cb45e0490e561bad2f3a797758d086eeaed7fbf45f80f3487990344",
+  "version": "0.19.3",
+  "url": "https://raw.githubusercontent.com/Arlati74/space-commander/1961cbaabe9d19514edd6e069dce6fc1ba5f2e73/SpaceCommander.zip",
+  "size": 87074908,
+  "sha256": "964a20650b9c748c17385a608b088e59b92e21157b13b9d1cd3890d4d262a084",
   "notes": [
-    "The cockpit frame is slimmer and flows out of the hull on all three ships",
-    "Ships yaw a little slower, so rolling and pitching onto a target pays off more",
-    "Fixed the static noise as the pilot reaches the ladder"
+    "The top bars of the cockpit frame now come across at an angle"
   ],
   "launcher": {
     "version": "2.0",
@@ -15,6 +13,14 @@
     "sha256": "1e1e292091fc1556369089fae2ec97bf2d4d263f80fd9ff12d460fb7f243a7f7"
   },
   "history": [
+    {
+      "version": "0.19.2",
+      "notes": [
+        "The cockpit frame is slimmer and flows out of the hull on all three ships",
+        "Ships yaw a little slower, so rolling and pitching onto a target pays off more",
+        "Fixed the static noise as the pilot reaches the ladder"
+      ]
+    },
     {
       "version": "0.19.1",
       "notes": [
