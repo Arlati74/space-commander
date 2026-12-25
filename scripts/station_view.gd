@@ -12,6 +12,7 @@ const RUN := 48.0 ## metres of a zone drawn as one straight piece
 ## Corners with what the deck shaders need: UV in metres; UV2 is light and kind.
 class Deck extends Shape:
 	var more := PackedVector2Array()
+	var step := 1 ## of the chunk it belongs to
 	var layers := {} ## name -> another Deck, drawn with a material of its own
 	var suns := {} ## place -> how much sun reaches it, for a layer that is lit corner by corner
 
@@ -25,6 +26,7 @@ class Plating extends Job:
 	var deck := Deck.new()
 	var moving := {} ## Solid.Motion -> its Deck
 	var feet := {} ## Solid.Motion -> the foot its places count from
+	var more := {} ## kind -> places of small things drawn with two meshes
 
 
 class Guard: ## a turret and its zone as drawn
@@ -379,8 +381,13 @@ func _build(job: Job) -> void:
 	var sunny := PackedFloat32Array()
 	sunny.resize(N * N)
 	var skip := 1 if job.step == 1 else 2
+	if _always_sunny(job):
+		sunny.fill(1.0)
+		skip = N
 	for z in range(0, N, skip):
 		for x in range(0, N, skip):
+			if skip == N:
+				break
 			var y := ups[z * N + x]
 			var light := _sunlit(from, Vector3((x + 0.5) * C + (bends[z] + bends[z + 1]) * 0.5, y + 0.5, (z + 0.5) * C))
 			sunny[z * N + x] = light
@@ -443,6 +450,7 @@ func _build(job: Job) -> void:
 			if part.motion:
 				if not plating.moving.has(part.motion):
 					plating.moving[part.motion] = Deck.new()
+					plating.moving[part.motion].step = job.step
 					plating.feet[part.motion] = foot
 				into = plating.moving[part.motion]
 			elif part.glow < 0.5:
@@ -452,6 +460,11 @@ func _build(job: Job) -> void:
 		_trim(deck, job.chunk, ups, sunny, bends)
 	if job.step == 1:
 		_strew(plating, from, ups, sunny, bends, trench)
+
+
+## For looks that find out in the shader where the sun gets to.
+func _always_sunny(_job: Job) -> bool:
+	return false
 
 
 static func _column_is(ups: PackedFloat32Array, x: int, z0: int, tall: int, y: float) -> bool:

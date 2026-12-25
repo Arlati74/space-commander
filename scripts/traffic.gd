@@ -116,7 +116,7 @@ func lay(k: int, east: bool, avenue: bool) -> Array[Lane]:
 		for n in 2:
 			var up: float = heights.pop_at(rng.randi() % heights.size())
 			for side: float in [-1.0, 1.0]:
-				add.call(side * STREET, up, side * (-1.0 if not east else 1.0) * rng.randf_range(42, 68), rng.randf_range(78, 120), 66)
+				add.call(side * STREET, up, side * (-1.0 if not east else 1.0) * rng.randf_range(42, 68), rng.randf_range(78, 120), 34)
 	return out
 
 

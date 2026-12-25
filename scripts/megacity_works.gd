@@ -6,35 +6,35 @@ extends AtlantisWorks
 ## or high, and leaves the buses the way that Traffic.WAYS gives for it.
 
 const FREE: Array[Vector2] = [Vector2(48, 22), Vector2(100, 118)] ## left open on both sides of an avenue: metres aside, and up
-const CREAM := Color("d9cfb8")
-const TEAL := Color("2c6f78")
-const RUST := Color("b4502e")
-const CHROME := Color("aebcc6")
-const BRASS := Color("c79a4e")
-const COAL := Color("2b303c")
-const PINK := Color("ff4f9a")
-const CYAN := Color("3fe0ff")
-const AMBER := Color("ffb040")
-const LIME := Color("9dff6a")
-const SCARLET := Color("ff4a36")
-const VIOLET := Color("a878ff")
-const PEARL := Color("fff0d8")
-const NEON: Array[Array] = [[PINK, CYAN, AMBER], [AMBER, SCARLET, PEARL], [CYAN, LIME, PINK], [VIOLET, AMBER, CYAN]] ## of each quarter
+const CREAM := Color("fff0d2")
+const TEAL := Color("0f7f8a")
+const RUST := Color("e0432a")
+const CHROME := Color("e3ebf2")
+const BRASS := Color("f7a823")
+const COAL := Color("3b2a55")
+const PINK := Color("f2557f")
+const CYAN := Color("17b3b8")
+const AMBER := Color("ffb52e")
+const LIME := Color("86c440")
+const SCARLET := Color("f03a24")
+const VIOLET := Color("7d58c8")
+const PEARL := Color("fff3dc")
+const ACCENTS: Array[Array] = [[PINK, CYAN, AMBER], [AMBER, SCARLET, PEARL], [CYAN, LIME, PINK], [VIOLET, AMBER, CYAN]] ## of each quarter
 const CROWNS := 8
 const UPRIGHT := 16 ## first of the tall signs in the picture, see tools/make_signs.py
 const POSTERS := 24 ## and of the posters
 const FULL := 185.0 ## metres before and behind the middle of an avenue's block that may be built on
 const METALS: Array[Color] = [CHROME, BRASS]
 
-var neon: Array = [] ## the colours of this quarter
+var accents: Array = [] ## the bright colours of this quarter
 
 
 # Tools --------------------------------------------------------------------------------------------
 
 func _hue(n := -1) -> Color:
-	if neon.is_empty():
-		neon = NEON[(site.land as Megacity).quarter(site.at.x, site.at.z)]
-	return neon[(rng.randi() if n < 0 else n) % 3]
+	if accents.is_empty():
+		accents = ACCENTS[(site.land as Megacity).quarter(site.at.x, site.at.z)]
+	return accents[(rng.randi() if n < 0 else n) % 3]
 
 
 ## Does a round thing across an avenue leave the FREE places, low down and along the walls?
@@ -128,6 +128,14 @@ func _ship(at: Vector3, size: float, paint: Color, how: Solid.Motion = null, fla
 	if how:
 		for s in made:
 			s.moving(how)
+
+
+## Its pieces hide each other's ends.
+func _ring(middle: Vector3, radius: float, thick: float, color := GOLD, n := 12, level := false, how: Solid.Motion = null, glow := 0.0) -> void:
+	var from := parts.size()
+	super(middle, radius, thick, color, n, level, how, glow)
+	for k in range(from, parts.size()):
+		parts[k].buried = 3
 
 
 # In the avenues -----------------------------------------------------------------------------------------
@@ -310,8 +318,6 @@ func _airships() -> void:
 			face.basis = _turn(f) * Basis(Vector3.UP, k * PI * 0.5)
 			face.rough = 10.0 + rng.randi() % UPRIGHT
 			_pipe(Vector3(x + k * 25.0, up, f - 40.0), Vector3(x + k * 25.0, up, f - 30.0), 4, CHROME).moving(how)
-		var beam := _pipe(Vector3(x, up - 30.0, f - 14.0), Vector3(x - side * 30.0, 2, f - 30.0), 3, PEARL, 0.0, 22).soft().moving(how) # its searchlight
-		beam.rough = 5.0
 		_pylon(x, f, 74, 7, tone) if clear(x, 22, 8) else _pylon(0, f, 74, 7, tone)
 
 
@@ -784,11 +790,32 @@ func _cocktail() -> void:
 		_ring(Vector3(0, 84.0 + k * 16.0, 0), 11, 1.4, other, 10, true, _slide(0, 8, 0, 1.4, k * 0.8), 1.0)
 
 
+## A stadium, with a match on.
+func _stadium() -> void:
+	const N := 28
+	var wide := 116.0
+	var deep := 88.0
+	_disc(0, -4, 3, 0, 60, Color("5fa046"))
+	for k in N:
+		var a := TAU * k / N
+		var b := TAU * (k + 1) / N
+		for tier: Array in [[0.70, 8.0, 9.0, MegacityWorks.SCARLET], [0.84, 20.0, 9.0, MegacityWorks.CREAM], [0.98, 33.0, 9.0, MegacityWorks.SCARLET], [1.06, 44.0, 6.0, MegacityWorks.CREAM]]:
+			_pipe(Vector3(cos(a) * wide * tier[0], tier[1], sin(a) * deep * tier[0]), Vector3(cos(b) * wide * tier[0], tier[1], sin(b) * deep * tier[0]), tier[2], tier[3]).with_buried(3).sides = 6
+		if k % 2 == 0:
+			_pipe(Vector3(cos(a) * wide * 1.12, -4, sin(a) * deep * 1.12), Vector3(cos(a) * wide * 1.08, 46, sin(a) * deep * 1.08), 3, CREAM).with_buried(3)
+	for k in 4: # lamps for the evening
+		var a := TAU * (k + 0.5) / 4.0
+		var at := Vector3(cos(a) * wide * 1.16, 0, sin(a) * deep * 1.16)
+		_pipe(at + Vector3(0, -4, 0), at + Vector3(0, 92, 0), 2.4, CHROME, 0.0, 1.6)
+		var board := _box(at.x, 98, at.z, Vector3(13, 7, 1.6), PEARL, 1.0)
+		board.basis = _turn(at.z) * Basis(Vector3.UP, PI * 0.5 - a)
+
+
 # On roofs -----------------------------------------------------------------------------------------------------
 
 ## What a building ends in. Up is counted from its roof, which is square and `half` metres to each side.
-func crown(kind: int, half: float, height: float) -> void:
-	var tone: Color = neon[rng.randi() % 3]
+func crown(kind: int, half: float) -> void:
+	var tone: Color = accents[rng.randi() % 3]
 	var paint: Color = [CREAM, CHROME, TEAL, BRASS][rng.randi() % 4]
 	var r := minf(half, 34.0)
 	match kind:
@@ -845,20 +872,26 @@ func crown(kind: int, half: float, height: float) -> void:
 				_pipe(Vector3(cos(a) * r * 0.62, 4, sin(a) * r * 0.62), Vector3(cos(a) * r * 0.62, 36, sin(a) * r * 0.62), 1.8, paint)
 			_disc(0, 36, 41, 0, r * 0.75, paint)
 			_disc(0, 41, 62, 0, r * 0.5, CHROME, 2)
-	if height > 420.0: # searchlights
-		for side: float in [-1.0, 1.0]:
-			var how := _swing(Vector3(side * r * 0.6, 4, 0), Vector3(0, 0.2, 1).normalized(), 0.35, 0.4, rng.randf() * TAU)
-			var beam := _pipe(Vector3(side * r * 0.6, 4, 0), Vector3(side * 90.0, 330, 30), 2.5, PEARL, 0.0, 26).soft().moving(how)
-			beam.rough = 5.0
 
 
 ## A tower that is round, in drums that get smaller, with rounded ledges.
 func round_tower(radius: float, busy: float) -> void:
 	var r := radius
 	var up := -2.0
-	var tone: Color = neon[rng.randi() % 3]
+	var tone: Color = accents[rng.randi() % 3]
 	var paint: Color = [CREAM, CREAM.darkened(0.25), TEAL.lerp(CREAM, 0.35), RUST.lerp(CREAM, 0.4)][rng.randi() % 4]
 	var most := lerpf(170.0, 330.0, busy)
+	if rng.randf() < 0.55: # one smooth column of glass under a dome
+		r *= 0.84
+		var column := _disc(0, up, up + most * 0.92, 0, r, [Color("3f9fa0"), Color("8f7fc0"), Color("4f93b0")][rng.randi() % 3])
+		column.sides = 24
+		column.rough = 5.0
+		_disc(0, up, 16, 0, r + 5.0, CREAM, r + 3.0).sides = 20
+		_disc(0, up + most * 0.92 - 4.0, up + most * 0.92, 0, r + 1.4, CREAM).sides = 24
+		var cap := Solid.ball(_spot(0, up + most * 0.92, 0), r).painted(CHROME)
+		cap.sides = 24
+		parts.append(cap)
+		return
 	for n in 4:
 		var tall: float = most * [0.44, 0.28, 0.17, 0.11][n]
 		var s := _disc(0, up, up + tall, 0, r, paint)

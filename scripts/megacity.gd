@@ -1,6 +1,6 @@
 class_name Megacity
 extends Station
-## An endless city at night, on the bent grid of the battle station: grand avenues where
+## An endless city in the evening sun, on the bent grid of the battle station: grand avenues where
 ## that has trenches, streets along the edges of chunks, and between them parcels of land with
 ## stepped towers, dark alleys and squares. Everything starts from the street at height 0.
 
@@ -154,7 +154,7 @@ func bustle(u: float, z: float) -> float:
 	return clampf(0.5 + _ranges.get_noise_2d(u * 1.6, z * 1.6) * 0.95, 0.0, 1.0)
 
 
-## Which quarter this is, 0 to 3: each has its own paint and neon.
+## Which quarter this is, 0 to 3: each has its own paint and accents.
 func quarter(u: float, z: float) -> int:
 	return clampi(int(2.0 + _width.get_noise_2d(u * 0.8 + 900.0, z * 0.8) * 3.4), 0, 3)
 
@@ -397,7 +397,7 @@ func _crown(b: Building) -> Obstacle:
 	works.rng = RandomNumberGenerator.new()
 	works.rng.seed = b.dice
 	works.site = _site((b.x + b.w * 0.5) * CELL, b.height(b.x + b.w / 2, b.z + b.d / 2), (b.z + b.d * 0.5) * CELL)
-	works.neon = MegacityWorks.NEON[quarter(works.site.at.x, works.site.at.z)]
+	works.accents = MegacityWorks.ACCENTS[quarter(works.site.at.x, works.site.at.z)]
 	if b.form == DRUM:
 		works.round_tower(minf(b.w, b.d) * CELL * 0.5 - 14.0, bustle((b.x + b.w * 0.5) * CELL, (b.z + b.d * 0.5) * CELL))
 	elif b.form != TWIN:
@@ -409,7 +409,7 @@ func _crown(b: Building) -> Obstacle:
 			room = CELL * 0.5
 		elif b.form == SLAB:
 			room = CELL * 0.5 * maxi(mini(b.w, b.d) - 4, 1)
-		works.crown(b.crown, maxf(room, CELL * 0.5), b.top())
+		works.crown(b.crown, maxf(room, CELL * 0.5))
 	if works.parts.is_empty():
 		return null
 	var o := Features.finish("", works.site.at, works.parts)

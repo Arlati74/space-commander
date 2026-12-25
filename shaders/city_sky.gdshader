@@ -1,79 +1,70 @@
 shader_type spatial;
 render_mode unshaded, cull_disabled, fog_disabled, depth_draw_never;
-// Night over the megacity: a glow that rises from the streets, clouds lit from below, a great
-// moon, searchlights, and at the edge of the world more towers.
-uniform vec3 horizon : source_color;
-uniform vec3 zenith : source_color;
-uniform vec3 moon : source_color;
-uniform vec3 sun; // towards the moon
+// Evening over the megacity: clouds that catch the sun, mountains, and before them more towers.
+#include "res://shaders/city_air.gdshaderinc"
 uniform sampler2D noise : repeat_enable, filter_linear_mipmap;
 uniform float fine = 0.0; // 1 in the realistic style
-varying vec3 way;
+varying vec3 dir;
 
 void vertex() {
-	way = VERTEX;
+	dir = VERTEX;
 }
 
 float roll(vec2 p) {
 	return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5);
 }
 
-float smooth_noise(vec2 p) {
-	vec2 i = floor(p);
-	vec2 f = fract(p);
-	f = f * f * (3.0 - 2.0 * f);
-	return mix(mix(roll(i), roll(i + vec2(1, 0)), f.x), mix(roll(i + vec2(0, 1)), roll(i + vec2(1, 1)), f.x), f.y);
+float hills(float x) {
+	return 0.040 + 0.030 * sin(x * 7.0) * sin(x * 3.0 + 1.0) + 0.020 * abs(sin(x * 19.0 + 2.0)) + 0.008 * abs(sin(x * 53.0)) + 0.004 * sin(x * 131.0);
 }
 
 void fragment() {
-	vec3 d = normalize(way);
+	vec3 d = normalize(dir);
 	float up = max(d.y, 0.0);
-	float round_ = atan(d.x, d.z) / TAU + 0.5;
-	vec3 color = mix(horizon, zenith, smoothstep(0.0, 0.42, up));
-	color += horizon * vec3(1.25, 0.65, 0.35) * exp(-up * 13.0) * 0.8;
-	// Stars, few of them in all this light
-	vec3 p = d * 110.0;
-	vec3 cell = floor(p);
-	float r = roll(cell.xy + cell.z * 17.3);
-	color += vec3(0.9, 0.95, 1.0) * smoothstep(0.12, 0.02, length(fract(p) - 0.5)) * step(0.965, r) * smoothstep(0.12, 0.5, up) * (r - 0.94) * 14.0;
-	// The moon
+	vec3 color = evening(d);
 	float near = dot(d, sun);
-	float size = 0.99700;
-	vec3 side = normalize(cross(sun, vec3(0.0, 1.0, 0.0)));
-	vec2 disc = vec2(dot(d, side), dot(d, cross(side, sun))) / sqrt(1.0 - size * size);
-	float seas = smooth_noise(disc * 2.6 + 4.0) * 0.6 + smooth_noise(disc * 6.0) * 0.4;
-	float edge = max(fwidth(near) * 1.5, 0.00002);
-	color += moon * (pow(max(near, 0.0), 220.0) * 0.30 + pow(max(near, 0.0), 14.0) * 0.10);
-	color = mix(color, moon * (1.12 - 0.42 * mix(step(0.52, seas), smoothstep(0.35, 0.7, seas), fine)), smoothstep(size - edge, size + edge, near));
-	// Clouds, brightest where the city is below them
-	vec2 sheet = d.xz / (up + 0.10);
-	float puff = fine > 0.5 ? texture(noise, sheet * 0.055 + TIME * 0.0006).r * 0.6 + texture(noise, sheet * 0.17 - TIME * 0.0009).g * 0.4 : smooth_noise(sheet * 0.75 + TIME * 0.006) * 0.62 + smooth_noise(sheet * 1.9) * 0.38;
-	float cloud = fine > 0.5 ? smoothstep(0.50, 0.74, puff) : 0.5 * step(0.55, puff) + 0.5 * step(0.66, puff);
-	color = mix(color, mix(horizon * vec3(1.35, 0.95, 0.95), zenith * 1.9 + moon * 0.05, smoothstep(0.05, 0.5, up)), cloud * smoothstep(0.02, 0.14, up) * 0.62);
-	// Searchlights that play over the clouds
-	for (int n = 0; n < 6; n++) {
-		float k = float(n);
-		float from = fract(0.13 + k * 0.171);
-		float lean = sin(TIME * (0.13 + 0.03 * k) + k * 2.1) * 0.55;
-		float off = fract(round_ - from + 0.5) - 0.5;
-		float away = abs(off * TAU - lean * up) / (0.010 + up * 0.030);
-		color += vec3(0.55, 0.65, 0.85) * (1.0 - smoothstep(0.2, 1.0, away)) * (1.0 - smoothstep(0.1, 0.75, up)) * 0.20;
+	color = mix(color, vec3(1.0, 0.96, 0.84) * (1.0 + 2.0 * fine), smoothstep(0.99925, 0.99940, near));
+	float turn = atan(d.x, d.z);
+	if (d.y > 0.02) {
+		// Two sheets of clouds, flat below and heaped above
+		vec2 at = d.xz / (d.y + 0.16);
+		vec4 a = textureLod(noise, at * 0.052 + TIME * 0.00035, fine > 0.5 ? 1.0 : 3.5);
+		vec4 b = textureLod(noise, at * 0.21 + 0.3 - TIME * 0.0004, fine > 0.5 ? 1.0 : 3.0);
+		vec2 toward = normalize(sun.xz) * 0.013;
+		float puff = a.r * 0.70 + b.g * 0.30;
+		float beyond = textureLod(noise, at * 0.052 + toward + TIME * 0.00035, 1.0).r * 0.70 + b.g * 0.30;
+		vec3 bright = mix(vec3(1.0, 0.80, 0.62), vec3(1.0, 0.93, 0.84), smoothstep(0.1, 0.6, up));
+		vec3 dark = mix(vec3(0.86, 0.46, 0.42), vec3(0.50, 0.42, 0.66), smoothstep(0.06, 0.45, up));
+		float shown = smoothstep(0.03, 0.12, d.y);
+		if (fine > 0.5) {
+			float c = smoothstep(0.50, 0.70, puff);
+			color = mix(color, mix(bright, dark, clamp((beyond - puff) * 9.0 + puff * 0.9 - 0.20, 0.0, 1.0)), c * shown * 0.85);
+		} else {
+			puff = mix(puff, a.r, 0.6);
+			color = mix(color, mix(color, dark, 0.60), smoothstep(0.545, 0.550, puff) * shown);
+			color = mix(color, bright, smoothstep(0.585, 0.590, puff) * shown * 0.85);
+		}
+	}
+	// Mountains, lit from the side of the sun
+	float line = hills(turn);
+	if (d.y < line) {
+		float slope = (hills(turn + 0.012) - hills(turn - 0.012)) * 40.0;
+		float ridge = sin(turn * 90.0 + d.y * 260.0) * 0.18;
+		vec3 rock = mix(vec3(0.46, 0.34, 0.52), vec3(0.93, 0.52, 0.32), smoothstep(-0.5, 0.5, slope * sign(sun.x) + ridge));
+		color = mix(mix(rock, horizon, 0.38), horizon, exp(-up * 34.0) * 0.8);
 	}
 	// Towers beyond the towers
-	for (int row = 0; row < 3; row++) {
+	for (int row = 0; row < 2; row++) {
 		float k = float(row);
-		float count = 190.0 + 90.0 * (2.0 - k);
-		float x = round_ * count + k * 0.37;
+		float x = turn * (46.0 - 14.0 * k) + k * 0.37;
 		float which = floor(x);
 		float in_x = abs(fract(x) - 0.5) * 2.0;
-		float tall = (0.030 + 0.115 * pow(roll(vec2(which, k + 1.0)), 3.0)) * (1.15 - k * 0.22);
+		float tall = (0.022 + 0.085 * pow(roll(vec2(which, k + 1.0)), 3.0)) * (1.10 - k * 0.2);
 		tall *= in_x < 0.35 ? 1.0 : in_x < 0.65 ? 0.82 : in_x < 0.92 ? 0.6 : 0.35;
 		if (d.y < tall) {
-			vec3 wall = mix(horizon * vec3(1.15, 0.8, 0.8), zenith * 0.8, 0.30 + 0.22 * k);
-			vec2 panes = vec2(round_ * count * 9.0, d.y * 520.0);
-			float lit = step(0.72, roll(floor(panes) + k)) * step(abs(fract(panes.x) - 0.5), 0.3) * step(abs(fract(panes.y) - 0.5), 0.3);
-			wall += mix(vec3(1.0, 0.65, 0.3), vec3(0.5, 0.8, 1.0), step(0.8, roll(vec2(which, 3.0)))) * lit * (0.20 + 0.16 * k);
-			color = mix(wall, horizon * 1.1, exp(-max(d.y, 0.0) * 42.0) * 0.75);
+			vec3 wall = mix(vec3(0.55, 0.42, 0.62), vec3(0.88, 0.58, 0.48), roll(vec2(which, 9.0)));
+			wall *= fract(x) > 0.5 == sun.x > 0.0 ? 1.12 : 0.88;
+			color = mix(mix(wall, horizon, 0.62 - 0.16 * k), horizon, exp(-up * 40.0) * 0.85);
 		}
 	}
 	ALBEDO = color;

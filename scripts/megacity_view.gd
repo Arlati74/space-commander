@@ -1,18 +1,20 @@
 class_name MegacityView
 extends StationView
-## Draws the megacity: towers with lit windows, signs, wet streets, and all their traffic. Close
-## by, cars are drawn one by one; their places are worked out a few times a second on another
-## thread and the shader moves them on from there. Farther off they are beads of light.
+## Draws the megacity: towers in the evening sun, boulevards, rivers, parks, and all the
+## traffic. The places of cars are worked out a few times a second on another thread and the
+## shader moves them on from there. See CityShade for the shadows.
 
 const CITY := {true: "res://shaders/real_megacity.gdshader", false: "res://shaders/megacity.gdshader"}
-const CARS_SEEN := 1050.0 ## metres to the farthest car drawn as one
+const CARS_SEEN := 700.0 ## metres to the farthest car drawn as one
 const CARS_FINE := 330.0 ## and to the farthest drawn with everything on it
 const CARS_EVERY := 0.2 ## seconds between new places for them
 const MANY := 420 ## cars of one kind at most
-const WALLS := [ ## paint of each quarter's houses
-	["a58f86", "7d6f86", "8d5a62", "5a6076"], ["c2ab84", "a8875c", "8a7a66", "cabfa4"],
-	["6b8791", "8fa3a5", "4e6a78", "a9a08e"], ["77668f", "a3868f", "5d5578", "8b8298"]]
-
+const SHADED := 5.5 ## chunks that have their own map of shadows
+const TURN := 5760.0 ## metres after which the map of shadows repeats
+const WALLS := [ ## paint of each quarter's houses: sandstone, seaside, brick and violet
+	["ecc088", "f6dcae", "dfa673", "d08a66"], ["f6e2bc", "9fcfc2", "f0c49c", "84b9b4"],
+	["d9896a", "f1cb9a", "c27a64", "f5deb4"], ["b9a8d0", "f2cda2", "d9a8b4", "a3a6cc"]]
+const LEAVES := [Color("5fa046"), Color("7fb04a"), Color("3f8a4c")]
 
 class Batch: ## where cars are, worked out on another thread
 	var base: Vector3 ## whole-world metres that they count from
@@ -26,9 +28,10 @@ class Fleet:
 	var trim: MultiMeshInstance3D
 
 var _city: Megacity
-var _layers := {}
+var _shade: CityShade
 var _traffic: Traffic ## for the other thread alone
 var _fleets: Array[Fleet] = []
+var _far_bits := {} ## plainer ones, for chunks farther off
 var _batch: Batch ## being worked out
 var _shown: Batch
 
@@ -42,22 +45,17 @@ func _init(land: Surface) -> void:
 func _dress_up() -> void:
 	_looks_toward_sun = PackedFloat32Array([24, 60, 120, 220, 380])
 	var tones := PackedColorArray()
-	for quarter in MegacityWorks.NEON:
+	for quarter in MegacityWorks.ACCENTS:
 		for tone: Color in quarter:
 			tones.append(tone)
-	var values := {"signs": load("res://art/signs.png"), "neon": tones}
+	var values := _air()
+	values.merge({"signs": load("res://art/signs.png"), "accents": tones, "shade_map": _shade.map})
 	if Style.realistic:
-		values.merge({"noise": Style.texture("noise"), "stone": Style.texture("rock"), "plate": Style.texture("hull")})
-	else:
-		values.merge({"sun": _sun, "sun_light": Color(_look.light), "sky_light": Color(_look.shade)})
+		values.merge({"noise": Style.texture("noise"), "stone": Style.texture("rock")})
 	_ground_material = _material(load(CITY[Style.realistic]), values)
-	_layers = {
-		"glass": _material(load("res://shaders/tunnel.gdshader"), {"tint": Color("9fd8ff"), "pane": Vector2(16, 12)}),
-		"beam": _material(load("res://shaders/city_beam.gdshader")),
-		"streaks": _material(load("res://shaders/city_streaks.gdshader")),
-	}
-	for kind: String in ["tank", "vents", "mast", "skylight", "garden", "lamp", "tree", "kiosk"]:
+	for kind: String in ["tank", "vents", "mast", "skylight", "garden", "lamp", "tree", "palm", "kiosk", "boat"]:
 		_bits[kind] = _bit(kind)
+		_far_bits[kind] = _bit(kind, 2)
 	for n in Traffic.LONG.size() * 2: # the second half are plainer, for farther off
 		var fleet := Fleet.new()
 		var meshes := _car(n) if n < Traffic.LONG.size() else _far_car(n - Traffic.LONG.size())
@@ -66,39 +64,78 @@ func _dress_up() -> void:
 		_fleets.append(fleet)
 
 
-func _add_sky() -> void:
+## What the shaders of the city and its sky share.
+func _air() -> Dictionary:
 	var real: Dictionary = _look.real
 	var horizon := Color(real.air[1] if Style.realistic else _look.horizon)
-	var zenith := Color(real.air[0] if Style.realistic else _look.zenith)
-	_sun = Vector3(_sun.x, 0.42, _sun.z).normalized() # the moon stands low
+	return {"sun": _sun, "sun_light": Color(real.sun if Style.realistic else _look.light), "sky_light": Color(real.ambient if Style.realistic else _look.shade),
+		"bounce": Color("a07a72"), "horizon": horizon, "middle": Color("eab4a0") if Style.realistic else Color("fba68a"), "zenith": Color(real.air[0] if Style.realistic else _look.zenith)}
+
+
+func _add_sky() -> void:
+	_shade = CityShade.new(_city, 1.0 if _land.dice % 2 else -1.0)
+	_sun = _shade.toward
+	var air := _air()
 	environment.background_mode = Environment.BG_COLOR
-	environment.background_color = horizon
+	environment.background_color = air.horizon
 	environment.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	environment.ambient_light_color = Color(real.ambient)
-	environment.ambient_light_energy = 0.55
-	environment.fog_enabled = true
+	environment.ambient_light_color = air.sky_light
+	environment.ambient_light_energy = 0.8
+	environment.fog_enabled = true # for ships; the city works out its own
 	environment.fog_mode = Environment.FOG_MODE_DEPTH
-	environment.fog_light_color = horizon.lerp(zenith, 0.25)
+	environment.fog_light_color = air.horizon
 	environment.fog_density = 1.0
 	environment.fog_sky_affect = 0.0
-	environment.fog_depth_begin = 250.0
+	environment.fog_depth_begin = 700.0
 	environment.fog_depth_end = (EDGE - 1.2) * SIDE
 	environment.fog_depth_curve = 1.0
-	_add_sun(_sun, Color(_look.light))
-	var air := {"horizon": horizon, "zenith": zenith, "moon": Color(_look.moon), "sun": _sun, "fine": float(Style.realistic)}
+	_add_sun(_sun, air.sun_light)
 	if Style.realistic:
 		var mirrored := ProceduralSkyMaterial.new()
-		mirrored.sky_top_color = zenith * 1.5
-		mirrored.sky_horizon_color = horizon
-		mirrored.ground_horizon_color = horizon
-		mirrored.ground_bottom_color = Color("3a2030")
+		mirrored.sky_top_color = air.zenith
+		mirrored.sky_horizon_color = air.horizon
+		mirrored.ground_horizon_color = air.horizon
+		mirrored.ground_bottom_color = air.bounce
 		_reflect(mirrored)
-		_soften(0.9, 320.0)
-		air["noise"] = Style.texture("noise")
+		_soften(1.5, 320.0)
+	air.merge({"noise": Style.texture("noise"), "fine": float(Style.realistic)})
 	var dome := SphereMesh.new()
 	dome.radius = 10500.0
 	dome.height = 21000.0
 	_show_sky(dome, _material(load("res://shaders/city_sky.gdshader"), air))
+	var paint := _cruiser_paint()
+	for n in 3: # visitors from far away
+		var ship := _show(_visitor(), paint, _far)
+		var turn := [0.55, 2.7, -1.2][n] as float
+		ship.position = Vector3(sin(turn), [0.30, 0.42, 0.24][n], cos(turn)).normalized() * [5200.0, 6400.0, 7600.0][n]
+		ship.rotation = Vector3([0.16, -0.12, 0.1][n], n, [0.1, 0.14, -0.12][n])
+
+
+## A flying saucer 900 m wide, in the light of the same sun.
+func _visitor() -> ArrayMesh:
+	const N := 40
+	var line := [[20.0, 150.0, "f4e2c4"], [90.0, 140.0, "8f86a8"], [150.0, 95.0, "e9cfa8"], [330.0, 48.0, "cdb7ae"], [430.0, 14.0, "ff7fa6"], [450.0, 0.0, "ff7fa6"], [420.0, -14.0, "a58fa6"], [230.0, -70.0, "8a7898"], [150.0, -74.0, "ffd48a"], [90.0, -96.0, "6d5f86"], [0.0, -100.0, "6d5f86"]]
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var air := Color("e9c3b4")
+	for ring in line.size() - 1:
+		for k in N:
+			var at := func(r: Array, turn: int) -> Vector3:
+				return Vector3(cos(TAU * turn / N) * r[0], r[1], sin(TAU * turn / N) * r[0])
+			var a: Vector3 = at.call(line[ring], k)
+			var b: Vector3 = at.call(line[ring], k + 1)
+			var c: Vector3 = at.call(line[ring + 1], k + 1)
+			var d: Vector3 = at.call(line[ring + 1], k)
+			var out := (c - a).cross(b - d).normalized()
+			var tone := Color(line[ring][2])
+			if ring != 3 and ring != 4 and ring != 7:
+				tone = tone.darkened(0.42 * (1.0 - clampf(out.dot(_sun) * 0.9 + 0.45, 0.0, 1.0)))
+			if ring == 2 and k % 5 == 0:
+				tone = tone.darkened(0.25)
+			st.set_color(tone.lerp(air, 0.30))
+			for p: Vector3 in [a, b, c, a, c, d]:
+				st.add_vertex(p)
+	return st.commit()
 
 
 # Traffic ---------------------------------------------------------------------------------------------
@@ -126,6 +163,8 @@ func _time() -> float:
 
 func follow(eye: Vector3, velocity: Vector3) -> void:
 	super(eye, velocity)
+	_shade.follow(_middle)
+	_place_shade()
 	_drive(eye, velocity)
 
 
@@ -167,12 +206,22 @@ func _take_batch() -> void:
 
 func fill(eye: Vector3) -> void:
 	super(eye)
+	_shade.follow(_middle, true)
+	_place_shade()
 	_drive(eye, Vector3.ZERO, true)
 
 
+func _place_shade() -> void:
+	var off := _city.shift()
+	_ground_material.set_shader_parameter("shift", Vector2(fposmod(off.x, TURN), fposmod(off.z, TURN)))
+
+
 func _notification(what: int) -> void:
-	if what == NOTIFICATION_PREDELETE and _batch:
-		WorkerThreadPool.wait_for_task_completion(_batch.task)
+	if what == NOTIFICATION_PREDELETE:
+		if _batch:
+			WorkerThreadPool.wait_for_task_completion(_batch.task)
+		if _shade:
+			_shade.finish()
 
 
 ## On another thread.
@@ -362,25 +411,30 @@ func _port_mesh() -> ArrayMesh:
 
 func _place_extras(job: Job, piece: MeshInstance3D) -> void:
 	super(job, piece)
-	var plating := job as Plating
-	for name: String in plating.deck.layers:
-		_show(_deck_mesh(plating.deck.layers[name]), _layers[name], piece)
-	for m: Mover in _movers.get(job.chunk, []):
-		var deck: Deck = plating.moving.get(m.motion)
-		if deck:
-			for name: String in deck.layers:
-				var node := _show(_deck_mesh(deck.layers[name]), _layers[name], m.node)
-				node.extra_cull_margin = 260.0
+	_plants.erase(job.chunk)
+	piece.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	for node in piece.get_children():
+		if node is MeshInstance3D:
+			node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var places: Dictionary = (job as Plating).more
+	for kind: String in places:
+		_crowd(piece, job.chunk, places[kind], _bits[kind], _far_bits[kind], _ground_material, 1500.0)
 
 
 # On other threads: nothing here may touch nodes ------------------------------------------------------
 
 func _build(job: Job) -> void:
-	super(job)
 	var plating := job as Plating
+	plating.deck.step = job.step
+	super(job)
+	plating.more = job.scenery
+	job.scenery = {} # drawn with two meshes for each kind
 	if job.step < 4:
 		_decorate(plating)
-	_far_traffic(plating)
+
+
+func _always_sunny(job: Job) -> bool:
+	return job.step == 1
 
 
 ## Which house a cell belongs to, or null.
@@ -408,23 +462,47 @@ func _top_face(deck: Deck, chunk: Vector2i, bends: PackedFloat32Array, x0: int, 
 	var d := Vector3(x0 * C + bends[z1], y, z1 * C)
 	var uv0 := Vector2(x0 * C, z0 * C)
 	var uv1 := Vector2(x1 * C, z1 * C)
+	var ix := chunk.x * N + x0
+	var iz := chunk.y * N + z0
 	if y > 1.0:
-		var tone := Color(_mix[1], sun)
-		_quad(deck, a, b, c, d, Vector3.UP, tone, tone, uv0, uv1, Vector2(0.0, 7.2))
+		var house := _house(ix, iz)
+		var tone := _roof_of(house.dice if house else 0, y)
+		_quad(deck, a, b, c, d, Vector3.UP, Color(tone, sun), Color(tone, sun), uv0, uv1, Vector2(0.0, 7.002))
 		return
-	var column := Megacity._strip(chunk.x * N + x0, false).z
-	var row := Megacity._strip(chunk.y * N + z0, true).z
 	var tone := Color(_paint[1], sun)
-	if column > 0 and row > 0:
-		_quad(deck, a, b, c, d, Vector3.UP, tone, tone, uv0, uv1, Vector2(0.0, 5.3))
-	elif column <= 0 and row <= 0:
-		_quad(deck, a, b, c, d, Vector3.UP, tone, tone, uv0, uv1, Vector2(0.0, 5.2))
-	elif column <= 0: # runs north
-		var off := SIDE * 0.5 if column < 0 else 0.0 if x0 < N / 2 else SIDE
-		_quad(deck, a, b, c, d, Vector3.UP, tone, tone, uv0 - Vector2(off, 0), uv1 - Vector2(off, 0), Vector2(0.0, 5.0 if column < 0 else 5.1))
-	else: # runs east: UV turned by a quarter
-		var off := SIDE * 0.5 if row < 0 else 0.0 if z0 < N / 2 else SIDE
-		_quad(deck, d, a, b, c, Vector3.UP, tone, tone, Vector2(off - z1 * C, x0 * C), Vector2(off - z0 * C, x1 * C), Vector2(0.0, 5.05 if row < 0 else 5.1))
+	var column := Megacity._strip(ix, false).z
+	var row := Megacity._strip(iz, true).z
+	var river := column < 0 and is_river(chunk.x)
+	if column < 0 and row < 0: # two avenues
+		_quad(deck, a, b, c, d, Vector3.UP, tone, tone, uv0, uv1, Vector2(0.0, 5.502 if river else 5.202))
+	elif column < 0 and row == 0 and river: # a street over it
+		var off := Vector2(SIDE * 0.5, 0.0 if z0 < N / 2 else SIDE)
+		_quad(deck, a, b, c, d, Vector3.UP, tone, tone, uv0 - off, uv1 - off, Vector2(0.0, 5.702))
+	elif column < 0:
+		_quad(deck, a, b, c, d, Vector3.UP, tone, tone, uv0 - Vector2(SIDE * 0.5, 0), uv1 - Vector2(SIDE * 0.5, 0), Vector2(0.0, 5.402 if river else 5.002))
+	elif row < 0: # runs east: UV turned by a quarter
+		_quad(deck, d, a, b, c, Vector3.UP, tone, tone, Vector2(SIDE * 0.5 - z1 * C, x0 * C), Vector2(SIDE * 0.5 - z0 * C, x1 * C), Vector2(0.0, 5.052))
+	elif column == 0 and row == 0:
+		_quad(deck, a, b, c, d, Vector3.UP, tone, tone, uv0 + Vector2(9600, 9600), uv1 + Vector2(9600, 9600), Vector2(0.0, 5.202))
+	elif column == 0:
+		var off := 0.0 if x0 < N / 2 else SIDE
+		_quad(deck, a, b, c, d, Vector3.UP, tone, tone, uv0 - Vector2(off, 0), uv1 - Vector2(off, 0), Vector2(0.0, 5.102))
+	elif row == 0:
+		var off := 0.0 if z0 < N / 2 else SIDE
+		_quad(deck, d, a, b, c, Vector3.UP, tone, tone, Vector2(off - z1 * C, x0 * C), Vector2(off - z0 * C, x1 * C), Vector2(0.0, 5.102))
+	else:
+		_quad(deck, a, b, c, d, Vector3.UP, tone, tone, uv0, uv1, Vector2(0.0, 5.602 if _city.parcel_at(ix, iz).square else 5.302))
+
+
+## Every other avenue has a river down its middle.
+static func is_river(column: int) -> bool:
+	return posmod(column, Station.TRENCH * 2) == 0
+
+
+func _roof_of(dice: int, y: float) -> Color:
+	if y < 100.0 and dice % 3 == 0: # a garden
+		return Color("86ab52")
+	return [Color("d9a878"), Color("c9785a"), Color("e8cfa4"), Color("a98fb0"), Color("b9a08c")][(dice >> 5) % 5]
 
 
 func _wall(deck: Deck, a: Vector3, b: Vector3, low: float, high: float, facing: float, sun: float, from: Vector2, along: Vector2, line: int) -> void:
@@ -444,33 +522,129 @@ func _wall(deck: Deck, a: Vector3, b: Vector3, low: float, high: float, facing: 
 	_quad(deck, a + Vector3(0, low, 0), b + Vector3(0, low, 0), b + Vector3(0, high, 0), a + Vector3(0, high, 0), normal, Color(tone.darkened(0.12), minf(lit, sun)), tone, Vector2(u0, low), Vector2(u0 + along.y - along.x, high), Vector2(-high, look[1] + 0.002))
 
 
+## What stands in the way of pilots gets half or more after the point of its kind, see the shader.
 func _piece(deck: Deck, part: Solid, foot: Vector3, sun: float) -> void:
 	if part.rough > 9.5:
 		_sign_face(deck, part, foot)
 		return
-	if part.rough > 4.5:
-		_beam(deck.layer("beam"), part, foot)
+	var long := part.box.length() if part.box != Vector3.ZERO else part.a.distance_to(part.b) * 0.5 + maxf(part.ra, part.rb)
+	if deck.step == 4 and long < 12.0 or deck.step == 2 and long < 2.5:
 		return
 	if part.rough > 1.5 and part.rough < 2.5: # panes
 		var side := part.basis.x * part.box.x
 		var up := part.basis.z * part.box.z
 		var m := foot + part.a
-		_quad(deck.layer("glass"), m - side - up, m + side - up, m + side + up, m - side + up, part.basis.y, Color.WHITE, Color.WHITE, Vector2.ZERO, Vector2(part.box.x, part.box.z) * 2.0, Vector2.ZERO)
+		_quad(deck, m - side - up, m + side - up, m + side + up, m - side + up, part.basis.y, Color.WHITE, Color.WHITE, Vector2(0, 120), Vector2(part.box.x * 2.0, 120.0 + part.box.z * 2.0), Vector2(-9999.0, 4.002))
 		return
-	var before := deck.more.size()
-	super(deck, part, foot, sun)
-	var kind := 1.0
+	var kind := 1.002
 	var tint := Color(part.tint, 1.0)
 	if part.rough > 3.5:
-		kind = _looks_of(absi(hash(foot + part.a)), 0.0, 0.0)[1]
-		kind = (3.0 if absi(hash(foot)) % 2 else 2.0) + fposmod(kind, 1.0)
+		kind = (4.002 if part.rough > 4.5 else 3.002 if absi(hash(foot)) % 2 else 2.002) + fposmod(_looks_of(absi(hash(foot + part.a)), 0.0, 0.0)[1], 1.0)
 	elif part.glow >= 0.4 or tint == MegacityWorks.COAL:
-		kind = 0.0
+		kind = 0.002
 	elif tint == MegacityWorks.CHROME or tint == MegacityWorks.BRASS or tint == Color.WHITE:
-		kind = 6.0
-	var glow := part.glow if part.rough < 3.5 else 0.0
-	for n in range(before, deck.more.size()):
-		deck.more[n] = Vector2(glow, kind + 0.002)
+		kind = 6.002
+	if part.rough < 3.5 and foot != Vector3.ZERO and foot.y < 1.0:
+		kind += 0.5
+	var more := Vector2(part.glow if part.rough < 3.5 else 0.0, kind)
+	if part.box != Vector3.ZERO:
+		var h := part.box
+		var x := part.basis.x
+		var y := part.basis.y
+		var z := part.basis.z
+		var m := foot + part.a
+		var tone := Color(part.tint, sun)
+		for face: Array in [[x, z, y, h.x, h.z, h.y], [-x, z, y, h.x, h.z, h.y], [z, x, y, h.z, h.x, h.y], [-z, x, y, h.z, h.x, h.y], [y, x, z, h.y, h.x, h.z], [-y, x, z, h.y, h.x, h.z]]:
+			var out: Vector3 = face[0]
+			var c: Vector3 = m + out * face[3]
+			if out.y < -0.9 and c.y < 0.5 or deck.step > 1 and minf(face[4], face[5]) < 1.0: # underground, or a line from here
+				continue
+			var side: Vector3 = face[1] * face[4]
+			var up: Vector3 = face[2] * face[5]
+			_quad(deck, c - side - up, c + side - up, c + side + up, c - side + up, out, tone, tone, Vector2.ZERO, Vector2(face[4], face[5]) * 2.0, more)
+		return
+	_round(deck, part, foot, Color(part.tint, sun), more)
+
+
+## A bar or ball with as many corners as show from where it is seen.
+func _round(deck: Deck, part: Solid, foot: Vector3, tone: Color, more: Vector2) -> void:
+	var ball := part.a == part.b
+	var thick := maxf(part.ra, part.rb)
+	var sides := part.sides
+	if deck.step == 1:
+		if Style.realistic:
+			sides = 20 if thick > 14.0 else 14 if thick > 5.0 else 8 if thick > 1.5 else 6
+			sides = maxi(sides, part.sides) if thick > 1.5 and part.sides != 4 else 4 if part.sides == 4 else sides
+		elif thick < 1.5:
+			sides = mini(sides, 5)
+	else:
+		var most := (12 if thick > 14.0 else 7 if thick > 4.0 else 4) if deck.step == 2 else (8 if thick > 14.0 else 5 if thick > 7.0 else 3)
+		sides = mini(sides, most)
+	var bands := 1
+	if ball:
+		bands = (3 if deck.step == 4 else 4) if deck.step > 1 else 8 if Style.realistic and thick > 6.0 else 5 if thick > 2.0 else 4
+	var way := Vector3.UP if ball else (part.b - part.a).normalized()
+	var right := way.cross(Vector3.UP if absf(way.y) < 0.9 else Vector3.RIGHT).normalized()
+	var up := right.cross(way)
+	var length := part.a.distance_to(part.b)
+	var slope := 0.0 if ball else (part.ra - part.rb) / maxf(length, 0.01)
+	var around := TAU * thick
+	var smooth_ := Style.realistic
+	var turns := PackedVector3Array() # ways out, one more than there are sides
+	for side in sides + 1:
+		var angle := TAU * side / sides
+		turns.append(right * cos(angle) + up * sin(angle))
+	var base := deck.points.size()
+	if smooth_: # corners shared by their neighbours
+		for level in bands + 1:
+			var t := float(level) / bands
+			var angle := lerpf(-PI * 0.5, PI * 0.5, t)
+			for side in sides + 1:
+				var out := turns[side] * cos(angle) + way * sin(angle) if ball else turns[side]
+				deck.points.append(foot + part.a.lerp(part.b, t) + out * (part.ra if ball else lerpf(part.ra, part.rb, t)))
+				deck.normals.append(out if ball else (out + way * slope).normalized())
+				deck.colors.append(tone)
+				deck.extra.append(Vector2(around * side / sides, length * t))
+				deck.more.append(more)
+		for level in bands:
+			for side in sides:
+				var i := base + level * (sides + 1) + side
+				deck.order.append_array([i, i + 1, i + sides + 2, i, i + sides + 2, i + sides + 1])
+	else:
+		for level in bands:
+			var t := Vector2(level, level + 1) / bands
+			var low := foot + part.a.lerp(part.b, t.x)
+			var high := foot + part.a.lerp(part.b, t.y)
+			var r := Vector2(part.ra, part.rb)
+			var lean := slope
+			if ball:
+				var angles := (t - Vector2(0.5, 0.5)) * PI
+				low += way * sin(angles.x) * part.ra
+				high += way * sin(angles.y) * part.ra
+				r = Vector2(cos(angles.x), cos(angles.y)) * part.ra
+				lean = tan((angles.x + angles.y) * 0.5)
+			for side in sides:
+				var p := turns[side]
+				var q := turns[side + 1]
+				_quad(deck, low + p * r.x, low + q * r.x, high + q * r.y, high + p * r.y, ((p + q).normalized() + way * lean).normalized(), tone, tone,
+					Vector2(around * side / sides, length * t.x), Vector2(around * (side + 1) / sides, length * t.y), more)
+	if ball or deck.step == 4 and thick < 14.0:
+		return
+	for end: int in [0, 1]:
+		var out := way if end else -way
+		var radius := part.rb if end else part.ra
+		var middle := foot + (part.b if end else part.a)
+		if part.buried & (end + 1) or radius < 0.6 or out.y < -0.9 and middle.y < 0.5:
+			continue
+		var i := deck.points.size()
+		for side in sides:
+			deck.points.append(middle + turns[side] * radius)
+			deck.normals.append(out)
+			deck.colors.append(tone)
+			deck.extra.append(Vector2(cos(TAU * side / sides), sin(TAU * side / sides)) * radius)
+			deck.more.append(more)
+		for n in range(1, sides - 1):
+			deck.order.append_array([i, i + n, i + n + 1])
 
 
 ## Both faces of a sign or poster, each to be read from its own side.
@@ -491,26 +665,6 @@ func _sign_face(deck: Deck, part: Solid, foot: Vector3) -> void:
 		var up := part.basis.y * part.box.y
 		var m := foot + part.a + out * part.box.z
 		_quad(deck, m - right - up, m + right - up, m + right + up, m - right + up, out, tone, tone, Vector2(at.x, at.y + size.y), Vector2(at.x + size.x, at.y), Vector2(0.0, (9.0 if cell >= MegacityWorks.POSTERS else 8.0) + minf(own, 0.99)))
-
-
-## The light of a lamp, as a cone without ends.
-func _beam(deck: Deck, part: Solid, foot: Vector3) -> void:
-	const N := 14
-	var way := (part.b - part.a).normalized()
-	var right := way.cross(Vector3.UP if absf(way.y) < 0.9 else Vector3.RIGHT).normalized()
-	var up := right.cross(way)
-	for k in N:
-		var out: Array[Vector3] = []
-		for n: int in [k, k + 1]:
-			out.append(right * cos(TAU * n / N) + up * sin(TAU * n / N))
-		var i := deck.points.size()
-		for corner: Array in [[part.a, part.ra, 0, 0.0], [part.a, part.ra, 1, 0.0], [part.b, part.rb, 1, 1.0], [part.b, part.rb, 0, 1.0]]:
-			deck.points.append(foot + corner[0] + out[corner[2]] * corner[1])
-			deck.normals.append(out[corner[2]])
-			deck.colors.append(Color.WHITE)
-			deck.extra.append(Vector2.ZERO)
-			deck.more.append(Vector2(0.0, corner[3]))
-		deck.order.append_array([i, i + 1, i + 2, i, i + 2, i + 3])
 
 
 # What hangs on the houses. It stands out so little that it need not be solid ----------------------------------
@@ -535,7 +689,7 @@ func _dress_house(job: Plating, b: Megacity.Building, from: Vector2) -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = b.dice + 9
 	var quarter := _city.quarter(b.x * C, b.z * C)
-	var neon: Array = MegacityWorks.NEON[quarter]
+	var accents: Array = MegacityWorks.ACCENTS[quarter]
 	var wall := Color(_looks_of(b.dice, b.x * C, b.z * C)[0])
 	var low := b.steps[0]
 	var spot := func(ix: float, iz: float, y: float) -> Vector3:
@@ -543,7 +697,7 @@ func _dress_house(job: Plating, b: Megacity.Building, from: Vector2) -> void:
 	var fine := job.step == 1
 	# Round towers at the corners, a little higher than the roof between them
 	if fine and low < 260.0 and (b.dice >> 13) % 100 < 60:
-		var tone: Color = neon[(b.dice >> 3) % 3]
+		var tone: Color = accents[(b.dice >> 3) % 3]
 		for sx: int in [0, 1]:
 			for sz: int in [0, 1]:
 				var at: Vector3 = spot.call(b.x + b.w * sx, b.z + b.d * sz, 0.0)
@@ -551,10 +705,7 @@ func _dress_house(job: Plating, b: Megacity.Building, from: Vector2) -> void:
 				var s := Solid.drum(at, at + Vector3(0, low + 5.0, 0), 7, 7).painted(wall.lightened(0.12))
 				s.sides = 10
 				_piece(deck, s, Vector3.ZERO, 0.6)
-				s = Solid.drum(at + Vector3(0, low + 5.0, 0), at + Vector3(0, low + 7.0, 0), 7.4, 7.4).painted(tone, 0.0, 1.0)
-				s.sides = 10
-				_piece(deck, s, Vector3.ZERO, 0.6)
-				s = Solid.drum(at + Vector3(0, low + 7.0, 0), at + Vector3(0, low + 14.0, 0), 6.6, 1.0).painted(MegacityWorks.CHROME)
+				s = Solid.drum(at + Vector3(0, low + 5.0, 0), at + Vector3(0, low + 15.0, 0), 8.4, 0.8).painted(tone)
 				s.sides = 10
 				_piece(deck, s, Vector3.ZERO, 0.6)
 	for side in 4: # north, south, west, east
@@ -575,8 +726,8 @@ func _dress_house(job: Plating, b: Megacity.Building, from: Vector2) -> void:
 			face = Basis(Vector3.UP.cross(out), Vector3.UP, out)
 		var foot: Vector3 = spot.call(ix, iz, 0.0)
 		var dice := rng.randi() % 100
-		var tone: Color = neon[rng.randi() % 3]
-		if open and dice < 34: # flat on the wall
+		var tone: Color = accents[rng.randi() % 3]
+		if open and dice < 16: # flat on the wall
 			var wide := minf(long * 0.36, 42.0)
 			var up := rng.randf_range(24.0 + wide * 0.5, maxf(low - wide * 0.5 - 8.0, 25.0 + wide * 0.5))
 			var poster := rng.randf() < 0.35 and low > 70.0
@@ -588,7 +739,7 @@ func _dress_house(job: Plating, b: Megacity.Building, from: Vector2) -> void:
 			var s := Solid.block(foot + out * 1.6 + Vector3(0, up, 0), Vector3(half.x, half.y, 0.1), face).painted(tone, 0.0, 1.0)
 			s.rough = 10.0 + (MegacityWorks.POSTERS + rng.randi() % 8 if poster else rng.randi() % MegacityWorks.UPRIGHT)
 			_piece(deck, s, Vector3.ZERO, 1.0)
-		elif dice < 78: # upright, standing out into the street
+		elif dice < 40: # upright, standing out into the street
 			var tall := clampf(low * 0.24, 13.0, 25.0)
 			var up := rng.randf_range(20.0 + tall, maxf(low - tall, 21.0 + tall))
 			var turned := Basis(out, Vector3.UP, out.cross(Vector3.UP))
@@ -609,109 +760,113 @@ func _trim(_deck: Deck, _chunk: Vector2i, _ups: PackedFloat32Array, _sunny: Pack
 	pass
 
 
-## Small things on roofs and along the pavements.
+## Small things on roofs, along the pavements and on the water.
 func _strew(job: Plating, _from: Vector2, ups: PackedFloat32Array, sunny: PackedFloat32Array, bends: PackedFloat32Array, _trench: bool) -> void:
 	const N := Surface.CHUNK
 	const C := Surface.CELL
 	var rng := RandomNumberGenerator.new()
 	rng.seed = hash([_land.dice, job.chunk.x, job.chunk.y, 9])
+	var river := is_river(job.chunk.x)
 	for z in N:
 		for x in N:
 			var y := ups[z * N + x]
-			var at := Vector3((x + 0.5) * C + (bends[z] + bends[z + 1]) * 0.5, y, (z + 0.5) * C)
+			var middle := (bends[z] + bends[z + 1]) * 0.5
+			var at := Vector3((x + 0.5) * C + middle, y, (z + 0.5) * C)
 			var turn := Basis(Vector3.UP, PI * 0.5 * (rng.randi() % 4))
+			var sun := sunny[z * N + x]
 			if y > 1.0:
-				if rng.randf() < 0.45:
-					_put_bit(job, ["tank", "vents", "vents", "mast", "skylight", "garden"][rng.randi() % 6], turn, at, 1.0, sunny[z * N + x])
+				if rng.randf() < 0.40:
+					_put_bit(job, ["tank", "vents", "vents", "mast", "skylight", "garden", "garden"][rng.randi() % 7], turn, at, 1.0, sun)
 				continue
 			var column := Megacity._strip(job.chunk.x * N + x, false).z
 			var row := Megacity._strip(job.chunk.y * N + z, true).z
+			var loose := Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3.ONE * rng.randf_range(0.8, 1.35))
 			if column > 0 and row > 0: # squares and alleys
-				if rng.randf() < 0.3:
-					_put_bit(job, ["tree", "tree", "kiosk", "lamp"][rng.randi() % 4], turn, at, 1.0, sunny[z * N + x])
-			elif column < 0 and row > 0 and x in [4, 15]:
-				_put_bit(job, "lamp" if z % 2 else "tree", Basis(Vector3.UP, 0.0 if x == 4 else PI), at, 1.0, sunny[z * N + x])
-			elif row < 0 and column > 0 and z in [4, 15]:
-				_put_bit(job, "lamp" if x % 2 else "tree", Basis(Vector3.UP, PI * 0.5 * (-1.0 if z == 4 else 1.0)), at, 1.0, sunny[z * N + x])
+				var park := _city.parcel_at(job.chunk.x * N + x, job.chunk.y * N + z).square
+				if rng.randf() < (0.62 if park else 0.16):
+					at += Vector3(rng.randf_range(-7, 7), 0, rng.randf_range(-7, 7))
+					_put_bit(job, "tree" if rng.randf() < 0.6 else "palm" if rng.randf() < 0.85 else "kiosk", loose, at, 1.0, sun)
+			elif column < 0 and row > 0:
+				if x in [4, 15]:
+					if z % 2:
+						_put_bit(job, "lamp", Basis(Vector3.UP, 0.0 if x == 4 else PI), at, 1.0, sun)
+					else:
+						_put_bit(job, "palm", loose, at, 1.0, sun)
+				elif x in [7, 12] and z % 2 == 0: # beside the water, or between the lanes
+					var side := -1.0 if x == 7 else 1.0
+					_put_bit(job, "palm", loose, Vector3(SIDE * 0.5 + side * (67.0 if river else 75.0) + middle, 0, at.z), 1.0, sun)
+				elif river and x in [8, 11] and rng.randf() < 0.13:
+					_put_bit(job, "boat", Basis(Vector3.UP, rng.randf_range(-0.3, 0.3) + (PI if x == 8 else 0.0)).scaled(Vector3.ONE * rng.randf_range(0.8, 1.5)), at, 1.0, sun)
+			elif row < 0 and column > 0:
+				if z in [4, 15]:
+					_put_bit(job, "lamp" if x % 2 else "tree", Basis(Vector3.UP, PI * 0.5 * (-1.0 if z == 4 else 1.0)), at, 1.0, sun)
+				elif z in [7, 12] and x % 2 == 0:
+					_put_bit(job, "palm", loose, Vector3(at.x, 0, SIDE * 0.5 + (-75.0 if z == 7 else 75.0)), 1.0, sun)
 
 
-func _bit(kind: String) -> ArrayMesh:
+func _bit(kind: String, step := 1) -> ArrayMesh:
 	var deck := Deck.new()
+	var close := step == 1
 	var put := func(s: Solid, tone: Color, glow := 0.0) -> void:
-		s.sides = 7
+		s.sides = 7 if close else 4
+		if maxf(s.ra, s.rb) > 2.0 and not close:
+			s.sides = 5
 		_piece(deck, s.painted(tone, 0.0, glow), Vector3.ZERO, 1.0)
 	match kind:
 		"tank":
-			for k in 4:
-				put.call(Solid.drum(Vector3(3.0 * (k % 2 * 2 - 1), 0, 3.0 * (k / 2 * 2 - 1)), Vector3(2.4 * (k % 2 * 2 - 1), 5, 2.4 * (k / 2 * 2 - 1)), 0.3, 0.3), MegacityWorks.COAL)
-			put.call(Solid.drum(Vector3(0, 5, 0), Vector3(0, 11, 0), 3.8, 3.8), MegacityWorks.RUST)
-			put.call(Solid.drum(Vector3(0, 11, 0), Vector3(0, 14, 0), 4.1, 0.3), MegacityWorks.CHROME)
+			for k in 4 if close else 0:
+				put.call(Solid.drum(Vector3(3.0 * (k % 2 * 2 - 1), 0, 3.0 * (k / 2 * 2 - 1)), Vector3(2.4 * (k % 2 * 2 - 1), 5, 2.4 * (k / 2 * 2 - 1)), 0.3, 0.3).with_buried(3), MegacityWorks.COAL)
+			put.call(Solid.drum(Vector3(0, 5, 0), Vector3(0, 11, 0), 3.8, 3.8).with_buried(2), Color("b5573c"))
+			put.call(Solid.drum(Vector3(0, 11, 0), Vector3(0, 14, 0), 4.1, 0.3), MegacityWorks.TEAL)
 		"vents":
-			put.call(Solid.block(Vector3(-2, 1.6, 0), Vector3(4, 2, 5)), MegacityWorks.TEAL)
+			put.call(Solid.block(Vector3(-2, 1.6, 0), Vector3(4, 2, 5)), MegacityWorks.CREAM)
 			for k in 2:
-				put.call(Solid.drum(Vector3(5, 0, k * 5.0 - 2.5), Vector3(5, 4.5, k * 5.0 - 2.5), 1.0, 1.0), MegacityWorks.CHROME)
-				put.call(Solid.ball(Vector3(5, 5.2, k * 5.0 - 2.5), 1.7), MegacityWorks.CHROME)
+				put.call(Solid.drum(Vector3(5, 0, k * 5.0 - 2.5), Vector3(5, 5.5, k * 5.0 - 2.5), 1.2, 1.2).with_buried(1), MegacityWorks.CHROME)
 		"mast":
-			put.call(Solid.block(Vector3(0, 1, 0), Vector3(2.4, 1.6, 2.4)), MegacityWorks.COAL)
-			put.call(Solid.drum(Vector3.ZERO, Vector3(0, 14, 0), 0.5, 0.2), MegacityWorks.CHROME)
-			for k in 3:
-				put.call(Solid.drum(Vector3(0, 6.0 + k * 2.6, 0), Vector3(0, 6.5 + k * 2.6, 0), 2.6 - k * 0.7, 2.6 - k * 0.7), MegacityWorks.BRASS)
-			put.call(Solid.ball(Vector3(0, 14.4, 0), 0.8), MegacityWorks.SCARLET, 1.0)
+			put.call(Solid.block(Vector3(0, 1, 0), Vector3(2.4, 1.6, 2.4)), MegacityWorks.CREAM)
+			put.call(Solid.drum(Vector3.ZERO, Vector3(0, 14, 0), 0.5, 0.2).with_buried(3), MegacityWorks.CHROME)
+			for k in 2 if close else 0:
+				put.call(Solid.drum(Vector3(0, 7.0 + k * 3.4, 0), Vector3(0, 7.5 + k * 3.4, 0), 2.4 - k * 0.9, 2.4 - k * 0.9), MegacityWorks.SCARLET)
 		"skylight":
 			put.call(Solid.block(Vector3(0, 0.8, 0), Vector3(6, 1.2, 4)), MegacityWorks.CREAM)
-			put.call(Solid.block(Vector3(0, 2.2, 0), Vector3(5.2, 0.5, 3.2)), MegacityWorks.AMBER, 0.8)
+			put.call(Solid.block(Vector3(0, 2.2, 0), Vector3(5.2, 0.5, 3.2)), Color("4fb7bd"))
 		"garden":
 			for k in 3:
-				put.call(Solid.ball(Vector3(k * 5.0 - 5.0, 1.8, k % 2 * 4.0 - 2.0), 2.4 + k % 2), Color("4d8a55"))
-			put.call(Solid.drum(Vector3(5, 0, 3), Vector3(5, 4, 3), 0.3, 0.3), MegacityWorks.CHROME)
-			put.call(Solid.ball(Vector3(5, 4.6, 3), 0.9), MegacityWorks.PEARL, 1.0)
+				put.call(Solid.ball(Vector3(k * 5.0 - 5.0, 1.8, k % 2 * 4.0 - 2.0), 2.4 + k % 2), LEAVES[k])
 		"lamp": # leans over the road, along +X
-			put.call(Solid.drum(Vector3(-7, 0, 0), Vector3(-7, 1.6, 0), 1.4, 0.9), MegacityWorks.COAL)
-			put.call(Solid.drum(Vector3(-7, 0, 0), Vector3(-6, 11, 0), 0.5, 0.35), MegacityWorks.CHROME)
-			put.call(Solid.drum(Vector3(-6, 11, 0), Vector3(-1, 13, 0), 0.35, 0.3), MegacityWorks.CHROME)
-			put.call(Solid.drum(Vector3(-1, 12.2, 0), Vector3(-1, 13.4, 0), 1.7, 0.6), MegacityWorks.BRASS)
-			put.call(Solid.ball(Vector3(-1, 12.0, 0), 1.2), MegacityWorks.AMBER, 1.0)
+			put.call(Solid.drum(Vector3(-7, 0, 0), Vector3(-6, 11, 0), 0.5, 0.35).with_buried(3), MegacityWorks.CREAM)
+			put.call(Solid.drum(Vector3(-6, 11, 0), Vector3(-1, 13, 0), 0.35, 0.3).with_buried(3), MegacityWorks.CREAM)
+			put.call(Solid.drum(Vector3(-1, 12.2, 0), Vector3(-1, 13.4, 0), 1.7, 0.6), MegacityWorks.TEAL)
 		"tree":
-			put.call(Solid.drum(Vector3(-6, 0, 0), Vector3(-6, 5, 0), 0.7, 0.5), MegacityWorks.BRASS.darkened(0.5))
-			put.call(Solid.ball(Vector3(-6, 7.5, 0), 3.8), Color("3f7f5a"))
+			put.call(Solid.drum(Vector3(0, 0, 0), Vector3(0, 5, 0), 0.8, 0.6).with_buried(3), Color("8a5a40"))
+			put.call(Solid.ball(Vector3(0, 8.0, 0), 4.6), LEAVES[0])
+			if close:
+				put.call(Solid.ball(Vector3(2.6, 6.6, 1.4), 3.0), LEAVES[1])
+		"palm":
+			put.call(Solid.drum(Vector3.ZERO, Vector3(0.8, 8, 0), 0.8, 0.55).with_buried(3), Color("a9764e"))
+			put.call(Solid.drum(Vector3(0.8, 8, 0), Vector3(2.4, 16, 0), 0.55, 0.45).with_buried(3), Color("a9764e"))
+			var many := 8 if close else 5
+			for k in many:
+				var out := Vector3(cos(TAU * k / many), 0, sin(TAU * k / many))
+				var wide := out.cross(Vector3.UP) * (1.5 if close else 2.2)
+				var top := Vector3(2.4, 16, 0)
+				var knee := top + out * 4.4 + Vector3(0, 1.6, 0)
+				var tip := top + out * 8.6 + Vector3(0, -3.0 - k % 2, 0)
+				var tone := Color(LEAVES[k % 3], 1.0)
+				for leaf: Array in [[top, wide * 0.2, knee, wide], [knee, wide, tip, wide * 0.1]]:
+					_quad(deck, leaf[0] - leaf[1], leaf[0] + leaf[1], leaf[2] + leaf[3], leaf[2] - leaf[3], (Vector3.UP + out * 0.5).normalized(), tone, tone, Vector2.ZERO, Vector2(3, 5), Vector2(0.0, 1.002))
 		"kiosk":
-			put.call(Solid.drum(Vector3.ZERO, Vector3(0, 6, 0), 2.8, 2.8), MegacityWorks.TEAL)
-			put.call(Solid.drum(Vector3(0, 3, 0), Vector3(0, 5, 0), 2.95, 2.95), MegacityWorks.AMBER, 1.0)
-			put.call(Solid.drum(Vector3(0, 6, 0), Vector3(0, 8, 0), 3.8, 1.0), MegacityWorks.RUST)
-			put.call(Solid.ball(Vector3(0, 8.4, 0), 0.8), MegacityWorks.PINK, 1.0)
+			put.call(Solid.drum(Vector3.ZERO, Vector3(0, 6, 0), 2.8, 2.8).with_buried(3), MegacityWorks.CREAM)
+			put.call(Solid.drum(Vector3(0, 6, 0), Vector3(0, 9, 0), 4.4, 0.6), MegacityWorks.SCARLET)
+		"boat": # looks along -Z
+			var hull := Color("fff4e0")
+			for side: float in [-1.0, 1.0]:
+				_quad(deck, Vector3(side * 2.4, 0, 9), Vector3(side * 0.2, 0, -11), Vector3(side * 0.3, 3.4, -13), Vector3(side * 3.0, 2.4, 9), Vector3(side, 0.2, -0.15).normalized(), hull, hull, Vector2.ZERO, Vector2(20, 3), Vector2(0.0, 1.002))
+			_quad(deck, Vector3(-2.4, 0, 9), Vector3(2.4, 0, 9), Vector3(3.0, 2.4, 9), Vector3(-3.0, 2.4, 9), Vector3.BACK, hull, hull, Vector2.ZERO, Vector2(5, 2), Vector2(0.0, 1.002))
+			_quad(deck, Vector3(-3.0, 2.3, 9), Vector3(3.0, 2.3, 9), Vector3(0.3, 3.3, -13), Vector3(-0.3, 3.3, -13), Vector3.UP, Color("c98a5a"), Color("c98a5a"), Vector2.ZERO, Vector2(5, 20), Vector2(0.0, 1.002))
+			put.call(Solid.block(Vector3(0, 3.6, 1), Vector3(1.8, 1.4, 3.4)), hull)
+			put.call(Solid.block(Vector3(0, 5.3, 1.4), Vector3(2.1, 0.3, 3.6)), MegacityWorks.SCARLET)
+			var foam := Color("e6f4ee")
+			for side: float in [-1.0, 1.0]: # its wake
+				_quad(deck, Vector3(side * 2.2, 0.25, 6), Vector3(side * 2.8, 0.25, 6), Vector3(side * 8.0, 0.25, 34), Vector3(side * 6.6, 0.25, 34), Vector3.UP, foam, foam, Vector2.ZERO, Vector2(1, 28), Vector2(0.0, 1.002))
 	return _deck_mesh(deck)
-
-
-## Every lane that runs through a chunk, as lines of moving light.
-func _far_traffic(job: Plating) -> void:
-	var from := Vector2(job.chunk) * SIDE
-	var into := job.deck.layer("streaks")
-	var corner := Vector3(from.x, 0, from.y)
-	for lane in _far_lanes(job.chunk):
-		var start := from.x if lane.east else from.y
-		var pieces := 1 if lane.east and not lane.avenue else 4
-		if lane.east:
-			start += _city.bend(lane.line)
-		for n in pieces:
-			var a := start + SIDE * n / pieces
-			var b := start + SIDE * (n + 1) / pieces
-			var p := _city.traffic.spot(lane, a) - corner
-			var q := _city.traffic.spot(lane, b) - corner
-			var way := (q - p).normalized()
-			var i := into.points.size()
-			for one: Array in [[p, -1.0, a], [p, 1.0, a], [q, 1.0, b], [q, -1.0, b]]:
-				into.points.append(one[0])
-				into.normals.append(way)
-				into.colors.append(Color.WHITE)
-				into.extra.append(Vector2(fposmod(start, 9600.0) + one[2] - start, one[1]))
-				into.more.append(Vector2(lane.speed, 760.0 if lane.rail else lane.apart))
-			into.order.append_array([i, i + 1, i + 2, i, i + 2, i + 3])
-
-
-func _far_lanes(chunk: Vector2i) -> Array[Traffic.Lane]:
-	var out: Array[Traffic.Lane] = []
-	for street: Array in [[chunk.x, false, true, Station.has_trench(chunk)], [chunk.x, false, false, posmod(chunk.x, Station.TRENCH) in [2, 3]],
-			[chunk.y, true, true, _city.has_cross(chunk)], [chunk.y, true, false, posmod(chunk.y, _city.cross_every) in [0, 1, 4]]]:
-		if street[3]:
-			out.append_array(_city.traffic.lay(street[0], street[1], street[2]))
-	return out
