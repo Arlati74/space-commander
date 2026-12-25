@@ -1,11 +1,13 @@
 {
-  "version": "0.36",
-  "url": "https://raw.githubusercontent.com/Arlati74/space-commander/21f38d38bc14900454077d496ab79022d15195a3/SpaceCommander.zip",
-  "size": 90358009,
-  "sha256": "682347cce7a6aec94b9d03fec3b5161342af9548ef1225301cddaba86503843b",
+  "version": "0.37",
+  "url": "https://raw.githubusercontent.com/Arlati74/space-commander/4040ed427004d9c91bebb6c3e86207aa739d1828/SpaceCommander.zip",
+  "size": 90372034,
+  "sha256": "549b924dbbad1b0f0843c579235a4d17f3d156ab05fc8a9b14a998acd377105b",
   "notes": [
-    "Low Flying over land runs smoother, Cretaceous most of all",
-    "The little map no longer shows every giant tree as a dot"
+    "Multiplayer: 15 seconds to change ship and guns between rounds, or less if everyone is ready",
+    "Lobbies work fully on a controller: LB / RB jumps between the settings and the ship and team buttons",
+    "RUN IT BACK: the host starts the next match straight from the results",
+    "On-screen letters for codes, passwords and names. Slow PCs no longer drop out while a planet loads"
   ],
   "launcher": {
     "version": "2.0.1",
@@ -14,6 +16,13 @@
     "sha256": "941161a891ee4dd6f0c2132bec65927f12e4d48e3850dfaf69e69101203ae899"
   },
   "history": [
+    {
+      "version": "0.36",
+      "notes": [
+        "Low Flying over land runs smoother, Cretaceous most of all",
+        "The little map no longer shows every giant tree as a dot"
+      ]
+    },
     {
       "version": "0.35",
       "notes": [
@@ -233,15 +242,6 @@
         "Play with friends over the internet: send them your lobby's join code",
         "They pick MULTIPLAYER, then JOIN WITH CODE. No router setup",
         "Works for duels and Low Flying races"
-      ]
-    },
-    {
-      "version": "0.18",
-      "notes": [
-        "Low Flying races: pick RACE as the mode in a multiplayer lobby",
-        "Crash, or fall too far behind in points, and you lose the round",
-        "The host sets how far behind is too far, 10000 to start with",
-        "Fill empty seats with AI to race on your own"
       ]
     }
   ]
