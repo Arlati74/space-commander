@@ -1,13 +1,10 @@
 {
-  "version": "0.38",
-  "url": "https://raw.githubusercontent.com/Arlati74/space-commander/4ddfec3f1f5ac2fbf03c68979db54f4589714a3c/SpaceCommander.zip",
-  "size": 90378965,
-  "sha256": "79b2d77ae127ad841e32109b5631ee411ec437853df609b3bea9940a639764cc",
+  "version": "0.39",
+  "url": "https://raw.githubusercontent.com/Arlati74/space-commander/ec4da81947e911796fed8036a63ad310187f7ba5/SpaceCommander.zip",
+  "size": 90378687,
+  "sha256": "50460f6bdb885e23b393647fa05d02815fc4a2e7f3f8e0da0753f464d3f0cc67",
   "notes": [
-    "New race option: free for all, up to eight pilots each for themselves",
-    "You're out if you crash or fall too far behind the racer right ahead of you",
-    "Your place and the gap to the next racer show at the top",
-    "If someone ahead drops out, you get room to catch up"
+    "One hit is enough to bring down the T. rex"
   ],
   "launcher": {
     "version": "2.0.1",
@@ -16,6 +13,15 @@
     "sha256": "941161a891ee4dd6f0c2132bec65927f12e4d48e3850dfaf69e69101203ae899"
   },
   "history": [
+    {
+      "version": "0.38",
+      "notes": [
+        "New race option: free for all, up to eight pilots each for themselves",
+        "You're out if you crash or fall too far behind the racer right ahead of you",
+        "Your place and the gap to the next racer show at the top",
+        "If someone ahead drops out, you get room to catch up"
+      ]
+    },
     {
       "version": "0.37",
       "notes": [
@@ -237,12 +243,6 @@
         "The cockpit frame is slimmer and flows out of the hull on all three ships",
         "Ships yaw a little slower, so rolling and pitching onto a target pays off more",
         "Fixed the static noise as the pilot reaches the ladder"
-      ]
-    },
-    {
-      "version": "0.19.1",
-      "notes": [
-        "Low Flying keeps a separate best distance and best score for each map"
       ]
     }
   ]
