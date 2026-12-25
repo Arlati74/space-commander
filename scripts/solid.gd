@@ -5,7 +5,7 @@ extends RefCounted
 
 ## How a moving part goes. Parts that move as one share it.
 class Motion:
-	const FALL_SECONDS := 1.1
+	const FALL_SECONDS := 0.55 ## quick, so that it is seen to be dead before the ship has gone by
 	var drift := Vector3.ZERO ## it slides this far to both sides of its place
 	var pace := 1.0 ## how fast: a full turn there and back takes TAU / pace seconds
 	var phase := 0.0

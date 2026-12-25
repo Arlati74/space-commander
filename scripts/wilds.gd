@@ -8,7 +8,7 @@ const FLOCK_WARNING := 1.0
 const AGAIN := 14.0 ## seconds before the same animals can wake again
 const REX_POINTS := 500
 const REX_DOWN := 1000 ## points for shooting it, at normal speed; any one hit is enough, as it goes by fast
-const AIM_HELP := 8.0 ## metres a shot may miss it by: it goes by fast
+const AIM_HELP := 14.0 ## metres a shot may miss it by: it goes by fast
 const REX_NEAR := 120.0 ## metres from its jaws that count as daring
 const FLOCK_POINTS := 300
 const FLOCK_NEAR := 75.0
@@ -25,6 +25,7 @@ var _clock := -INF
 var _ride_wait := 0.0
 
 
+## A new run: the animals are alive again, the sky is clear and the asteroid starts over.
 func reset(land: Cretaceous) -> void:
 	_near.clear()
 	for alarm in _felled: # alive again for the next run
@@ -32,14 +33,13 @@ func reset(land: Cretaceous) -> void:
 	_felled.clear()
 	warned = 0.0
 	riding = false
-	land.impact.caught = true
+	land.impact = Impact.new()
 
 
 ## One step, after the ship has moved. Points are added to `run`. Of the `shots`, those of `owner` count.
 func step(ship: Fighter, land: Cretaceous, run: LowRun, dt: float, shots: Array[Duel.Shot] = [], owner := 0) -> Array[Dictionary]:
 	var out: Array[Dictionary] = []
 	if Solid.clock < _clock: # a new round
-		land.impact = Impact.new()
 		reset(land)
 	_clock = Solid.clock
 	var flight := ship.flight
@@ -103,13 +103,19 @@ func _animals(flight: FlightModel, whole: Vector3, land: Cretaceous, run: LowRun
 		_near.clear()
 
 
-## The player's shots against a T. rex.
+## The player's shots against a T. rex. What is around the shots counts, not around the ship: they reach
+## animals that are still far ahead of it.
 func _hunt(flight: FlightModel, land: Cretaceous, run: LowRun, shots: Array[Duel.Shot], owner: int, out: Array[Dictionary]) -> void:
 	if shots.is_empty():
 		return
 	var prey := {}
-	for ahead: float in [0.0, 500.0]:
-		for o in land.near(flight.position + flight.forward() * ahead):
+	var looked := {}
+	for shot in shots:
+		var chunk := land.chunk_at(shot.position)
+		if shot.owner != owner or looked.has(chunk):
+			continue
+		looked[chunk] = true
+		for o in land.near(shot.position):
 			if o.alarm and o.alarm.kind == "rex" and o.alarm.fell == INF:
 				prey[o] = true
 	for o: Surface.Obstacle in prey:
