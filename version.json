@@ -1,10 +1,10 @@
 {
-  "version": "0.43.1",
-  "url": "https://raw.githubusercontent.com/Arlati74/space-commander/6ea06df3f1adb734d2c38aed746b14ceda85b60d/SpaceCommander.zip",
-  "size": 90341604,
-  "sha256": "a4dda0fffc7bbe90f1d211d47610b3a546382bb6b504028525588d40d49aa969",
+  "version": "0.44",
+  "url": "https://raw.githubusercontent.com/Arlati74/space-commander/2550064a5db75a0eeaf9508bdcb872ce6f177d81/SpaceCommander.zip",
+  "size": 90341403,
+  "sha256": "8a9f3940cae202dfad703da005056ffda46c97c0ebdc2ebbfef06be238e8fd46",
   "notes": [
-    "Neon Megacity is now called Sunset Megacity"
+    "A rumble slider in the controller settings, from full strength down to off"
   ],
   "launcher": {
     "version": "2.1",
@@ -13,6 +13,12 @@
     "sha256": "2d94ed30f2aefc0408e9e2ef5821f35303fcaa150a75af0b18198dd572d160c0"
   },
   "history": [
+    {
+      "version": "0.43.1",
+      "notes": [
+        "Neon Megacity is now called Sunset Megacity"
+      ]
+    },
     {
       "version": "0.43",
       "notes": [
@@ -233,14 +239,6 @@
       "notes": [
         "Low Flying has gravity: decoupled, your ship falls",
         "Coupled, the ship holds itself up and flies just as before"
-      ]
-    },
-    {
-      "version": "0.21",
-      "notes": [
-        "Control presets: fly with Elite Dangerous or Star Citizen controls, on controller and on keyboard and mouse",
-        "Your own controls do not change unless you pick a preset, and are kept under CUSTOM if you do",
-        "New settings for keyboard and mouse: a throttle that stays set, rolling with the mouse, and keys to yaw"
       ]
     }
   ]
