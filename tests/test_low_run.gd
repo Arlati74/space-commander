@@ -268,6 +268,27 @@ func _rolling() -> void:
 	got = roll(run, land, 365.0, 150.0)
 	check(points.call(got) == [300] and run.combo == 2, "until there is another trick: %s" % [points.call(got)])
 
+	# Something done during a roll
+	var with := func(tricks: int, before := 100.0, after := 265.0) -> Array[Dictionary]:
+		run.reset()
+		roll(run, land, before, 150.0)
+		for n in tricks:
+			run.prize("turret", 0, 300.0)
+		return roll(run, land, after, 150.0)
+	var one: Array[Dictionary] = with.call(1)
+	check(kinds(one) == ["trick_roll"] and one[0].points == 600 and run.combo == 2, "a trick during a roll makes it worth more: %s" % [points.call(one)])
+	var three: Array[Dictionary] = with.call(3)
+	var eight: Array[Dictionary] = with.call(8)
+	check(three[0].points == 600 * 4 and eight[0].points == 600 * 5, "more of them more still, up to three: %s, %s" % [points.call(three), points.call(eight)])
+	check(with.call(1, 100.0, 200.0).is_empty(), "but only once the roll is complete")
+	run.reset()
+	run.prize("turret", 0, 300.0)
+	roll(run, land, 1.0, 1.0)
+	one = roll(run, land, 365.0, 150.0)
+	check(kinds(one) == ["roll"], "a trick before it does not count as during it")
+	with.call(1)
+	check(kinds(roll(run, land, 360.0 * 40, 150.0)) == ["roll", "roll"], "and spinning on after it soon pays nothing")
+
 	# As the ships really roll, along with some turning and climbing
 	for ship in ShipStats.IDS:
 		var f := FlightModel.new(Surface.tuned(ship))

@@ -20,6 +20,8 @@ const DIVE := 1200.0 ## metres of tunnel in one go that pay when leaving it
 const ALLEY := 350.0 ## metres between close walls in one go that pay when leaving them
 const CROSSING := 80.0 ## metres of open air that still belong to it: another alley
 const ROLL_POINTS := 150.0 ## for a full turn about the nose
+const TRICK_IN_ROLL := 150.0 ## more for each trick done during it
+const MOST_IN_ROLL := 3
 const ROLLING := 45.0 ## degrees a second; anything slower is only leaning
 const ROLL_REST := 0.3 ## seconds it may be slower than that before the turn starts over
 const ROLLS := 3 ## in a row that pay, each half as much as the one before, until there is another trick
@@ -48,6 +50,7 @@ var _lay := Basis.IDENTITY ## how the ship lay a step ago
 var _laid := false ## whether that is known
 var _rolled := 0.0 ## degrees turned about the nose so far, more than 0 to the left
 var _roll_rest := 0.0
+var _in_roll := 0 ## tricks done since this roll began
 var _rolls := 0 ## in a row, with no other trick in between
 var _stunned := 0.0 ## seconds after a bump in which nothing counts
 
@@ -82,6 +85,7 @@ func crash() -> void:
 	_laid = false
 	_rolled = 0.0
 	_rolls = 0
+	_in_roll = 0
 	_deep = 0.0
 	_alley = 0.0
 	_alley_gap = 0.0
@@ -318,7 +322,8 @@ func _ground(at: Vector3, forward: Vector3, speed: float, land: Surface, shape: 
 
 ## A full turn about the nose, without stopping or turning back. Anyone could roll for ever
 ## where nothing is in the way, so rolls soon stop paying unless something else is done in
-## between, and only the first one counts for the combo.
+## between, and only the first one counts for the combo. A trick done during a roll makes it
+## worth more, once the roll is complete.
 func _barrel_roll(turned: Basis, speed: float, dt: float, out: Array[Dictionary]) -> void:
 	var change := _lay.inverse() * turned
 	var angle := rad_to_deg(atan2(change.x.y, change.x.x)) if _laid else 0.0
@@ -326,27 +331,35 @@ func _barrel_roll(turned: Basis, speed: float, dt: float, out: Array[Dictionary]
 	_laid = true
 	if speed < FAST or _stunned > 0.0:
 		_rolled = 0.0
+		_in_roll = 0
 		return
 	if absf(angle) < ROLLING * dt:
 		_roll_rest += dt
 		if _roll_rest > ROLL_REST:
 			_rolled = 0.0
+			_in_roll = 0
 	else:
 		_roll_rest = 0.0
 		if angle * _rolled < 0.0: # the other way
 			_rolled = 0.0
+			_in_roll = 0
 	_rolled += angle
 	if absf(_rolled) < 360.0:
 		return
 	_rolled -= signf(_rolled) * 360.0
 	_rolls += 1
-	if _rolls == 1:
+	var tricks := mini(_in_roll, MOST_IN_ROLL)
+	if tricks > 0: # so it is the first since another trick
+		out.append(_pay("trick_roll", ROLL_POINTS + TRICK_IN_ROLL * tricks, 1.0, speed))
+		_rolls = 1
+	elif _rolls == 1:
 		out.append(_pay("roll", ROLL_POINTS, 0.5, speed))
 		_rolls = 1 # as being paid for a trick has just set it back
 	elif _rolls <= ROLLS:
 		var points := roundi(ROLL_POINTS / pow(2.0, _rolls - 1) * bonus(speed) / 10.0) * 10 * combo_times()
 		score += points
 		out.append({"kind": "roll", "points": points, "closeness": 0.5, "combo": combo_times(), "rush": rush_at(speed)})
+	_in_roll = 0
 
 
 ## Beyond normal top speed only the bonus grows, so that it is all the difference.
@@ -378,6 +391,7 @@ func award(kind: String, points: int) -> Dictionary:
 	combo += 1
 	combo_left = COMBO_SECONDS
 	_rolls = 0
+	_in_roll += 1
 	score += points
 	return {"type": "trick", "who": 0, "kind": kind, "points": points, "closeness": 1.0, "combo": combo_times(), "rush": 0}
 
@@ -387,6 +401,7 @@ func _pay(kind: String, base: float, closeness: float, speed: float) -> Dictiona
 	combo += 1
 	combo_left = COMBO_SECONDS
 	_rolls = 0
+	_in_roll += 1
 	var points := roundi(base * bonus(speed) / 10.0) * 10 * combo_times()
 	score += points
 	return {"kind": kind, "points": points, "closeness": closeness, "combo": combo_times(), "rush": rush_at(speed)}
