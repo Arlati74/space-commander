@@ -4,6 +4,8 @@ extends RefCounted
 ## on a server or thousands of times in a test. What happened each step is listed
 ## in `events` for the picture and sound to use.
 ##
+## In a free for all (see Brawl) and in some races everyone is a team of their own.
+##
 ## A player who joined someone else's match runs a copy that only predicts: it
 ## moves ships and draws shots, while the host decides who was hit.
 
@@ -41,6 +43,7 @@ var score: Array[int] = [0, 0] ## per team, of which a race can have more than t
 var dice_seed := 1
 var clock := 0.0 ## seconds fought this match
 var breaks := false ## after a round everything waits in Phase.BREAK until `resume`, so that pilots may change ships
+var solo := false ## everyone for themselves: each fighter is their own team, with the same number
 var practice := false ## alone in the arena: no opponent, rounds or damage
 var wreck_speed := 0.0 ## in practice: hitting something this fast ends the flight; 0 for never
 var predicting := -1 ## in a copy of a hosted match: the fighter flown here
@@ -136,7 +139,7 @@ func pick_target(i: int, skip := -1) -> int:
 		if n == skip or not is_foe(i, n):
 			continue
 		var to := fighters[n].flight.position - me.position
-		var cost := rad_to_deg(to.angle_to(me.forward())) + to.length() / 25.0
+		var cost := rad_to_deg(to.angle_to(me.forward())) + to.length() / 25.0 + (60.0 if fighters[n].guard > 0.0 else 0.0)
 		if cost < least:
 			least = cost
 			best = n

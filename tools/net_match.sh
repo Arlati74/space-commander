@@ -2,6 +2,7 @@
 # Plays networked matches between separate copies of the game on this machine.
 # usage: net_match.sh GODOT PICTURE_FOLDER   (needs xvfb-run)
 # MAP=dome net_match.sh ... picks the map
+# MODE=brawl KILLS=5 net_match.sh ... is a free for all
 # MODE=race MAP=mesa GAP=10000 net_match.sh ... races in low flying
 cd "$(dirname "$0")/.."
 G=$1; OUT=$2
@@ -16,4 +17,4 @@ $QUIET join Cy 48000 > $L/cy.log 2>&1 & JOBS+=($!)
 $QUIET join Dee 48000 > $L/dee.log 2>&1 & JOBS+=($!)
 wait "${JOBS[@]}"
 kill $P
-grep -hE 'SCENE|FIGHT|RESULT|RACE|BACK|SCRIPT|at:.*gd' $L/*.log
+grep -hE 'SCENE|FIGHT|RESULT|RACE|BRAWL|CHASE|BACK|SCRIPT|at:.*gd' $L/*.log

@@ -17,7 +17,6 @@ const LATE := 0.65 ## share of the gap from which it gets dangerous
 
 var land: Surface
 var gap := GAP
-var solo := false
 var ahead: Array[int] = [] ## solo: the racer right ahead of each, or -1
 var limit: Array[float] = [] ## solo: how far behind that one each may fall. More than `gap` for a while after someone in between is gone
 var judge := true ## this copy decides
