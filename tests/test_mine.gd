@@ -13,7 +13,7 @@ func check(ok: bool, what: String) -> void:
 
 
 func _initialize() -> void:
-	_seized(); _dodged(); _room_beside(); _breach(); _race(); _tunnels(); _starts(); _spread()
+	_seized(); _dodged(); _shot(); _room_beside(); _breach(); _race(); _tunnels(); _starts(); _spread()
 	print("%d failed" % failures)
 	quit(1 if failures else 0)
 
@@ -91,12 +91,64 @@ func _seized() -> void:
 func _dodged() -> void:
 	var found := _find("maw")
 	var land: Mine = found[0]
-	for off: Vector3 in [Vector3(0, 125, 0), Vector3(95, 40, 0)]:
+	for off: Vector3 in [Vector3(95, 40, 0), Vector3(-100, 90, 0)]:
 		var pilot := _pilot(land)
 		var said := _pass(land, found[1], off, pilot)
-		check(pilot.is_alive() and _said(said, "trick").size() == 1 and said[-1].kind == "maw", "close by, %s, pays" % ["over it", "beside it"][int(off.x > 0)])
-	var pilot := _pilot(land)
-	check(_said(_pass(land, found[1], Vector3(0, 290, 0), pilot), "trick").is_empty(), "far above does not")
+		check(pilot.is_alive() and _said(said, "trick").size() == 1 and said[-1].kind == "maw", "close by, beside it, pays")
+	for high: float in [125.0, 290.0, 900.0]:
+		check(_said(_pass(land, found[1], Vector3(30, high, 0), _pilot(land)), "seized").size() == 1, "%.0f m above it is no safer" % high)
+
+
+## How long each gun has to be on it, whatever the ship has of them, and that it is harmless then.
+func _shot() -> void:
+	for gun: String in Blaster.IDS:
+		for barrels: int in [1, 4]:
+			var found := _find("maw")
+			var land: Mine = found[0]
+			var o: Surface.Obstacle = found[1]
+			var pilot := _pilot(land)
+			var run := LowRun.new()
+			_pass(land, o, Vector3(400, 45, 0), pilot, run, 0.1)
+			var perils := Perils.new()
+			perils.reset(land)
+			var mouth := o.at + o.alarm.middle - land.shift()
+			pilot.flight.position = mouth + Vector3(250, 45, 0)
+			pilot.flight.velocity = Vector3.ZERO
+			var bursts := 0
+			var took := -1.0
+			var wait := 0.0
+			for t in 240:
+				Solid.clock += DT
+				wait -= DT
+				var shots: Array[Duel.Shot] = []
+				if wait <= 0.0:
+					wait += 1.0 / Blaster.ALL[gun].rate
+					bursts += 1
+					for n in barrels:
+						var shot := Duel.Shot.new()
+						shot.owner = 0
+						shot.gun = gun
+						shot.position = mouth + Vector3(n * 4.0, 60, 0)
+						shot.life = 1.0
+						shots.append(shot)
+				if not _said(perils.step(pilot, land, run, DT, shots, 0), "felled").is_empty():
+					took = t * DT
+					break
+			check(took > 0.5 and took < 1.1 and (gun != "cannon" or bursts == 2), "%s x%d kills it in %d bursts, %.1f s" % [gun, barrels, bursts, took])
+			var arm: Solid = o.parts.filter(func(p: Solid) -> bool: return p.hard and p.motion != null and p.motion.dies != null)[3]
+			var blow := [0.0, 0.0]
+			for alive: int in 2: # flown into one of its arms
+				var fell := o.alarm.fell
+				o.alarm.fell = INF if alive else fell
+				pilot.flight.position = o.at - land.shift() + arm.motion.pose(Solid.clock) * ((arm.a + arm.b) * 0.5)
+				pilot.flight.velocity = Vector3(0, 0, 200)
+				blow[alive] = land._collide_things(pilot.flight, pilot.flight.position - Vector3(0, 0, 3))
+				o.alarm.fell = fell
+			check(blow[0] == 0.0 and blow[1] > 0.0, "and its arms are nothing to run into any more: %s" % [blow])
+			pilot.flight.position = mouth + Vector3(10, 50, 0)
+			check(_said(perils.step(pilot, land, run, DT), "seized").is_empty() and pilot.is_alive(), "nor does it seize anyone")
+			perils.reset(land)
+			check(o.alarm.fell == INF, "for the next run it is alive again")
 
 
 ## What can be seen of its arms is what is dangerous, and there is always a way past.
@@ -114,6 +166,18 @@ func _room_beside() -> void:
 					out_of_reach = maxf(out_of_reach, Perils.beyond(part.motion.pose(t * 0.7) * part.b - o.alarm.middle))
 	print("      %d maws, from %.2f to %.2f of the way to the walls" % [sides.size(), Array(sides).min(), Array(sides).max()])
 	check(sides.size() > 20 and Array(sides).min() < -0.5 and Array(sides).max() > 0.5, "a maw may lie anywhere from left to right")
+	var free: Array[int] = []
+	for o: Surface.Obstacle in found.slice(1): # how wide the free side is where one flies
+		var across := land._slope(Vector2(o.at.x, o.at.z)).normalized()
+		var flat := Vector3(across.x, 0, across.y)
+		var off := o.alarm.middle.dot(flat)
+		var x := 0.0
+		while land.height(o.at.x - flat.x * signf(off) * x, o.at.z - flat.z * signf(off) * x) < o.at.y + 60.0 and x < 400.0:
+			x += 4.0
+		free.append(int(x + absf(off) - Perils.REACH))
+	free.sort()
+	check(free[0] >= 65 and free[free.size() / 4] >= 95, "the other side is free: %d m at least, mostly %d" % [free[0], free[free.size() / 2]])
+
 	check(out_of_reach < 14.0, "its arms show how far it reaches: %.0f m beyond" % out_of_reach)
 
 

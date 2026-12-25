@@ -9,7 +9,7 @@ Space duels with six degrees of freedom. Godot 4.8, no plugins.
 - The Death Star, also for low flying: endless trenches full of machines, with zones where turrets lock on and shoot
 - Atlantis, also for low flying: canals through a marble city full of moving machines, and glass tunnels along the bottom of the sea
 - Cretaceous, also for low flying: winding river gorges, lanes between giant conifers and glowing caves full of dinosaurs (the T. rex can be shot), with an asteroid that returns every few minutes and a blast to outrun
-- Jade Moon, also for low flying: a giant mine on a green moon, with drills, bucket-wheel diggers to fly through, rock walls blown open as you come, crystal tunnels under the ground, glowing rivers, and the maw, whose tentacles pull down whoever comes too close
+- Jade Moon, also for low flying: a giant mine on a green moon, with drills, bucket-wheel diggers to fly through, rock walls blown open as you come, crystal tunnels under the ground, glowing rivers, and the maw, whose tentacles pull down whoever comes too close, however high, unless it is shot
 - Sunset Megacity, also for low flying: a retro-futuristic city in the evening sun, with rivers and parks, space buses to weave through and trains that cross, alleys between skyscrapers and getaway cars to shoot
 - Your pilot walks up and climbs aboard before a match (skip it with any button, or switch it off in settings)
 - Nine decals for each ship, in any three colors you like, and your own number on the hull

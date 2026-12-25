@@ -209,7 +209,7 @@ func _step_world(dt: float) -> void:
 		if fighters[seat].is_alive():
 			_credit(seat)
 	if seat >= 0 and land is Mine and phase == Phase.FIGHT:
-		for e in perils.step(fighters[seat], land as Mine, runs[seat], dt):
+		for e in perils.step(fighters[seat], land as Mine, runs[seat], dt, shots, seat):
 			if e.type == "destroyed":
 				_lose(seat, "eaten")
 				continue

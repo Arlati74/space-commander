@@ -1,12 +1,16 @@
 class_name Perils
 extends RefCounted
-## What the mined moon does to the ship flown here. The maw: whoever comes within reach of its
-## arms is seized and pulled down, and that is the end. And walls that are blown open as a ship
+## What the mined moon does to the ship flown here. The maw: whoever comes near it, however high
+## above, is seized and pulled down, and that is the end. Only shooting it dead or the other side of the canyon helps. And walls that are blown open as a ship
 ## comes near. No nodes; what happened is listed for the picture and sound to use.
 
-const REACH := Vector2(76.0, 110.0) ## metres from the maw that its arms get to: to the side and up
+const REACH := 70.0 ## metres to the side that its arms get to, at any height above it
+## Bursts it takes from each kind of gun, about a second of steady fire. Guns that fire together count as one.
+const BURSTS := {"cannon": 2, "pulse": 5, "repeater": 10, "scatter": 2}
+const DOWN_POINTS := 1000
+const BODY := Vector2(48.0, 260.0) ## what a shot has to pass through to hit it: metres to the side and up
 const SECONDS := 1.5 ## from being seized to being eaten
-const WARNING := 2.4 ## seconds before the ship is there
+const WARNING := 3.2 ## seconds before the ship is there
 const NEAR := 62.0 ## metres beyond its reach that count as daring
 const MAW_POINTS := 500
 const SIREN := 2.1 ## seconds before the ship is at a wall that the siren starts
@@ -17,6 +21,10 @@ var gripped := false
 var grip := 0.0 ## seconds it has had the ship
 var lair := Vector3.ZERO ## the mouth of the last maw that stirred, in whole-world metres
 var warned := 0.0 ## seconds left of showing where it is
+var health := 1.0 ## what is left of the maw that was hit last or stirred last
+var _wounded: Solid.Alarm
+var _hits := {} ## gun -> when a burst of it last counted
+var _felled: Array[Solid.Alarm] = []
 var _near := {} ## Alarm -> closest the ship came to being within reach, in metres, until it has passed
 var _charges := {} ## Alarm -> [where in whole-world metres, whether it has gone off]
 var _from := Vector3.ZERO ## where the ship was seized, in whole-world metres
@@ -27,6 +35,12 @@ var _clock := -INF
 func reset(land: Mine) -> void:
 	_near.clear()
 	_charges.clear()
+	for alarm in _felled: # alive again for the next run
+		alarm.fell = INF
+	_felled.clear()
+	_wounded = null
+	_hits.clear()
+	health = 1.0
 	warned = 0.0
 	gripped = false
 	grip = 0.0
@@ -35,12 +49,11 @@ func reset(land: Mine) -> void:
 
 ## Metres outside the reach of a maw, less than 0 within it. `off` counts from its mouth.
 static func beyond(off: Vector3) -> float:
-	var share := Vector2(Vector2(off.x, off.z).length() / REACH.x, maxf(off.y, 0.0) / REACH.y).length()
-	return off.length() * (1.0 - 1.0 / maxf(share, 0.01))
+	return Vector2(off.x, off.z).length() - REACH
 
 
-## One step, after the ship has moved. Points are added to `run`.
-func step(ship: Fighter, land: Mine, run: LowRun, dt: float) -> Array[Dictionary]:
+## One step, after the ship has moved. Points are added to `run`. Of the `shots`, those of `owner` count.
+func step(ship: Fighter, land: Mine, run: LowRun, dt: float, shots: Array[Duel.Shot] = [], owner := 0) -> Array[Dictionary]:
 	var out: Array[Dictionary] = []
 	if Solid.clock < _clock: # a new round
 		reset(land)
@@ -58,13 +71,15 @@ func step(ship: Fighter, land: Mine, run: LowRun, dt: float) -> Array[Dictionary
 	var speed := flight.velocity.length()
 	var things := land.near(flight.position)
 	if speed > 150.0:
-		for o in land.near(flight.position + flight.velocity * 1.3):
-			if o not in things:
-				things.append(o)
+		for ahead: float in [1.3, 2.6]:
+			for o in land.near(flight.position + flight.velocity * ahead):
+				if o not in things:
+					things.append(o)
+	_shoot(things, flight, land, run, shots, owner, out)
 	for o in things:
 		if o.alarm == null:
 			continue
-		if o.kind == "maw":
+		if o.kind == "maw" and o.alarm.fell == INF:
 			_maw(o, flight, whole, run, out)
 			if gripped:
 				land.held = true
@@ -81,6 +96,7 @@ func _maw(o: Surface.Obstacle, flight: FlightModel, whole: Vector3, run: LowRun,
 	var to := mouth - whole
 	var speed := flight.velocity.length()
 	var gap := beyond(-to)
+	var flat := Vector2(to.x, to.z)
 	if gap < 0.0:
 		gripped = true
 		grip = 0.0
@@ -94,18 +110,63 @@ func _maw(o: Surface.Obstacle, flight: FlightModel, whole: Vector3, run: LowRun,
 		if gap < _near[o.alarm]:
 			_near[o.alarm] = gap
 		elif gap > _near[o.alarm] + 30.0: # past it
-			if speed > LowRun.FAST and _near[o.alarm] < NEAR:
+			if speed > LowRun.FAST and _near[o.alarm] < NEAR and to.y > -BODY.y:
 				out.append(run.award("maw", MAW_POINTS))
 			_near.erase(o.alarm)
 		return
 	var since := Solid.clock - o.alarm.at
-	if since >= 0.0 and since < AGAIN or to.dot(flight.velocity) < 0.0 or to.length() > maxf(speed, 80.0) * WARNING or to.y < -330.0:
+	if since >= 0.0 and since < AGAIN or flat.dot(Vector2(flight.velocity.x, flight.velocity.z)) < 0.0 or flat.length() > maxf(speed, 80.0) * WARNING:
 		return
 	o.alarm.at = Solid.clock
 	_near[o.alarm] = gap
 	lair = mouth
+	if _wounded != o.alarm:
+		_wounded = o.alarm
+		health = 1.0
 	warned = WARNING
 	out.append({"type": "stirred", "at": flight.position - whole + mouth})
+
+
+## The player's shots against a maw. It can be hit from as far as a gun carries.
+func _shoot(things: Array[Surface.Obstacle], flight: FlightModel, land: Mine, run: LowRun, shots: Array[Duel.Shot], owner: int, out: Array[Dictionary]) -> void:
+	for shot in shots:
+		if shot.owner != owner or shot.life <= 0.0:
+			continue
+		for o in things:
+			if o.kind != "maw" or o.alarm.fell < INF:
+				continue
+			if not _meets(shot, o.at + o.alarm.middle - land.shift()):
+				continue
+			shot.life = 0.0
+			shot.solid = false
+			if _wounded != o.alarm:
+				_wounded = o.alarm
+				health = 1.0
+				_hits.clear()
+			var every: float = 1.0 / Blaster.ALL[shot.gun].rate
+			if Solid.clock - _hits.get(shot.gun, -INF) > every * 0.6: # others of the same burst add nothing
+				_hits[shot.gun] = Solid.clock
+				health -= 1.0 / BURSTS.get(shot.gun, 5)
+			if health > 0.001:
+				out.append({"type": "stung", "at": shot.position})
+				break
+			health = 0.0
+			warned = 0.0
+			o.alarm.fell = Solid.clock
+			_felled.append(o.alarm)
+			_near.erase(o.alarm)
+			out.append({"type": "felled", "at": shot.position})
+			out.append(run.award("maw_down", DOWN_POINTS))
+			break
+
+
+## Does it pass through the arms in this step or the one before?
+static func _meets(shot: Duel.Shot, mouth: Vector3) -> bool:
+	for time: float in [-1.0 / 60.0, -0.5 / 60.0, 0.0, 0.5 / 60.0, 1.0 / 60.0]:
+		var off := shot.position + shot.velocity * minf(time, shot.life) - mouth
+		if Vector2(off.x, off.z).length() < BODY.x and off.y > -12.0 and off.y < BODY.y:
+			return true
+	return false
 
 
 ## Down it goes, whatever the pilot does: a jerk, then ever faster toward the mouth.
