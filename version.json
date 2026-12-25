@@ -1,12 +1,13 @@
 {
-  "version": "0.31.1",
-  "url": "https://raw.githubusercontent.com/Arlati74/space-commander/09f2f1f9ec902c0458358fb5c2f1399cc76a9192/SpaceCommander.zip",
-  "size": 90333377,
-  "sha256": "ec8e4cb54b46ce25ebf027e16a97842a20ed6d3dc058247e6a807abb40fd7c19",
+  "version": "0.32",
+  "url": "https://raw.githubusercontent.com/Arlati74/space-commander/3903dcb29d4555c8bdeb7ca6c7bbc35e7d54e968/SpaceCommander.zip",
+  "size": 90345119,
+  "sha256": "a5b93e9e29976223c48bfc376bf39a484a5ac191a410b4da1320df11d5d35fe7",
   "notes": [
-    "Hold boost to turn 25% faster: pitch, yaw and roll, on every ship",
-    "Boost works for turning alone too, and uses up the boost gauge",
-    "To play together online, everyone needs this version"
+    "Cretaceous is much tighter: narrow river gorges, lanes between giant conifers and glowing caves",
+    "Fly through hollow trunks, under vines and rock bridges, and between the legs of herds",
+    "The T. rex can be shot down for 1000 points",
+    "Hitting something while the asteroid's blast chases you no longer ends the run"
   ],
   "launcher": {
     "version": "2.0.1",
@@ -15,6 +16,14 @@
     "sha256": "941161a891ee4dd6f0c2132bec65927f12e4d48e3850dfaf69e69101203ae899"
   },
   "history": [
+    {
+      "version": "0.31.1",
+      "notes": [
+        "Hold boost to turn 25% faster: pitch, yaw and roll, on every ship",
+        "Boost works for turning alone too, and uses up the boost gauge",
+        "To play together online, everyone needs this version"
+      ]
+    },
     {
       "version": "0.31",
       "notes": [
@@ -233,13 +242,6 @@
         "Free flight rings are solid and bold, and easy to see in any light and from any angle",
         "Fixed: with realistic graphics, the sky covered rings, engine flames and dome glass",
         "In low flying, flames and dust now show against the sky too"
-      ]
-    },
-    {
-      "version": "0.15.1",
-      "notes": [
-        "Climbing aboard is now one shot, with no fade before you take over",
-        "You fly from the same cockpit the pilot climbs into, different on every ship"
       ]
     }
   ]
