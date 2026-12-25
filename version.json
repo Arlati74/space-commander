@@ -1,10 +1,12 @@
 {
-  "version": "0.20.1",
-  "url": "https://raw.githubusercontent.com/Arlati74/space-commander/67bec5c291128c51e19c6606f3b58968afd7b462/SpaceCommander.zip",
-  "size": 87529203,
-  "sha256": "6be256207442cd64b8c665d72d408c1d60dfdbf532cdd8965a6e2676b3a98b55",
+  "version": "0.20.2",
+  "url": "https://raw.githubusercontent.com/Arlati74/space-commander/c4c2e832810028c63ce6eb30fe02d74d2b292a2d/SpaceCommander.zip",
+  "size": 87529668,
+  "sha256": "ce987005934badd0400c9d45b23b2ab10ea6b9e12f70cbee17cf0b72dea6667f",
   "notes": [
-    "The cockpit frame is now one straight bar on each side, up to the top corners of the screen"
+    "New setting: THIRD PERSON FOLLOW, for how closely the view from behind sticks to your ship",
+    "At 100% there is no delay at all. The usual feel is 50%",
+    "Switching to the view from behind no longer makes the camera swing"
   ],
   "launcher": {
     "version": "2.0.1",
@@ -13,6 +15,12 @@
     "sha256": "941161a891ee4dd6f0c2132bec65927f12e4d48e3850dfaf69e69101203ae899"
   },
   "history": [
+    {
+      "version": "0.20.1",
+      "notes": [
+        "The cockpit frame is now one straight bar on each side, up to the top corners of the screen"
+      ]
+    },
     {
       "version": "0.20",
       "notes": [
