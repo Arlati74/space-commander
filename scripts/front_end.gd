@@ -478,14 +478,14 @@ func show_opponent() -> void:
 	var keys := AiPilot.SKILLS.keys()
 	for i in keys.size():
 		var skill: Dictionary = AiPilot.SKILLS[keys[i]]
-		var b := _button("", Vector2(110 - i * 20, 260 + i * 130), Vector2(600, 114), func() -> void:
+		var b := _button("", Vector2(110 - i * 16, 250 + i * 104), Vector2(600, 96), func() -> void:
 			settings.skill = keys[i]
 			settings.save_file()
 			show_maps(show_opponent, func(map: String) -> void: start_duel.emit(_foe_ship, map)))
 		var name_label := Ui.label(skill.name, 50, Ui.WHITE, Ui.TITLE)
 		var note := Ui.label(skill.blurb, 27, Ui.ICE)
-		_put(name_label, Vector2(32, 4), b)
-		_put(note, Vector2(26, 64), b)
+		_put(name_label, Vector2(32, -4), b)
+		_put(note, Vector2(26, 53), b)
 		_tint_on_focus(b, name_label, Ui.WHITE)
 		_tint_on_focus(b, note, Ui.ICE)
 		var prize: Dictionary = Skins.PRIZES[settings.ship].get(keys[i], {})

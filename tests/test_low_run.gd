@@ -147,6 +147,8 @@ func _run() -> void:
 	got = fly(run, gate, at, Vector3.ZERO)
 	check(got.size() == 1 and got[0].combo == 1, "and starts again at one")
 
+	_rolling()
+
 	# Moving the world
 	for move: int in [50, 57, 60, 61, 64]:
 		run.reset()
@@ -210,6 +212,79 @@ func _run() -> void:
 	_records()
 	print("%d failed" % failures)
 	quit(1 if failures else 0)
+
+
+## Rolls the ship while it flies on, through `turn` degrees at `rate` degrees a second.
+func roll(run: LowRun, land: Surface, turn: float, rate: float, speed := 300.0) -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
+	for n in roundi(absf(turn / rate) * 60.0) + 1:
+		if n > 0:
+			_lie = _lie * Basis(Vector3.BACK, deg_to_rad(rate * signf(turn)) * DT)
+		out.append_array(run.step(ROLL_AT, ROLL_AT + Vector3(0, 0, -speed * DT), land, SHAPE, DT, 330.0, 660.0, _lie))
+	return out
+
+const ROLL_AT := Vector3(100, HIGH, 100)
+var _lie := Basis.IDENTITY
+
+
+func _rolling() -> void:
+	var run := LowRun.new()
+	var land := bare(ROLL_AT)
+	var points := func(tricks: Array[Dictionary]) -> Array: return tricks.map(func(t: Dictionary) -> int: return t.points)
+	for way: float in [1.0, -1.0]:
+		run.reset()
+		check(roll(run, land, way * 350.0, 150.0).is_empty(), "most of a roll is not a roll")
+		var got := roll(run, land, way * 15.0, 150.0)
+		check(kinds(got) == ["roll"] and got[0].points == 150 and run.score == 150.0 and run.combo == 1, "a full one pays, and starts a combo: %s" % [points.call(got)])
+	run.reset()
+	check(roll(run, land, 365.0, 150.0, 100.0).is_empty(), "too slow a ship earns nothing")
+	run.reset()
+	check(roll(run, land, 300.0, 150.0).is_empty() and roll(run, land, -300.0, 150.0).is_empty(), "nor does swinging to and fro")
+	run.reset()
+	roll(run, land, 200.0, 150.0)
+	roll(run, land, 1.0, 1.0)
+	check(roll(run, land, 200.0, 150.0).is_empty(), "nor one with a rest halfway")
+	run.reset()
+	check(roll(run, land, 720.0, 20.0).is_empty(), "nor slowly leaning over")
+	run.reset()
+	roll(run, land, 200.0, 150.0)
+	run.bumped()
+	check(roll(run, land, 200.0, 150.0).is_empty(), "nor one that hits something")
+	run.reset()
+	roll(run, land, 200.0, 150.0)
+	run.crash()
+	check(roll(run, land, 200.0, 150.0).is_empty(), "nor one across a crash")
+	run.reset()
+	var fast := roll(run, land, 365.0, 150.0, 495.0)
+	check(fast.size() == 1 and fast[0].points == 230 and fast[0].rush == 1, "boosted pays more: %s" % [points.call(fast)])
+
+	# Rolling for ever
+	run.reset()
+	var got := roll(run, land, 360.0 * 40, 150.0)
+	check(points.call(got) == [150, 80, 40], "rolling on and on soon pays nothing: %s" % [points.call(got)])
+	check(run.combo == 0, "and does not hold the combo")
+	roll(run, land, 1.0, 1.0) # level out
+	run.prize("turret", 400, 300.0)
+	got = roll(run, land, 365.0, 150.0)
+	check(points.call(got) == [300] and run.combo == 2, "until there is another trick: %s" % [points.call(got)])
+
+	# As the ships really roll, along with some turning and climbing
+	for ship in ShipStats.IDS:
+		var f := FlightModel.new(Surface.tuned(ship))
+		f.position = ROLL_AT
+		f.velocity = f.forward() * 300.0
+		var input := ShipInput.new()
+		input.turn = Vector3(0.3, 0.3, 1.0)
+		input.thrust.z = 1.0
+		run.reset()
+		var first := 0.0
+		for n in 60 * 6:
+			var from := f.position
+			f.step(input, DT)
+			for trick in run.step(from, f.position, land, f.stats.shape, DT, f.stats.cruise_speed, f.stats.boost_speed, Basis(f.rotation)):
+				if trick.kind == "roll" and first == 0.0:
+					first = n * DT
+		check(first > 1.0 and first < 5.0, "a %s rolls in %.1f s" % [ship, first])
 
 
 ## Each planet has its own best run and score.

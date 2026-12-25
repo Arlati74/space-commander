@@ -4,6 +4,7 @@ extends RefCounted
 ## a land of its own, so that its thinking never holds up the picture.
 
 const SKILLS := { ## speed as a share of cruise, and when it uses boost
+	"cadet": {"pace": 0.5, "boost": false},
 	"rookie": {"pace": 0.62, "boost": false},
 	"pilot": {"pace": 0.85, "boost": false},
 	"ace": {"pace": 1.0, "boost": true},

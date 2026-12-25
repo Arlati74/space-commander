@@ -165,7 +165,7 @@ func _duels(shard: int) -> void:
 	while Time.get_ticks_msec() < stop:
 		var guns: Array[String] = ["pulse"]
 		var ship: String = ShipStats.IDS[n % 3]
-		var skill: String = AiPilot.SKILLS.keys()[n % 9 / 3]
+		var skill: String = AiPilot.SKILLS.keys()[n % 12 / 3]
 		var duel := Duel.new(arena, [Fighter.new(ship, guns), Fighter.new(ship, guns, 1)] as Array[Fighter], shard * 1000 + n)
 		var ais := [AiPilot.new(skill, shard * 5000 + n * 2), AiPilot.new(skill, shard * 5000 + n * 2 + 1)]
 		while duel.phase <= Duel.Phase.FIGHT and duel.clock < 180.0:
