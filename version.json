@@ -1,10 +1,12 @@
 {
-  "version": "0.47.1",
-  "url": "https://raw.githubusercontent.com/Arlati74/space-commander/e44141970ea038401ece5e381c472684016a84ae/SpaceCommander.zip",
-  "size": 90738419,
-  "sha256": "597322959e18fa7fecb8b765e76d74524fea83c187bee7a95789c6f4091ae44f",
+  "version": "0.48",
+  "url": "https://raw.githubusercontent.com/Arlati74/space-commander/89ffcefaf5419621f3b195ceb8d6685ceafc757c/SpaceCommander.zip",
+  "size": 90750599,
+  "sha256": "278cb4583cb8ff209ff9dc66c75ce1d766ed920e39cff1d5c70a303b33a1599f",
   "notes": [
-    "Jade Moon: pistons and drills are much further apart, so you can dodge them at full speed"
+    "New multiplayer mode, Free for All: 2 to 8 pilots, everyone against everyone",
+    "Shot down? You are back in the fight after a moment. First to the set number of kills wins",
+    "A kill repairs part of your hull, and AIs can fill empty seats"
   ],
   "launcher": {
     "version": "2.1",
@@ -13,6 +15,12 @@
     "sha256": "2d94ed30f2aefc0408e9e2ef5821f35303fcaa150a75af0b18198dd572d160c0"
   },
   "history": [
+    {
+      "version": "0.47.1",
+      "notes": [
+        "Jade Moon: pistons and drills are much further apart, so you can dodge them at full speed"
+      ]
+    },
     {
       "version": "0.47",
       "notes": [
@@ -232,13 +240,6 @@
         "New duel map: Clockwork, a giant station whose rings, gears and clock hands never stop turning",
         "Gaps open and close as you fight, and you can fly through the hollow great ring",
         "Everyone in a multiplayer match needs this version"
-      ]
-    },
-    {
-      "version": "0.24.1",
-      "notes": [
-        "The scatter gun does twice the damage",
-        "Its burst is one and a half times as wide"
       ]
     }
   ]
