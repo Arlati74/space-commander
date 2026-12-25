@@ -324,6 +324,14 @@ func prize(kind: String, points: int, speed: float) -> Dictionary:
 	return _pay(kind, points, 1.0, speed)
 
 
+## Something worth the same at any speed and in any combo. It keeps the combo going.
+func award(kind: String, points: int) -> Dictionary:
+	combo += 1
+	combo_left = COMBO_SECONDS
+	score += points
+	return {"type": "trick", "who": 0, "kind": kind, "points": points, "closeness": 1.0, "combo": combo_times(), "rush": 0}
+
+
 ## `speed` is that at the closest point, so that is where the boost has to be on.
 func _pay(kind: String, base: float, closeness: float, speed: float) -> Dictionary:
 	combo += 1

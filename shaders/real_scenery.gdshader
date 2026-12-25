@@ -2,6 +2,7 @@ shader_type spatial;
 // Small things on the land in the realistic look. UV.x is the light they give off,
 // the alpha of the instance how much sun reaches it.
 render_mode cull_disabled;
+#include "blast.gdshaderinc"
 uniform sampler2D noise : repeat_enable, filter_linear_mipmap;
 varying vec3 place;
 varying float sun;
@@ -19,6 +20,11 @@ void fragment() {
 	EMISSION = paint * UV.x * mix(0.5, 1.4, grain);
 	NORMAL = FRONT_FACING ? NORMAL : -NORMAL; // the corners of the faces run either way
 	ROUGHNESS = mix(0.9, 0.35, UV.x);
+	if (blast.w > 0.0) {
+		vec3 embers = vec3(0.0);
+		ALBEDO = scorched(ALBEDO, (INV_VIEW_MATRIX * vec4(VERTEX, 1.0)).xyz, embers);
+		EMISSION += embers;
+	}
 }
 
 void light() {

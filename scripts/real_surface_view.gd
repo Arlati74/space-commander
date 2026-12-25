@@ -33,6 +33,7 @@ func _dress_up() -> void:
 	_ground_material.set_shader_parameter("top_other", _mix[0])
 	_ground_material.set_shader_parameter("bed_other", _mix[1])
 	_ground_material.set_shader_parameter("layers", _real.layers)
+	_ground_material.set_shader_parameter("moss", _real.get("moss", 0.0))
 	_ground_material.set_shader_parameter("depth", Surface.DEPTH)
 	_ground_material.set_shader_parameter("peaks", _look.peaks)
 	_ground_material.set_shader_parameter("molten", Color(_real.get("molten", "000000")))
@@ -51,7 +52,7 @@ func _dress_up() -> void:
 	if _look.has("water"):
 		var w: Dictionary = _look.water
 		_water_material = _material(load("res://shaders/real_water.gdshader"), {"noise": Style.texture("noise"), "sun": _sun, "sun_light": Color(_real.sun), "sky_light": Color(_real.ambient),
-			"horizon": Color(_real.air[1]), "zenith": Color(_real.air[0]), "tone": Color(w.tone), "deep": Color(w.deep), "glow": w.glow, "shine": w.shine})
+			"horizon": Color(_real.air[1]), "zenith": Color(_real.air[0]), "tone": Color(w.tone), "deep": Color(w.deep), "glow": w.glow, "shine": w.shine, "lava_above": lava_above()})
 	if _real.trees > 0:
 		_tree = _make_tree()
 		_tree_material = _material(load("res://shaders/real_tree.gdshader"))
@@ -124,6 +125,7 @@ func _place_extras(job: Job, piece: MeshInstance3D) -> void:
 # On other threads ----------------------------------------------------------------------------------
 
 func _build(job: Job) -> void:
+	job.far = job.step > 2
 	job.indexed = true
 	job.painted.indexed = true
 	var cell := _cell() * job.step
@@ -176,6 +178,8 @@ func _build(job: Job) -> void:
 			_real_spire(job, o, from)
 		else:
 			_real_bridge(job, o, from)
+	for puff in _smoke(job.chunk):
+		_real_part(job, puff, Vector3(-from.x, 0, -from.y), from)
 	var ups := PackedFloat32Array()
 	ups.resize(row * row)
 	for i in row * row:

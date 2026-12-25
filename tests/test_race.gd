@@ -254,7 +254,7 @@ func _two_copies() -> void:
 ## AIs race each other in real time, as their thinking is spread over threads.
 func _bots() -> void:
 	Engine.max_fps = 60
-	for pair: Array in [["mesa", "rookie", "ace"], ["station", "pilot", "ace"], ["atlantis", "rookie", "ace"], ["megacity", "rookie", "ace"]]:
+	for pair: Array in [["mesa", "rookie", "ace"], ["station", "pilot", "ace"], ["atlantis", "rookie", "ace"], ["megacity", "rookie", "ace"], ["cretaceous", "rookie", "ace"]]:
 		var land := Surface.make(31, pair[0])
 		land.start_at(Race.find_start(land, Vector3.ZERO))
 		var race := Race.new(land, pilots([0, 1]), 0, [0, 1] as Array[int])

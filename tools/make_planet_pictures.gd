@@ -29,6 +29,14 @@ func _run() -> void:
 		var view: SurfaceView = SurfaceView.make(land)
 		root.add_child(view)
 		var from := land.spawn.translated(Vector3(0, 95 if land is Station else 230, 0))
+		var start := from
+		if land is Cretaceous: # with some of its animals
+			for n in 900:
+				for o in land.obstacles(Vector2i(n % 30 - 15, n / 30 - 15)):
+					if o.kind == "sauropods" and from == start:
+						var way := land.canyon_ahead(o.at, Vector3.FORWARD, 60.0) - o.at
+						way = Vector3(way.x, 0, way.z).normalized()
+						from = Transform3D(Basis.looking_at(way), land.canyon_ahead(o.at, -way, 290.0) + Vector3(0, 95, 0))
 		view.fill(from.origin)
 		view.show_arena(false)
 		camera.transform = from * Transform3D(Basis(Vector3.RIGHT, -0.06), Vector3.ZERO)

@@ -27,6 +27,7 @@ var crashes: Array[int] = []
 var dropped: Array[int] = [] ## times out by falling behind
 var runs: Array[LowRun] = []
 var guards: Array[Turrets] = []
+var wilds := Wilds.new() ## for the player here: AIs know no way to outrun a blast
 var _reports: Array[Array] = [] ## host: what guests said of their own end
 
 
@@ -86,6 +87,8 @@ func place_fighters() -> void:
 			fate[i] = "left"
 	if land is Station:
 		land.broken.clear()
+	if land is Cretaceous:
+		wilds.reset(land)
 
 
 func _start_round() -> void:
@@ -155,6 +158,12 @@ func _step_world(dt: float) -> void:
 		_step_fighter(i, dt)
 		if phase == Phase.FIGHT and f.is_alive():
 			_earn(i, from, dt)
+	if land is Cretaceous and phase == Phase.FIGHT:
+		for e in wilds.step(fighters[seat], land as Cretaceous, runs[seat], dt):
+			e.who = seat
+			events.append(e)
+		if fighters[seat].is_alive():
+			points[seat] = runs[seat].score
 	_step_shots(dt)
 
 
@@ -185,6 +194,8 @@ func _strikes(_shot: Shot, _target: Fighter, _span: float, _dt: float) -> bool:
 
 func _crash(who: int, speed: float) -> void:
 	runs[who].bumped()
+	if who == seat and land is Cretaceous and (land as Cretaceous).impact.shelter > 0.0: # blind in the dust
+		return
 	if speed >= Surface.CRASH and phase == Phase.FIGHT: # once it is won, nothing can go wrong
 		_lose(who, "crash")
 

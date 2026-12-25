@@ -17,6 +17,10 @@ const KINDS := {
 	"shard": {"size": [0.6, 2.0], "steep": 0.9, "on": "any", "clumps": 0.5, "seen": 1700.0},
 	"crystal": {"size": [0.6, 2.0], "steep": 0.9, "on": "any", "clumps": 0.6, "seen": 1700.0},
 	"umbrella": {"size": [0.7, 1.4], "steep": 0.45, "on": "top", "clumps": 0.4, "seen": 2000.0},
+	"araucaria": {"size": [0.8, 1.5], "steep": 0.7, "on": "top", "clumps": 0.45, "seen": 2300.0},
+	"tree_fern": {"size": [1.0, 2.3], "steep": 0.6, "on": "banks", "clumps": 0.25, "seen": 1700.0},
+	"cycad": {"size": [0.8, 1.6], "steep": 0.7, "on": "any", "clumps": 0.3, "seen": 1300.0},
+	"fern": {"size": [1.0, 2.4], "steep": 0.8, "on": "any", "clumps": 0.0, "seen": 900.0},
 	"stump": {"size": [0.6, 1.3], "steep": 0.6, "on": "top", "clumps": 0.5, "seen": 1500.0},
 	"ember": {"size": [0.7, 3.0], "steep": 0.9, "on": "bed", "clumps": 0.0, "seen": 1500.0},
 }
@@ -198,6 +202,46 @@ func _umbrella(look: Dictionary) -> void:
 	_bar(Vector3(0.6, 5.0, 0.2), Vector3(2.4, 7.4, -0.4), 0.28, 0.16, bark, 4, false)
 	_ball(Vector3(-1.6, 8.3, 0.4), Vector3(3.2, 0.85, 3.0), tone, 0.22, tone.lightened(0.15))
 	_ball(Vector3(2.4, 7.7, -0.5), Vector3(2.6, 0.75, 2.4), tone.darkened(0.10), 0.22, tone.lightened(0.10))
+
+
+## A tall bare trunk with a flat, layered crown.
+func _araucaria(look: Dictionary) -> void:
+	var tone := Color("47793a").lerp(Color(look.plant), 0.25)
+	_bar(Vector3(0, -1.0, 0), Vector3(0.3, 11.5, 0.1), 0.62, 0.3, Color("7a553c"), 5, false)
+	for level in 3:
+		var high := 8.6 + level * 1.9
+		_ball(Vector3(0.25, high, 0.1), Vector3(4.4 - level * 0.9, 0.75, 4.2 - level * 0.9), tone.lightened(level * 0.06), 0.30, tone.lightened(0.12 + level * 0.05))
+
+
+## Long leaves that arch out from one point and hang down at their tips.
+func _fronds(from: Vector3, count: int, reach: float, lift: float, drop: float, wide: float, tone: Color) -> void:
+	for n in count:
+		var way := Vector3.RIGHT.rotated(Vector3.UP, TAU * n / count + _rng.randf_range(-0.15, 0.15))
+		var side := way.cross(Vector3.UP) * wide
+		var far := reach * _rng.randf_range(0.85, 1.1)
+		var knee := from + way * far * 0.55 + Vector3(0, lift, 0)
+		var tip := from + way * far + Vector3(0, lift - drop, 0)
+		var under := from - Vector3(0, 6, 0)
+		_tri(from, knee + side, knee - side, tone, under)
+		_tri(knee + side, tip, knee - side, tone.lightened(0.10), under)
+
+
+func _tree_fern(look: Dictionary) -> void:
+	var tone := Color(look.plant)
+	_bar(Vector3(0, -0.8, 0), Vector3(0.7, 6.0, 0.2), 0.45, 0.32, Color("5f4632"), 5, false)
+	_fronds(Vector3(0.7, 5.9, 0.2), 9, 4.6, 1.5, 2.3, 0.62, tone)
+	_fronds(Vector3(0.7, 6.1, 0.2), 6, 3.0, 2.0, 0.9, 0.5, tone.lightened(0.14))
+
+
+func _cycad(look: Dictionary) -> void:
+	var tone := Color(look.plant).darkened(0.12)
+	_ball(Vector3(0, 0.5, 0), Vector3(0.75, 1.1, 0.75), Color("6d5238"), 0.2)
+	_fronds(Vector3(0, 1.4, 0), 10, 3.1, 1.5, 1.6, 0.34, tone)
+	_ball(Vector3(0, 2.0, 0), Vector3(0.32, 0.75, 0.32), Color("d9873a"), 0.1)
+
+
+func _fern(look: Dictionary) -> void:
+	_fronds(Vector3(0, 0.0, 0), 7, 1.7, 1.0, 0.8, 0.34, Color(look.plant).lightened(0.05))
 
 
 ## What the fire left of a tree.

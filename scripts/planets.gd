@@ -4,7 +4,7 @@ extends RefCounted
 ## the realistic style: textures for plain, river bed and summits, and [dark, light] colours.
 
 const RANDOM := "random planet"
-const IDS: Array[String] = ["mesa", "frost", "highland", "dusk", "ash", "station", "atlantis", "megacity"]
+const IDS: Array[String] = ["mesa", "frost", "highland", "dusk", "ash", "station", "atlantis", "megacity", "cretaceous"]
 ## Shape: `floor` is half a canyon's width and `wall` the width of its slope, in
 ## metres; `peaks` how high mountains rise above the plain; `ranges` how much of the
 ## land they cover, 0 to 1; `sharp` 1 for rounded and more for pointed mountains;
@@ -97,6 +97,19 @@ const ALL := {
 		"top": "8a8078", "bed": "232836", "peak": "c9bda6", "rock": ["8f8375", "5d6b78", "a07a5e"], "zenith": "0c1030", "horizon": "7a3a63", "light": "b9c8f2", "shade": "6f74a8", "moon": "f4e6c8",
 		"real": {"surfaces": ["ground", "ground", "ground"], "stone": ["3a3e44", "8c929a"], "plain": ["5a5f66", "8d939b"], "river": ["3a3e44", "6d737b"], "summit": ["5a5f66", "9aa0a8"],
 			"layers": 0.0, "cover": 0.4, "air": ["0a0e2a", "6a3458"], "sun": "b9c8f2", "ambient": "6a70a4", "boulders": 0, "trees": 0}},
+	# River valleys that open into a shallow sea: see Cretaceous. `sea` and `sea_open` list what is out there.
+	"cretaceous": {"name": "CRETACEOUS", "blurb": "Giants, jaws and jungle. Something is coming down from the sky.",
+		"floor": 150.0, "wall": 150.0, "peaks": 720.0, "ranges": 0.62, "sharp": 1.3, "spires": 0.25, "bridges": 0.0,
+		"gullies": 1.0, "river": true, "lone": "cone", "lone_cell": 2300.0,
+		"water": {"tone": "46b09c", "deep": "1c7a80", "glow": 0.0, "shine": 0.9},
+		"scenery": {"boulder": 22, "araucaria": 90, "tree_fern": 380, "cycad": 150, "fern": 240}, "mix": ["a8a84a", "a3ad58"], "plant": "6fab45",
+		"busy": 0.92, "canyon": {"sauropods": 1.7, "titan": 1.0, "rex": 1.6, "redwoods": 1.4, "fallen_giant": 1.0, "root_gate": 1.0, "veil": 1.0, "boneyard": 0.9, "geysers": 1.0, "stampede": 1.0, "flock": 0.9, "arch": 0.5, "divide": 0.4},
+		"open": {"sauropods": 1.4, "stampede": 1.2, "redwoods": 1.2, "geysers": 0.8, "boneyard": 0.7, "flock": 0.8, "monoliths": 0.4},
+		"sea": {"mosasaurs": 1.6, "long_necks": 1.3, "turtles": 0.7, "arch": 1.0, "flock": 0.9, "sea_stacks": 1.0},
+		"sea_open": {"mosasaurs": 0.8, "long_necks": 0.8, "turtles": 0.8, "arch": 0.6, "sea_stacks": 1.0},
+		"top": "7fa84a", "bed": "7bab4c", "peak": "a9a67e", "rock": ["a58a66", "c0a67c", "8c8a5c"], "zenith": "3a86b4", "horizon": "f2deb2", "light": "ffe6b4", "shade": "9db0b8", "moon": "f0dfc4",
+		"real": {"surfaces": ["grass", "ground", "ground"], "stone": ["40362a", "98876c"], "plain": ["2c3b14", "7f9440"], "river": ["2f3a16", "8a9450"], "summit": ["4a5230", "a3a474"],
+			"layers": 0.7, "moss": 0.6, "cover": 0.46, "air": ["3f7fae", "e3d8b8"], "sun": "ffeac8", "ambient": "94a2a8", "boulders": 22, "trees": 0}},
 }
 
 

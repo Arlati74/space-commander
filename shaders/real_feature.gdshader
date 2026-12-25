@@ -1,5 +1,6 @@
 shader_type spatial;
 render_mode cull_disabled;
+#include "blast.gdshaderinc"
 // Painted things on the land in the realistic style. UV.x is the light they give
 // off, UV.y how rough they are: 1 for stone, 0 for metal, 2 for leaves.
 uniform sampler2D stone : repeat_enable, filter_linear_mipmap;
@@ -32,6 +33,11 @@ void fragment() {
 	ROUGHNESS = mix(0.55, 0.95, min(UV.y, 1.0));
 	SPECULAR = 0.4;
 	EMISSION = paint * UV.x * 2.2;
+	if (blast.w > 0.0) {
+		vec3 embers = vec3(0.0);
+		ALBEDO = scorched(ALBEDO, (INV_VIEW_MATRIX * vec4(VERTEX, 1.0)).xyz, embers);
+		EMISSION += embers;
+	}
 }
 
 void light() {

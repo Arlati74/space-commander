@@ -428,9 +428,48 @@ def power():
     return finish(y, -4.0, fout=0.1)
 
 
+def roar():
+    """A T. rex: a deep growl that opens up and falls."""
+    r = rng("roar")
+    t = times(1.7)
+    n = len(t)
+    pitch = 62 + 46 * np.exp(-((t - 0.45) / 0.35) ** 2) - 14 * t
+    growl = tone(pitch, (1, 0.8, 0.65, 0.5, 0.4, 0.3, 0.22, 0.16))
+    rattle = 0.55 + 0.45 * np.sign(np.sin(2 * np.pi * np.cumsum(27 + 9 * np.sin(t * 5)) / SR))
+    breath = noise(r, n, 180, 2600, 2)
+    y = growl * (0.6 + 0.4 * rattle) + 0.55 * breath * rattle
+    y *= np.minimum(1, t / 0.12) * np.minimum(1, (1.7 - t) / 0.7)
+    return finish(echo(soft(y, 2.2), 0.19, 0.3), -2.0, fout=0.1)
+
+
+def screech():
+    """Pterosaurs taking fright, one over another."""
+    r = rng("screech")
+    t = times(1.0)
+    y = np.zeros(len(t))
+    for at, f in [(0.0, 1150.0), (0.14, 1420.0), (0.31, 980.0), (0.46, 1300.0)]:
+        s = times(0.34)
+        cry = tone(f * (1 + 0.25 * np.exp(-s / 0.07) - 0.5 * s), (1, 0.7, 0.45, 0.3))
+        cry *= (0.6 + 0.4 * np.sin(2 * np.pi * 46 * s)) * np.minimum(1, s / 0.015) * np.minimum(1, (0.34 - s) / 0.15)
+        place(y, 0.7 * cry + 0.15 * noise(r, len(s), 1500, 6000, 2) * np.minimum(1, (0.34 - s) / 0.2), at)
+    return finish(echo(y, 0.21, 0.25), -4.0, fout=0.08)
+
+
+def rumble():
+    """The asteroid strikes far away: the ground first, then the sky."""
+    r = rng("rumble")
+    t = times(4.5)
+    n = len(t)
+    y = 1.4 * noise(r, n, 22, 95, 2) * np.minimum(1, t / 0.05) * np.exp(-t / 1.7)
+    y += 0.8 * noise(r, n, 60, 420, 2) * env(t, 0.5, 1.1)
+    y += 1.5 * tone(sweep(t, 74, 27, 0.5), (1, 0.5, 0.2)) * np.exp(-t / 0.9) * np.minimum(1, t / 0.01)
+    y *= 1 + 0.35 * np.sin(2 * np.pi * 5.3 * t) * np.exp(-t / 2.5)
+    return finish(soft(y, 1.8), -1.0, fout=0.9)
+
+
 SOUNDS = [step, canopy, latch, power, engine_loop, boost_loop, pulse, repeater, cannon, scatter, shield_hit, hull_hit,
           hit_confirm, impact, explosion, crash, lock_warning, count, go, ui_move, ui_accept,
-          ui_back, win, lose, whoosh, combo, alarm, locked, turret]
+          ui_back, win, lose, whoosh, combo, alarm, locked, turret, roar, screech, rumble]
 
 
 def write(name, x):

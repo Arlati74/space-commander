@@ -2,7 +2,7 @@ class_name Features
 extends RefCounted
 ## Which obstacle stands where in low flying. Each planet lists its kinds with a weight
 ## in Planets (`canyon` for the canyons, `open` for the plains between them); the
-## makers are in RockFeatures and Landmarks. Runs on other threads: no nodes here.
+## makers are in RockFeatures, Landmarks and CretaceousWorks. Runs on other threads: no nodes here.
 
 ## A place for something to stand.
 class Site:
@@ -32,7 +32,7 @@ static func build(site: Site, kinds: Dictionary, rng: RandomNumberGenerator) -> 
 	for kind: String in kinds:
 		pick -= kinds[kind]
 		if pick <= 0.0:
-			var parts: Array[Solid] = Landmarks.make(kind, site, rng) if kind in Landmarks.KINDS else RockFeatures.make(kind, site, rng)
+			var parts: Array[Solid] = Landmarks.make(kind, site, rng) if kind in Landmarks.KINDS else CretaceousWorks.make(kind, site, rng) if kind in CretaceousWorks.KINDS else RockFeatures.make(kind, site, rng)
 			return finish(kind, site.at, parts) if parts else null
 	return null
 
@@ -44,4 +44,6 @@ static func finish(kind: String, at: Vector3, parts: Array[Solid]) -> Surface.Ob
 	o.parts = parts
 	for part in parts:
 		o.reach = maxf(o.reach, part.reach())
+		if part.motion and part.motion.alarm:
+			o.alarm = part.motion.alarm
 	return o
