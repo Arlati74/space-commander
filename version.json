@@ -1,13 +1,10 @@
 {
-  "version": "0.23",
-  "url": "https://raw.githubusercontent.com/Arlati74/space-commander/fa927273a514608451d357d2010f72427db82ba2/SpaceCommander.zip",
-  "size": 87546881,
-  "sha256": "725512f1fa660b4af2bd5fdf6296dca7132ea7f7cb8ed70368882dda47aad51f",
+  "version": "0.23.1",
+  "url": "https://raw.githubusercontent.com/Arlati74/space-commander/f6a43b4511a8656877b49c76692a35887afe80fe/SpaceCommander.zip",
+  "size": 87546983,
+  "sha256": "72f9133adcd01b499c3f22983dceccb39c3c6235ae3a906b0ab3c91daf197e68",
   "notes": [
-    "Shots now hit exactly the ship you see: nose, wings, fins and guns",
-    "Crashes and near misses follow the real hull and wingtips too",
-    "Guns hit harder, so duels last as long as before",
-    "To play together, everyone needs 0.23"
+    "Death Star turrets now destroy any ship in three hits"
   ],
   "launcher": {
     "version": "2.0.1",
@@ -16,6 +13,15 @@
     "sha256": "941161a891ee4dd6f0c2132bec65927f12e4d48e3850dfaf69e69101203ae899"
   },
   "history": [
+    {
+      "version": "0.23",
+      "notes": [
+        "Shots now hit exactly the ship you see: nose, wings, fins and guns",
+        "Crashes and near misses follow the real hull and wingtips too",
+        "Guns hit harder, so duels last as long as before",
+        "To play together, everyone needs 0.23"
+      ]
+    },
     {
       "version": "0.22",
       "notes": [
