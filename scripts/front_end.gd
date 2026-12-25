@@ -17,6 +17,7 @@ const SHIP_BARS := ["SPEED", "HANDLING", "TOUGHNESS", "FIREPOWER", "SIZE"]
 const GUN_BARS := ["DAMAGE", "FIRE RATE", "RANGE", "BOLT SPEED"]
 
 var scores: Scores
+var online: Online
 var _kind := "score" ## the leaderboard last looked at, and its map
 var _place := ""
 var _purpose := "ai" ## what the ship is being chosen for: ai, practice, low or lobby
@@ -39,9 +40,10 @@ var _gun_views := {}
 var _views := {} ## ship -> the small world its thumbnail is taken in
 
 
-func _init(game_settings: GameSettings, sound: Sounds, game_controls: Controls, network: Net, leaderboards: Scores) -> void:
+func _init(game_settings: GameSettings, sound: Sounds, game_controls: Controls, network: Net, leaderboards: Scores, pilots: Online) -> void:
 	super(game_settings, sound, game_controls, network)
 	scores = leaderboards
+	online = pilots
 
 
 func _ready() -> void:
@@ -108,6 +110,7 @@ func show_title() -> void:
 	_open("title", false)
 	_put(Ui.label("SPACE COMMANDER", 170, Ui.WHITE, Ui.TITLE), Vector2(110, 90))
 	_put(Ui.label("SPACE DUELS", 54, Ui.ORANGE, Ui.TITLE), Vector2(122, 270))
+	_put(OnlineList.new(online), Vector2(1450, 40))
 	var first := _button("DUEL VS AI", Vector2(110, 396), Vector2(520, 84), func() -> void: choose_ship("ai"))
 	var rows: Array[Button] = [first,
 		_button("MULTIPLAYER", Vector2(95, 492), Vector2(520, 66), func() -> void: show_lobbies()),

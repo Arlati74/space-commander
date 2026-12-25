@@ -5,7 +5,7 @@ extends RefCounted
 const PATH := "user://settings.cfg"
 const SAVED: Array[String] = ["sensitivity", "invert_y", "fov", "cockpit_view", "chase_follow", "show_fps", "fullscreen",
 	"volume", "render_scale", "antialias", "bloom", "pip", "mouse_deadzone", "stick_deadzone",
-	"stick_sensitivity", "look_sensitivity", "frame_rate", "skins", "won_skins", "colors", "invert_stick", "set_throttle", "key_throttle", "mouse_rolls", "vibration", "pad_layout", "show_help", "ship", "guns", "skill", "username", "best_run", "best_score", "number", "realistic", "launch_scene", "share_scores", "pilot_key"]
+	"stick_sensitivity", "look_sensitivity", "frame_rate", "skins", "won_skins", "colors", "invert_stick", "set_throttle", "key_throttle", "mouse_rolls", "vibration", "pad_layout", "show_help", "ship", "guns", "skill", "username", "best_run", "best_score", "number", "realistic", "launch_scene", "share_scores", "show_online", "pilot_key"]
 
 const FRAME_RATES: Array[int] = [60, 120, 144, 165, 240, 0]
 
@@ -51,6 +51,7 @@ var best_run := 0.0
 var best_score := 0
 var number := 0 ## painted on the ship; 0 is none
 var share_scores := true ## bests go to the online leaderboards
+var show_online := true ## others see this pilot in the list of who is online
 var pilot_key := "" ## says who this is there, and is told to nobody else
 var username := "" ## empty until the player has chosen one
 # The last choices made in the menu

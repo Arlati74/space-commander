@@ -12,7 +12,7 @@ import (
 
 // version is the launcher's own. Raise it with every launcher change: people's
 // launchers replace themselves when version.json names a newer one.
-const version = "2.0.1"
+const version = "2.1"
 
 // versionMark lets tools/publish.py read the version out of the finished .exe.
 var versionMark = "SPACE-COMMANDER-LAUNCHER=" + version + ";"

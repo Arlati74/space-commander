@@ -711,6 +711,11 @@ func main() {
 		postMessage.Call(hwnd, wmShow, 0, 0)
 	})
 	go w.start(updated)
+	go w.stage.watch(context.Background(), func() bool {
+		hidden, _, _ := isIconic.Call(hwnd)
+		front, _, _ := getForeground.Call()
+		return hidden == 0 && front == hwnd
+	})
 
 	var msg message
 	for {

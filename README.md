@@ -33,6 +33,7 @@ Rules (no nodes, so they can run on a server or in tests):
 - `race.gd` races between players in low flying; `ai_racer.gd` flies for the AIs, with `canyon_pilot.gd` finding the way
 - `scenery.gd` small things on the land that are not solid
 - `net.gd` lobbies and matches; `wire.gd` what is sent; `internet.gd` finds players by code and connects them through home routers, with `stun.gd`; `open_lobbies.gd` lists the lobbies anyone can join; `meeting/` is the small service they meet at
+- `online.gd` tells that service what the player is doing and hears who else is online; `online_list.gd` shows it on the title page, and `launcher/online.go` in the launcher
 - `scores.gd` the online leaderboards, kept by the same service; `score_table.gd` shows one. A new map gets its own by itself, as long as its id is 2 to 20 small letters
 
 Picture and sound:

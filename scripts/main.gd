@@ -6,6 +6,7 @@ var sounds := Sounds.new()
 var controls := Controls.new(settings)
 var net := Net.new()
 var scores := Scores.new(settings)
+var online := Online.new(settings)
 var camera := Camera3D.new()
 var world := World.new()
 var stage := Stage.new()
@@ -24,6 +25,7 @@ func _ready() -> void:
 	settings.load_file()
 	add_child(net)
 	add_child(scores)
+	add_child(online)
 	add_child(world)
 	add_child(stage)
 	camera.near = 0.1
@@ -36,7 +38,7 @@ func _ready() -> void:
 	hud = Hud.new(session)
 	session.set_hud(hud)
 	add_child(hud)
-	menu = FrontEnd.new(settings, sounds, controls, net, scores)
+	menu = FrontEnd.new(settings, sounds, controls, net, scores, online)
 	add_child(menu)
 
 	menu.preview.connect(stage.show_ship)
@@ -55,6 +57,7 @@ func _ready() -> void:
 	menu.quit.connect(_quit)
 	menu.wants_stage.connect(_show_stage)
 	session.new_best.connect(scores.share)
+	online.activity = _activity
 	net.match_started.connect(func(spec: Dictionary) -> void:
 		_enter_arena()
 		session.begin_online(spec))
@@ -93,6 +96,16 @@ func _play(foe_ship: String, map: String, scene := true) -> void:
 	_skill = settings.skill
 	_enter_arena()
 	session.begin(settings.ship, settings.loadout(), ShipStats.IDS.pick_random() if foe_ship == "random" else foe_ship, settings.skill, Planets.resolve(map) if Planets.knows(map) else Maps.resolve(map), scene and settings.launch_scene)
+
+
+## What this pilot is doing, for the list of who is online: see Online.words.
+func _activity() -> Array:
+	var looking := menu.page == "title"
+	if session.duel == null:
+		return [("open" if net.lobby.get("open") == true else "lobby") if net.in_lobby() else "menu", "", looking]
+	var place := Planets.title(session.land.planet) if session.land else Maps.title(world.arena.map)
+	var what := ("race" if session.race else "duel") if session.online else ("low" if session.land else "free") if session.duel.practice else "ai"
+	return [what, place, looking]
 
 
 func _enter_arena() -> void:

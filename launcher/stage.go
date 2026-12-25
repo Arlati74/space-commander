@@ -89,6 +89,8 @@ type Stage struct {
 	status     string
 	statusAt   float64
 	phase      phase
+	online     *Online // nil when not known
+	onlineAt   float64 // when that last changed
 	phaseAt    float64
 	ops        []Op
 }
@@ -475,6 +477,7 @@ func (s *Stage) words(dt, seen float64) {
 		s.button(i, b, x, a)
 	}
 	x, a = arrive(6)
+	s.players(-x, a)
 	if s.browsing() {
 		s.sceneNames(-x, a*smooth((s.now-s.phaseAt)/0.4))
 	} else {

@@ -99,6 +99,7 @@ func _gameplay(back: Callable) -> void:
 	_option("PILOT NAME", "The name other players see.", func() -> String: return settings.username.to_upper(), func(_w: int) -> void:
 		show_name.call_deferred(show_settings.bind(back, 0, "PILOT NAME")))
 	_switch("SHARE BEST SCORES", "Puts your best scores, runs and laps on the online leaderboards under your pilot name, where every player can see them. Off takes them down again.", "share_scores")
+	_switch("SHOW ME ONLINE", "Everyone can see your pilot name and what you are playing, in the launcher and on the title page. Off hides you, and you still see the others.", "show_online")
 	_reset("RESET GAMEPLAY", ["pip", "cockpit_view", "chase_follow", "fov", "show_help", "launch_scene", "realistic", "render_scale", "antialias", "bloom", "volume"])
 
 
