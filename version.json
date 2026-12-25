@@ -1,11 +1,13 @@
 {
-  "version": "0.23.2",
-  "url": "https://raw.githubusercontent.com/Arlati74/space-commander/cf9a01b1b6e9f68855dd11e40adec50298fd3553/SpaceCommander.zip",
-  "size": 87547346,
-  "sha256": "05f9abfde2dbeb140d3240fac7e774fefbbe84fff2cfb0e052fdee8c47f018be",
+  "version": "0.24",
+  "url": "https://raw.githubusercontent.com/Arlati74/space-commander/ce8fd9a556c4d403b9099d01729fe4893cb915af/SpaceCommander.zip",
+  "size": 87558276,
+  "sha256": "c4ec8b547d93a6ee8dae34bf8270741f8c7cc1dbf3d556199cc4ef41b86417a6",
   "notes": [
-    "The lag pip now trails your crosshair instead of being tied to the enemy ship",
-    "It stays on screen when the enemy flies out of view"
+    "Online leaderboards: see who is best on every map",
+    "Low Flying score and distance, and Free Flight laps",
+    "The best scores you already have count too",
+    "Don't want to share yours? Switch it off in settings"
   ],
   "launcher": {
     "version": "2.0.1",
@@ -14,6 +16,13 @@
     "sha256": "941161a891ee4dd6f0c2132bec65927f12e4d48e3850dfaf69e69101203ae899"
   },
   "history": [
+    {
+      "version": "0.23.2",
+      "notes": [
+        "The lag pip now trails your crosshair instead of being tied to the enemy ship",
+        "It stays on screen when the enemy flies out of view"
+      ]
+    },
     {
       "version": "0.23.1",
       "notes": [
@@ -230,14 +239,6 @@
       "notes": [
         "Your pilot walks up and climbs into the ship before a match",
         "Skip it with any button, or turn it off in settings"
-      ]
-    },
-    {
-      "version": "0.9.1",
-      "notes": [
-        "Controller: hold LT and push the left stick to roll",
-        "Optional realistic look, switched on the title page",
-        "Low flying over mountains, with five planets to choose from"
       ]
     }
   ]
