@@ -11,11 +11,11 @@ extends Duel
 
 const LEVELS := {
 	"easy": {"name": "EASY", "blurb": "Few fighters, and a slow gun. More ships to spare.",
-		"lives": 5, "swarm": 2.0, "grow": 0.35, "skills": ["cadet"], "late": ["cadet", "rookie"], "turn": 3.6, "cool": 13.0, "charge": 4.6, "lock": 1.6, "hull": 3800.0, "generator": 190.0, "rest": 13.0},
+		"lives": 5, "swarm": 2.0, "grow": 0.35, "skills": ["cadet"], "late": ["cadet", "rookie"], "turn": 5.0, "cool": 11.0, "charge": 4.6, "lock": 1.6, "hull": 5000.0, "generator": 220.0, "rest": 13.0},
 	"normal": {"name": "NORMAL", "blurb": "A steady stream of fighters. Watch the bow.",
-		"lives": 4, "swarm": 3.0, "grow": 0.5, "skills": ["cadet", "rookie"], "late": ["rookie", "pilot"], "turn": 4.8, "cool": 9.5, "charge": 3.8, "lock": 1.25, "hull": 5200.0, "generator": 230.0, "rest": 9.0},
+		"lives": 4, "swarm": 3.0, "grow": 0.5, "skills": ["cadet", "rookie"], "late": ["rookie", "pilot"], "turn": 6.5, "cool": 8.0, "charge": 3.8, "lock": 1.25, "hull": 7500.0, "generator": 290.0, "rest": 9.0},
 	"hard": {"name": "HARD", "blurb": "A swarm that can fly, and a gun that hardly rests.",
-		"lives": 3, "swarm": 4.0, "grow": 0.7, "skills": ["rookie", "pilot"], "late": ["pilot", "ace"], "turn": 6.0, "cool": 7.0, "charge": 3.2, "lock": 1.0, "hull": 6600.0, "generator": 270.0, "rest": 7.0},
+		"lives": 3, "swarm": 4.0, "grow": 0.7, "skills": ["rookie", "pilot"], "late": ["pilot", "ace"], "turn": 8.0, "cool": 6.0, "charge": 3.2, "lock": 1.0, "hull": 9500.0, "generator": 340.0, "rest": 7.0},
 }
 const LEVEL := "normal"
 const EXTRA_LIVES := 2 ## for every player after the first
@@ -29,9 +29,10 @@ const ALIEN_SPEED := 100.0
 const STAGGER := 0.45 ## seconds between two fighters of a wave
 const PATIENCE := 32.0 ## and until the next wave comes anyway
 const WEAK := 2.5 ## times the damage on a weak spot
-const CONE := 15.0 ## degrees off the bow within which the gun can be aimed
+const CONE := 20.0 ## degrees off the bow within which the gun can be aimed
 const BEAM := 12.0 ## metres around the beam that nothing survives
 const RANGE := 4200.0
+const FIRST_SHOT := 3.0 ## seconds before it is ready the first time: on the way in, everyone should meet it
 const TILT := 32.0 ## degrees the carrier can look up or down
 const STAGES: Array[float] = [0.66, 0.33] ## shares of the hull at which something comes off
 const DRIFT := 14.0 ## seconds a lost section burns before it is gone
@@ -88,7 +89,7 @@ func _init(world: Arena, everyone: Array[Fighter], players: Array[int], level_id
 		alien.skin = "hive"
 		all.append(alien)
 	for n in Carrier.GENERATORS.size():
-		all.append(Part.new(true, n, level.generator * (0.75 + 0.25 * strength())))
+		all.append(Part.new(true, n, level.generator * (0.6 + 0.4 * strength())))
 	for n in Carrier.CORES.size():
 		all.append(Part.new(false, n, 1000.0))
 	_wait.resize(all.size())
@@ -104,12 +105,12 @@ func strength() -> float:
 func place_fighters() -> void:
 	carrier.reset()
 	lives = level.lives + EXTRA_LIVES * maxi(humans.size() - 1, 0)
-	hull_full = level.hull * (0.4 + 0.6 * strength())
+	hull_full = level.hull * (0.2 + 0.8 * strength())
 	hull = hull_full
 	shield_up = true
 	wave = 0
 	rail = Rail.COOLING
-	rail_left = level.cool
+	rail_left = FIRST_SHOT
 	rail_target = -1
 	_queue = 0
 	_wave_left = 3.0

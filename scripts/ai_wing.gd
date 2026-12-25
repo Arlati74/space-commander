@@ -24,7 +24,9 @@ func think(duel: Duel, who: int, dt: float) -> ShipInput:
 		return input
 	var goal := _find_goal(mission, who)
 	var foe := duel.foe_of(who)
-	var busy := foe != null and foe.kind == Fighter.ALIEN and foe.flight.position.distance_to(ship.position) < 650.0
+	# Fighters are left alone unless they are a nuisance: the carrier only sends more of them.
+	var bothered: bool = duel.fighters[who].since_hit < 2.0 or duel.fighters[who].shield < duel.fighters[who].stats.shield * 0.35
+	var busy := foe != null and foe.kind == Fighter.ALIEN and foe.flight.position.distance_to(ship.position) < (650.0 if bothered else 260.0)
 	if goal < 0 or duel.is_foe(who, goal) or busy:
 		if goal >= 0 and not busy:
 			_want = goal

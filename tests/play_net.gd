@@ -112,7 +112,7 @@ func _run() -> void:
 		session.mission.hull = 900.0
 		session.mission.hull_full = 900.0
 		for i in session.mission.pilots: # and most of the way is already flown
-			session.duel.fighters[i].flight.position += Vector3(0, 60, -1100)
+			session.duel.fighters[i].flight.position += Vector3(0, 60, -1800)
 		if OS.has_environment("DOOMED"):
 			session.mission.lives = 0
 			session.mission.level = Mission.LEVELS.hard.merged({"cool": 1.0, "swarm": 9.0}, true)

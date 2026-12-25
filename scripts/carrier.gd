@@ -6,7 +6,7 @@ extends RefCounted
 
 enum { BOW, STERN, PORT, STARBOARD, TOWER }
 
-const PLACE := Vector3(0, 0, -400) ## its middle, which stays there
+const PLACE := Vector3(0, 0, -900) ## its middle, which stays there
 const BUBBLE := Vector3(470, 290, 760) ## half the size of the shield around it, on each axis
 const MUZZLE := Vector3(0, 0, -655)
 const BREACH := Vector3(0, 0, -190) ## where the rails begin
@@ -319,7 +319,7 @@ static func _level(x: float, y: float, wide: float, long: float, z: float) -> Pa
 
 # The map around it ----------------------------------------------------------------------
 
-const HOME := Vector3(0, -70, 1960) ## the pilots' own, smaller carrier
+const HOME := Vector3(0, -70, 2200) ## the pilots' own, smaller carrier
 const LANES: Array[Vector3] = [Vector3(-22, 0, 0), Vector3(22, 0, 0), Vector3(-66, 6, 0), Vector3(66, 6, 0)]
 
 
@@ -336,12 +336,14 @@ static func build_map(a: Arena) -> void:
 	a.spawn = launch(0)
 	a.duel_spawns = [launch(0), launch(1)]
 	# Dead ships from the fight before this one, to hide behind
-	for at: Array in [[Vector3(-330, 40, 1010), 0.5], [Vector3(360, -60, 900), 2.3], [Vector3(40, 170, 720), 1.2], [Vector3(-620, -90, 560), 4.0], [Vector3(700, 120, 430), 5.2]]:
-		_hulk(a, Transform3D(Basis.from_euler(Vector3(sin(at[1] * 3.0) * 0.5, at[1], cos(at[1] * 2.0) * 0.6)), at[0]))
-	a.clearings = [Vector4(PLACE.x, PLACE.y, PLACE.z, 830), Vector4(HOME.x, HOME.y, HOME.z, 330), Vector4(0, 0, 1300, 130)]
-	for h: Vector3 in [Vector3(-330, 40, 1010), Vector3(360, -60, 900), Vector3(40, 170, 720), Vector3(-620, -90, 560), Vector3(700, 120, 430)]:
-		a.clearings.append(Vector4(h.x, h.y, h.z, 150))
-	a.scatter_rocks(38, 75, 16.0, 125.0, 0.5, 700.0)
+	var hulks: Array[Transform3D] = []
+	for at: Array in [[Vector3(-330, 40, 1310), 0.5], [Vector3(360, -60, 1150), 2.3], [Vector3(40, 170, 900), 1.2], [Vector3(-620, -90, 720), 4.0], [Vector3(700, 120, 560), 5.2], [Vector3(-190, -150, 430), 3.1], [Vector3(270, 50, 200), 0.1]]:
+		hulks.append(Transform3D(Basis.from_euler(Vector3(sin(at[1] * 3.0) * 0.5, at[1], cos(at[1] * 2.0) * 0.6)), at[0]))
+	a.clearings = [Vector4(PLACE.x, PLACE.y, PLACE.z, 830), Vector4(HOME.x, HOME.y, HOME.z, 330), Vector4(0, 0, 1550, 130)]
+	for at in hulks:
+		_hulk(a, at)
+		a.clearings.append(Vector4(at.origin.x, at.origin.y, at.origin.z, 150))
+	a.scatter_rocks(38, 75, 16.0, 125.0, 0.5, 300.0)
 
 
 ## Half a warship.

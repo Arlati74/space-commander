@@ -1007,7 +1007,7 @@ func _rail_warning(mid: Vector2) -> void:
 	var blink := fmod(Time.get_ticks_msec() / 1000.0, 0.14 if locked else 0.4) < (0.08 if locked else 0.26)
 	var left := m.rail_left + (0.0 if locked else float(m.level.lock))
 	var full: float = m.level.charge
-	var at := Vector2(mid.x, mid.y - 172)
+	var at := Vector2(mid.x, mid.y - 200)
 	if blink:
 		_text(at, "RAILGUN LOCKED - BREAK AWAY" if locked else "RAILGUN AIMING AT YOU" if m.rail_target == session.me else "YOU ARE IN THE LINE OF FIRE", 50 if locked else 40, Ui.RED if locked else Ui.ORANGE, 0.5, Ui.STRONG)
 	_bar(mid.x - 190, at.y + 14, 380, 13, clampf(1.0 - left / full, 0.0, 1.0), Ui.RED if locked else Ui.ORANGE)

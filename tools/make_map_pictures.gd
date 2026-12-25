@@ -13,7 +13,7 @@ const VIEWS := { ## camera place and what it looks at
 	"clockwork": [Vector3(980, 800, 1880), Vector3(-30, 10, 0)],
 	"horizon": [Vector3(60, 150, 760), Vector3(0, 0, 0)],
 	"drift": [Vector3(300, 330, 1500), Vector3(-60, -60, 0)],
-	"carrier": [Vector3(-420, 250, -1230), Vector3(-10, 0, -440)],
+	"carrier": [Vector3(-420, 250, -1730), Vector3(-10, 0, -940)],
 }
 
 

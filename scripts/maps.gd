@@ -46,7 +46,7 @@ const ALL := {
 			"sun": Vector3(0.25, 0.80, 0.45), "light": Color(0.86, 0.90, 1.0), "rock": Color(0.92, 0.88, 0.88), "hull": Color.WHITE}},
 	"carrier": {"name": "ALIEN CARRIER", "blurb": "Break its shield, then break the ship.",
 		"sky": {"seed": 105, "base": Color(0.034, 0.022, 0.060), "cloud": [Color(0.52, 0.16, 0.40), Color(0.10, 0.40, 0.46)], "thick": 0.95,
-			"planet": ["2a1030", "5c2040", "a8483c", "e09a58", "fbe6b4"], "at": Vector3(-5200, -1300, -3300), "size": 1750.0, "ring": true, "fill": 1.9,
+			"planet": ["2a1030", "5c2040", "a8483c", "e09a58", "fbe6b4"], "at": Vector3(-5200, -1300, -3300), "size": 1750.0, "ring": true, "fill": 2.4,
 			"sun": Vector3(0.50, 0.52, 0.62), "light": Color(1.0, 0.92, 0.86), "rock": Color(0.90, 0.84, 0.94), "hull": Color.WHITE}},
 }
 
