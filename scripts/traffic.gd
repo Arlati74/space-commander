@@ -10,7 +10,7 @@ extends RefCounted
 const WAYS := { ## how far aside, to both sides, and how high the buses pass each kind of obstacle
 	"": Vector2(40, 70), "sunburst": Vector2(35, 48), "clock": Vector2(58, 40), "hoops": Vector2(76, 36), "rotary": Vector2(72, 68),
 	"blades": Vector2(42, 118), "skyways": Vector2(38, 115), "airships": Vector2(34, 105), "wheel": Vector2(60, 72), "cranes": Vector2(36, 114),
-	"robot": Vector2(74, 72), "rockets": Vector2(72, 78), "atoms": Vector2(36, 40), "lifts": Vector2(37, 86), "saucers": Vector2(34, 84),
+	"robot": Vector2(74, 72), "rockets": Vector2(38, 78), "atoms": Vector2(36, 40), "lifts": Vector2(37, 86), "saucers": Vector2(34, 84),
 	"galleria": Vector2(30, 58), "wreckers": Vector2(38, 52), "screens": Vector2(80, 56), "revolver": Vector2(36, 142), "expresses": Vector2(40, 121)}
 const TURN := 110.0 ## metres before and after the end of a chunk in which they change from one way to the next
 const UNDER := 46.0 ## how high they pass the railway: below it

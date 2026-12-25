@@ -24,6 +24,7 @@ const CROWNS := 8
 const UPRIGHT := 16 ## first of the tall signs in the picture, see tools/make_signs.py
 const POSTERS := 24 ## and of the posters
 const FULL := 185.0 ## metres before and behind the middle of an avenue's block that may be built on
+const LAWNS: Array[float] = [-75.0, 0.0, 75.0] ## metres aside to the middle of each strip of grass in an avenue
 const METALS: Array[Color] = [CHROME, BRASS]
 
 var accents: Array = [] ## the bright colours of this quarter
@@ -35,6 +36,16 @@ func _hue(n := -1) -> Color:
 	if accents.is_empty():
 		accents = ACCENTS[(site.land as Megacity).quarter(site.at.x, site.at.z)]
 	return accents[(rng.randi() if n < 0 else n) % 3]
+
+
+## A strip of grass for each of `n` things in a row, never the same twice running.
+func _lawns(n: int) -> Array[float]:
+	var out: Array[float] = []
+	var at := rng.randi() % 3
+	for k in n:
+		out.append(LAWNS[at])
+		at = (at + 1 + rng.randi() % 2) % 3
+	return out
 
 
 ## Does a round thing across an avenue leave the FREE places, low down and along the walls?
@@ -419,14 +430,14 @@ func _robot() -> void:
 		_pipe(Vector3(side * 108.0, 152, -4.5), Vector3(side * 108.0, 152, 4.5), 6.5, SCARLET if side < 0.0 else LIME, 1.0).soft().moving(how)
 
 
-## Rockets that hop up from their pads and land on their tails again.
+## Rockets that hop up from their pads and land on their tails again, on any of the strips of grass.
 func _rockets() -> void:
 	var pace := rng.randf_range(0.55, 0.8)
 	var phase := rng.randf() * TAU
-	var side := _coin()
+	var lawns := _lawns(3)
 	for n in 3:
-		var f := (n - 1) * 130.0
-		var x := side * 14.0 if n % 2 else -side * 14.0
+		var f := n * 120.0 - 130.0 # between the palms
+		var x := lawns[n]
 		var how := _slide(0, 58, 0, pace, phase + n * 2.1)
 		_ship(Vector3(x, 70, f), 88, [RUST, TEAL, SCARLET.darkened(0.2)][n], how, true)
 		_disc(x, -4, 5, f, 26, COAL, 21)
@@ -575,28 +586,32 @@ func _screens() -> void:
 				_box(0, 114.0 + k * 7.0, f, Vector3(27.0 - k * 8.0, 3.4, 6.0 - k), [CREAM, RUST, BRASS][k])
 
 
-## A revolving door as big as a house. Time it, or go over it.
+## Two revolving doors as big as houses, each on a strip of grass of its own. Beside them the avenue
+## is open from the ground up, so there is a way around and over them as well as under.
 func _revolver() -> void:
+	const LONG := 48.0 ## metres from the pole to the end of a leaf
+	const UP := 66.0
 	var tone := _hue(0)
+	var lawns := _lawns(2)
 	for n in 2:
-		var f := (n - 0.5) * 196.0
-		var how := _spin(Vector3(0, 68, f), Vector3.UP, rng.randf_range(0.45, 0.65) * (1.0 if n else -1.0))
+		var f := n * 200.0 - 90.0 # between the palms
+		var x := lawns[n]
+		var how := _spin(Vector3(x, UP, f), Vector3.UP, rng.randf_range(0.45, 0.65) * (1.0 if n else -1.0))
 		for k in 3:
 			var way := Vector3(cos(PI * k / 3.0), 0, sin(PI * k / 3.0))
-			var leaf := _box(0, 69, f, Vector3(80, 33, 1.6), RUST).moving(how)
+			var leaf := _box(x, UP, f, Vector3(LONG, 25, 1.6), RUST).moving(how)
 			leaf.basis = _turn(f) * Basis(Vector3.UP, -PI * k / 3.0)
 			for side: float in [-1.0, 1.0]:
-				var poster := _box(0, 69, f, Vector3(16, 31, 1.9), CREAM, 1.0).moving(how)
+				var poster := _box(x + way.x * 30.0 * side, UP, f + way.z * 30.0 * side, Vector3(12, 23.5, 1.9), CREAM, 1.0).moving(how)
 				poster.basis = leaf.basis
-				poster.a += Vector3(way.x, 0, way.z) * 46.0 * side
 				poster.rough = 10.0 + POSTERS + rng.randi() % 8
 				poster.hard = false
-			for up: float in [37.0, 101.0]:
-				_pipe(Vector3(0, up, f) - way * 82.0, Vector3(0, up, f) + way * 82.0, 2.6, BRASS).moving(how)
-			for side: float in [-1.0, 1.0]:
-				_pipe(Vector3(way.x * 82.0 * side, 36, f + way.z * 82.0 * side), Vector3(way.x * 82.0 * side, 102, f + way.z * 82.0 * side), 2.6, [tone, _hue(1), _hue(2)][k], 1.0).moving(how)
-		_disc(0, -4, 112, f, 8, CREAM, 6)
-		_lamp(Vector3(0, 116, f), 7, tone)
+				var end := way * side * (LONG + 1.0)
+				_pipe(Vector3(x, UP - 26.0, f) + end, Vector3(x, UP + 26.0, f) + end, 2.4, [tone, _hue(1), _hue(2)][k], 1.0).moving(how)
+			for up: float in [UP - 25.0, UP + 25.0]:
+				_pipe(Vector3(x, up, f) - way * (LONG + 1.0), Vector3(x, up, f) + way * (LONG + 1.0), 2.4, BRASS).moving(how)
+		_disc(x, -4, UP + 34.0, f, 7, CREAM, 5)
+		_lamp(Vector3(x, UP + 37.0, f), 6, tone)
 
 
 ## The express line: trains shoot from tower to tower. Their lamps warn before they come.

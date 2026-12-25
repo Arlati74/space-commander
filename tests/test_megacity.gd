@@ -12,7 +12,7 @@ func check(ok: bool, what: String) -> void:
 
 
 func _initialize() -> void:
-	_lanes(); _streams(); _things_in_lanes(); _always_the_same(); _solid(); _starts(); _waits(); _pays(); _getaway(); _cost()
+	_lanes(); _doors(); _streams(); _things_in_lanes(); _always_the_same(); _solid(); _starts(); _waits(); _pays(); _getaway(); _cost()
 	print("%d failed" % failures)
 	quit(1 if failures else 0)
 
@@ -42,6 +42,44 @@ func _lanes() -> void:
 									Solid.clock = 3.0 + time * 1.37
 									worst = minf(worst, part.gap(p).w)
 		check(tried > 6 and worst > Traffic.THICK[Traffic.LINER] + 1.5, "%s leaves the buses room: %.1f m, %d tried" % [kind, worst, tried])
+
+
+## Turning doors and rockets stand on every strip of grass, and at any time at least two of the
+## three ways past each are open at their own height: left, middle and right. So is the way over the doors.
+func _doors() -> void:
+	for kind: String in ["revolver", "rockets"]:
+		var worst := INF
+		var over := INF
+		var used := {}
+		for n in 24:
+			var land := Megacity.new(300 + n)
+			land.shape = land.shape.duplicate(true)
+			land.shape.busy = 1.0
+			land.shape.canyon = {kind: 1.0}
+			var chunk := Vector2i(0, 1 + n * 5)
+			var made := land._feature(chunk)
+			if made == null:
+				continue
+			var site := land._site((chunk.x + 0.5) * Station.SIDE, 0.0, (chunk.y + 0.5) * Station.SIDE)
+			for f: float in ([-90.0, 110.0] if kind == "revolver" else [-130.0, -10.0, 110.0]):
+				for time in 9:
+					Solid.clock = time * 1.7
+					var room: Array[float] = []
+					for aside: float in [-88.0, 0.0, 88.0]:
+						var least := INF
+						for step in 13:
+							var p := site.along * (f + (step - 6) * 9.0)
+							p += Vector3(land.bend(site.at.z + p.z) - land.bend(site.at.z) - p.x, 66, 0) + site.across * aside
+							for part in made.parts:
+								if part.hard:
+									least = minf(least, part.gap(p).w)
+									if kind == "revolver":
+										over = minf(over, part.gap(p + Vector3(0, 60, 0)).w)
+						room.append(least)
+					used[room.find(room.min())] = true
+					room.sort()
+					worst = minf(worst, room[1])
+		check(worst > 14.0 and over > 15.0 and used.size() == 3, "%s: two ways past at least, %.1f m to spare, %.1f over, on %d strips" % [kind, worst, over, used.size()])
 
 
 ## Cars of different lanes never touch, nor do those of one lane.
