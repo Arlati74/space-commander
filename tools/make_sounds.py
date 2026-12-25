@@ -476,6 +476,67 @@ def siren():
     return finish(echo(soft(y, 1.8), 0.17, 0.3), -4.0, fout=0.05)
 
 
+def rail_charge():
+    """The alien railgun winds up for as long as it takes to aim: a rising whine over a growl."""
+    r = rng("rail_charge")
+    t = times(3.4)
+    n = len(t)
+    up = (t / 3.4) ** 1.6
+    f = 90 * 2 ** (up * 3.2)
+    y = tone(f, (1, 0.5, 0.35, 0.2)) * (0.25 + 0.75 * up)
+    y += 0.6 * tone(f * 1.503, (1, 0.4, 0.2)) * up
+    y += 0.5 * tone(48 + 0 * t, (1, 0.7, 0.4)) * (1 - 0.4 * up)
+    y += 0.5 * noise(r, n, 500, 3500, 2) * up ** 2
+    y *= 1 + 0.45 * up * np.sin(2 * np.pi * np.cumsum(5 + 17 * up) / SR)
+    y *= np.minimum(1, t / 0.15) * np.minimum(1, (3.4 - t) / 0.06)
+    return finish(echo(soft(y, 1.7), 0.13, 0.2), -4.0, fout=0.05)
+
+
+def rail_fire():
+    """One shot: a crack, a howl that falls, and thunder."""
+    r = rng("rail_fire")
+    t = times(2.6)
+    n = len(t)
+    y = 2.2 * noise(r, n, 900, 9000, 2) * np.exp(-t / 0.05)
+    y += 1.8 * tone(sweep(t, 2100, 60, 0.16), (1, 0.6, 0.4, 0.3)) * np.exp(-t / 0.45)
+    y += 1.6 * tone(sweep(t, 110, 30, 0.3), (1, 0.5)) * np.exp(-t / 0.7)
+    y += 1.1 * noise(r, n, 40, 500, 2) * np.exp(-t / 0.8)
+    return finish(echo(soft(y, 2.4), 0.19, 0.35), -0.5, fout=0.6)
+
+
+def shield_down():
+    """The bubble gives out: a falling chord that breaks like glass."""
+    r = rng("shield_down")
+    t = times(2.2)
+    n = len(t)
+    f = 520 * 2 ** (-2.6 * (t / 2.2) ** 0.8)
+    y = (tone(f, (1, 0.4, 0.3)) + 0.8 * tone(f * 1.26, (1, 0.3)) + 0.6 * tone(f * 1.5, (1, 0.3))) * np.exp(-t / 0.9)
+    y *= 1 + 0.5 * np.sin(2 * np.pi * 19 * t)
+    for k in range(26):
+        at = 0.1 + r.random() * 1.1
+        g = np.maximum(t - at, 0)
+        y += 0.35 * np.sin(2 * np.pi * (1800 + 4200 * r.random()) * g) * np.exp(-g / 0.05) * (t > at)
+    y += 0.7 * noise(r, n, 60, 700, 2) * np.exp(-t / 0.5)
+    return finish(echo(soft(y, 1.6), 0.21, 0.35), -2.0, fout=0.4)
+
+
+def bubble():
+    """A shot dies on the carrier's shield."""
+    t = times(0.28)
+    y = tone(sweep(t, 700, 1500, 0.05), (1, 0.3, 0.4)) * np.exp(-t / 0.06)
+    y += 0.5 * tone(330 + 0 * t, (1, 0.2)) * np.exp(-t / 0.10)
+    return finish(y, -4.0, fout=0.05)
+
+
+def sting():
+    """What the alien fighters shoot with: a wet, falling chirp."""
+    r = rng("sting")
+    t = times(0.26)
+    y = tone(sweep(t, 980, 190, 0.05), (1, 0.7, 0.2, 0.3)) * np.exp(-t / 0.07)
+    y += 0.4 * noise(r, len(t), 700, 3000, 2) * np.exp(-t / 0.03)
+    return finish(soft(y, 1.8), -4.0, fout=0.04)
+
+
 def bells():
     """Sleigh bells: a dozen small ones, shaken in the rhythm of a trot."""
     r = rng("bells")
@@ -488,7 +549,7 @@ def bells():
     return finish(echo(y, 0.09, 0.2), -4.0, fout=0.2)
 
 
-SOUNDS = [step, canopy, latch, power, engine_loop, boost_loop, pulse, repeater, cannon, scatter, shield_hit, hull_hit,
+SOUNDS = [rail_charge, rail_fire, shield_down, bubble, sting, step, canopy, latch, power, engine_loop, boost_loop, pulse, repeater, cannon, scatter, shield_hit, hull_hit,
           hit_confirm, impact, explosion, crash, lock_warning, count, go, ui_move, ui_accept,
           ui_back, win, lose, whoosh, combo, alarm, locked, turret, roar, screech, rumble, siren, bells]
 

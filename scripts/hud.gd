@@ -18,6 +18,7 @@ var _big_color := Ui.WHITE
 var _big_left := 0.0
 var _hit_left := 0.0
 var _hit_kill := false
+var _blocked_left := 0.0
 var _map_spots := PackedVector2Array() ## canyon floor on the little map
 var _feet := {} ## chunk -> where obstacles stand, in whole-world metres
 var _feet_land: Surface
@@ -60,6 +61,11 @@ func lock_changed(on: bool) -> void:
 		_lock = maxf(_lock, 0.05)
 
 
+## A shot of the pilot's was stopped by the bubble around the alien carrier.
+func blocked() -> void:
+	_blocked_left = 1.2
+
+
 func hit_marker(kill: bool) -> void:
 	_hit_left = 0.5 if kill else 0.14
 	_hit_kill = kill
@@ -91,6 +97,7 @@ func reset() -> void:
 	_toast_left = 0.0
 	_big_left = 0.0
 	_hit_left = 0.0
+	_blocked_left = 0.0
 	_lock = 0.0
 
 
@@ -98,6 +105,7 @@ func _process(dt: float) -> void:
 	_toast_left -= dt
 	_big_left -= dt
 	_hit_left -= dt
+	_blocked_left -= dt
 	var holding := session.duel != null and session.flying() and session.mine().has_lock()
 	_lock = move_toward(_lock, 1.0 if holding else 0.0, dt * 7.0)
 	for h: Dictionary in _hurt.duplicate():
@@ -147,6 +155,11 @@ func _draw() -> void:
 			_callouts(mid)
 		elif session.duel.practice:
 			_gate_marker(mid)
+		elif session.mission:
+			_carrier_parts(mid)
+			_others()
+			_target(mid)
+			_rail_warning(mid)
 		else:
 			_others()
 			_target(mid)
@@ -395,7 +408,7 @@ func _spectate(mid: Vector2) -> void:
 func _others() -> void:
 	for i in session.duel.fighters.size():
 		var f := session.duel.fighters[i]
-		if i == session.eye() or i == session.mine().target or not f.is_alive():
+		if i == session.eye() or i == session.mine().target or not f.is_alive() or f.kind == Fighter.PART:
 			continue
 		var spot: Variant = _on_screen(session.places[i].origin)
 		if spot == null or not Rect2(Vector2.ZERO, size).has_point(spot):
@@ -404,6 +417,8 @@ func _others() -> void:
 		var color := Color(_racer_color(i) if session.duel.solo else FRIEND if friendly else Ui.RED, 0.85)
 		var p: Vector2 = spot + Vector2(0, -26)
 		draw_colored_polygon(PackedVector2Array([p, p + Vector2(-8, -11), p + Vector2(8, -11)]), color)
+		if f.kind == Fighter.ALIEN: # too many for names
+			continue
 		var away := "  %d M" % roundi(session.places[i].origin.distance_to(session.places[session.eye()].origin)) if session.race else ""
 		_text(p + Vector2(0, -18), f.title.to_upper() + away, 22, color, 0.5)
 
@@ -430,8 +445,12 @@ func _target(mid: Vector2) -> void:
 	_text(p + Vector2(0, -r - 40), "%s  %d M" % [foe.title.to_upper(), roundi(distance)], 26, Ui.WHITE, 0.5)
 	if foe.guard > 0.0:
 		_text(p + Vector2(0, -r - 72), "JUST BACK - CANNOT BE HURT YET", 22, Ui.ICE, 0.5)
-	_bar(p.x - 52, p.y - r - 30, 104, 7, foe.shield / foe.stats.shield, Color("38b6ff"))
-	_bar(p.x - 55, p.y - r - 20, 104, 7, foe.hull / foe.stats.hull, Ui.RED)
+	if foe.stats.shield > 0.0:
+		_bar(p.x - 52, p.y - r - 30, 104, 7, foe.shield / foe.stats.shield, Color("38b6ff"))
+	var health := foe.hull / foe.stats.hull
+	if foe.kind == Fighter.PART and not (foe as Part).generator: # behind it is the whole ship
+		health = session.mission.hull / session.mission.hull_full
+	_bar(p.x - 55, p.y - r - 20, 104, 7, health, Ui.RED)
 	_lock_mark(p, r)
 	_pips(p, distance)
 
@@ -762,6 +781,10 @@ func _radar(at: Vector2) -> void:
 		return
 	for i in session.duel.fighters.size():
 		var f := session.duel.fighters[i]
+		if f.kind == Fighter.PART:
+			if f.is_alive():
+				_blip(at, w, tilt, inverse * session.places[i].origin, _part_color(f), 5.0)
+			continue
 		if i != session.eye() and f.is_alive():
 			var color := _racer_color(i) if session.duel.solo else FRIEND if f.team == session.mine().team else Ui.RED
 			_blip(at, w, tilt, inverse * session.places[i].origin, color, 6.0 if f.team == session.mine().team or i == session.mine().target or session.duel.fighters.size() < 3 else 4.5)
@@ -954,7 +977,121 @@ func _tally(mid: Vector2) -> void:
 		_text(Vector2(mid.x, 146), "NOBODY CAN HURT YOU UNTIL YOU FIRE  %d" % ceili(session.mine().guard), 28, Ui.ICE, 0.5)
 
 
+# The mission -------------------------------------------------------------------------------
+
+static func _part_color(f: Fighter) -> Color:
+	return CarrierView.POWER if (f as Part).generator else CarrierView.WEAK
+
+
+## A diamond on everything on the carrier that has to be shot, seen through walls, and the way
+## to the carrier when it is out of view.
+func _carrier_parts(mid: Vector2) -> void:
+	var m := session.mission
+	if m.phase != Duel.Phase.FIGHT and m.phase != Duel.Phase.COUNTDOWN:
+		return
+	var here := session.places[session.eye()].origin
+	var seen := false
+	for i in range(m.pilots + m.slots, m.fighters.size()):
+		if not m.fighters[i].is_alive():
+			continue
+		var place := session.places[i].origin
+		var spot: Variant = _on_screen(place)
+		if spot == null or not Rect2(Vector2.ZERO, size).grow(-20).has_point(spot):
+			continue
+		seen = true
+		if i == session.mine().target:
+			continue
+		var far := place.distance_to(here)
+		var color := Color(_part_color(m.fighters[i]), 0.95)
+		var r := clampf(4200.0 / far, 8.0, 15.0)
+		var p: Vector2 = spot
+		draw_polyline(PackedVector2Array([p + Vector2(0, -r), p + Vector2(r, 0), p + Vector2(0, r), p + Vector2(-r, 0), p + Vector2(0, -r)]), color, 3.0, true)
+		if far < 900.0:
+			_text(p + Vector2(0, r + 24), "%d M" % roundi(far), 22, color, 0.5)
+	if not seen:
+		_pointer(mid, Carrier.PLACE, CarrierView.POWER if m.shield_up else CarrierView.WEAK, "CARRIER")
+	if _blocked_left > 0.0 and m.shield_up and not m.is_inside(session.eye()):
+		_text(Vector2(mid.x, mid.y + 250), "THE SHIELD STOPS YOUR SHOTS - FLY INSIDE", 32, Color(CarrierView.POWER, minf(_blocked_left * 2.0, 1.0)), 0.5, Ui.STRONG)
+
+
+## Someone is about to be shot at with the one gun that needs a single hit.
+func _rail_warning(mid: Vector2) -> void:
+	var m := session.mission
+	if m.rail == Mission.Rail.COOLING or m.phase != Duel.Phase.FIGHT:
+		return
+	var locked := m.rail == Mission.Rail.LOCKED
+	var line := m.rail_line()
+	var here := session.mine().flight.position
+	var near := Geometry3D.get_closest_point_to_segment(here, line[0], line[1]).distance_to(here)
+	if m.rail_target != session.me and near > 90.0:
+		return
+	var blink := fmod(Time.get_ticks_msec() / 1000.0, 0.14 if locked else 0.4) < (0.08 if locked else 0.26)
+	var left := m.rail_left + (0.0 if locked else float(m.level.lock))
+	var full: float = m.level.charge
+	var at := Vector2(mid.x, mid.y - 200)
+	if blink:
+		_text(at, "RAILGUN LOCKED - BREAK AWAY" if locked else "RAILGUN AIMING AT YOU" if m.rail_target == session.me else "YOU ARE IN THE LINE OF FIRE", 50 if locked else 40, Ui.RED if locked else Ui.ORANGE, 0.5, Ui.STRONG)
+	_bar(mid.x - 190, at.y + 14, 380, 13, clampf(1.0 - left / full, 0.0, 1.0), Ui.RED if locked else Ui.ORANGE)
+	var wide := lerpf(360.0, 225.0, clampf(1.0 - left / full, 0.0, 1.0))
+	for side: float in [-1.0, 1.0]:
+		for up: float in [-1.0, 1.0]:
+			var corner := mid + Vector2(side * wide * 1.3, up * wide * 0.74)
+			if not locked or blink:
+				_line(corner, corner - Vector2(side * 80, 0), Ui.RED if locked else Ui.ORANGE, 6.0)
+				_line(corner, corner - Vector2(0, up * 52), Ui.RED if locked else Ui.ORANGE, 6.0)
+
+
+## What is left of the carrier, what to do next, and how the squad is doing.
+func _operation(mid: Vector2) -> void:
+	var m := session.mission
+	const HALF := 280.0
+	if m.shield_up:
+		_text(Vector2(mid.x, 58), "ALIEN CARRIER  -  SHIELD", 34, Ui.WHITE, 0.5, Ui.TITLE)
+		for n in Carrier.GENERATORS.size():
+			var f := m.fighters[m.pilots + m.slots + n]
+			var x := mid.x + (n - 2.5) * 88.0 - 40.0
+			_bar(x, 74, 76, 17, f.hull / f.stats.hull if f.is_alive() else 0.0, CarrierView.POWER)
+	else:
+		_text(Vector2(mid.x, 58), "ALIEN CARRIER  -  HULL", 34, Ui.WHITE, 0.5, Ui.TITLE)
+		_bar(mid.x - HALF, 74, HALF * 2.0, 17, m.hull / m.hull_full, CarrierView.WEAK)
+		for share in Mission.STAGES: # where pieces come off
+			_slab(mid.x - HALF + HALF * 2.0 * share, 70, 4, 25, Ui.WHITE)
+	if m.phase == Duel.Phase.FIGHT:
+		var inside := not session.spectating() and session.flying() and m.is_inside(session.eye())
+		var left := m.generators_left()
+		var note := "DESTROY THE HULL - WEAK SPOTS GLOW ORANGE" if not m.shield_up else "SHOOT THE %d BRIGHT GENERATORS" % left if inside and left > 1 else "SHOOT THE LAST GENERATOR" if inside else "FLY INTO THE BUBBLE"
+		_text(Vector2(mid.x, 122), note, 26, Ui.ORANGE, 0.5)
+	for i in m.pilots:
+		var f := m.fighters[i]
+		if f.gone:
+			continue
+		var y := 70.0 + i * 38.0
+		var color := Ui.WHITE if i == session.eye() else FRIEND if f.is_alive() else Ui.DIM
+		_text(Vector2(64, y), f.title.to_upper(), 30, color)
+		if f.is_alive():
+			_bar(280, y - 19, 110, 14, f.hull / f.stats.hull, Ui.RED if f.hull < f.stats.hull * 0.3 else color)
+		else:
+			_text(Vector2(394, y), "LOST", 26, Ui.DIM, 1.0)
+	var y := 70.0 + m.pilots * 38.0
+	_text(Vector2(64, y + 6), "SPARE SHIPS", 26, Ui.DIM)
+	_text(Vector2(394, y + 8), "%d" % m.lives, 38, Ui.RED if m.lives == 0 else Ui.ORANGE, 1.0, Ui.TITLE)
+	_text(Vector2(64, y + 42), "WAVE", 26, Ui.DIM)
+	_text(Vector2(394, y + 44), "%d" % m.wave, 34, Ui.WHITE, 1.0, Ui.TITLE)
+	if m.phase != Duel.Phase.FIGHT or session.spectating() or session.boarding:
+		return
+	if not session.flying():
+		if session.stranded:
+			_text(Vector2(mid.x, size.y - 130), "NO SPARE SHIPS LEFT - YOUR SQUAD FIGHTS ON" if m.pilots > 1 else "NO SPARE SHIPS LEFT", 40, Ui.RED, 0.5, Ui.TITLE)
+		else:
+			_text(Vector2(mid.x, size.y - 130), "BACK IN %d" % clampi(ceili(Mission.AWAY - session.crash_age), 1, 9), 44, Ui.WHITE, 0.5, Ui.TITLE)
+	elif session.mine().guard > 0.0:
+		_text(Vector2(mid.x, mid.y - 215), "NOBODY CAN HURT YOU UNTIL YOU FIRE  %d" % ceili(session.mine().guard), 28, Ui.ICE, 0.5)
+
+
 func _scoreboard(mid: Vector2) -> void:
+	if session.mission:
+		_operation(mid)
+		return
 	if session.brawl:
 		_tally(mid)
 		return

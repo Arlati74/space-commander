@@ -38,6 +38,8 @@ var run := 0.0 ## metres flown low since the last crash
 var race: Race ## the same as `duel` while racing low, else null
 var chase: Chase ## the same as `race` when one is on the run, else null
 var brawl: Brawl ## the same as `duel` in a free for all, else null
+var mission: Mission ## the same as `duel` in the mission against the alien carrier, else null
+var stranded := false ## in the mission: shot down, and no ship is left to come back in
 var low := LowRun.new() ## points for daring, while flying low
 var turrets := Turrets.new() ## what shoots at whoever flies low over the battle station
 var wilds := Wilds.new() ## what the Cretaceous does to whoever flies there
@@ -143,6 +145,24 @@ func begin(ship: String, guns: Array[String], foe_ship := "", skill := "", map :
 		_hud.toast(Planets.title(land.planet), Ui.WHITE, 3.0)
 
 
+## The mission alone, with this many wingmen flown by AIs.
+func begin_mission(ship: String, guns: Array[String], level: String, wingmen: int, scene := false) -> void:
+	end()
+	world.use(Maps.MISSION)
+	var everyone: Array[Fighter] = [Fighter.new(ship, guns, 0, settings.username)]
+	everyone[0].skin = settings.skins[ship]
+	everyone[0].colors = settings.colors[ship].duplicate()
+	everyone[0].number = settings.number
+	for n in wingmen:
+		var hull := ShipStats.IDS[(ShipStats.IDS.find(ship) + 1 + n) % ShipStats.IDS.size()]
+		everyone.append(Fighter.new(hull, Mission.WING_GUNS, 0, Mission.WINGMEN[n]))
+		everyone[-1].skin = Skins.BY_SHIP[hull][0].id
+		everyone[-1].number = n + 2
+		_ais[n + 1] = AiWing.new(Mission.WING_SKILL, randi() % 100000)
+	mission = Mission.new(world.arena, everyone, [0] as Array[int], level, randi())
+	_start(mission, 0, scene)
+
+
 ## A match from a lobby, hosted here or elsewhere. See Net.start_match for `spec`.
 func begin_online(spec: Dictionary) -> void:
 	end()
@@ -166,7 +186,7 @@ func begin_online(spec: Dictionary) -> void:
 		if who.id == net.my_id:
 			seat = i
 		elif who.id == 0 and net.is_host():
-			_ais[i] = AiChaser.new(spec.fill, land) if spec.mode == "chase" else AiRacer.new(spec.fill, land) if racing else AiPilot.new(spec.fill, randi() % 100000)
+			_ais[i] = AiWing.new(spec.fill, randi() % 100000) if spec.mode == "mission" else AiChaser.new(spec.fill, land) if spec.mode == "chase" else AiRacer.new(spec.fill, land) if racing else AiPilot.new(spec.fill, randi() % 100000)
 		if racing:
 			everyone[i].retune(Surface.tuned(who.ship))
 	var match_up: Duel
@@ -190,10 +210,20 @@ func begin_online(spec: Dictionary) -> void:
 	elif spec.mode == "brawl":
 		brawl = Brawl.new(world.arena, everyone, spec.seed)
 		match_up = brawl
+	elif spec.mode == "mission":
+		var players: Array[int] = []
+		for i in _ids.size():
+			if _ids[i] > 0:
+				players.append(i)
+		mission = Mission.new(world.arena, everyone, players, spec.level, spec.seed)
+		match_up = mission
+		while _ids.size() < mission.fighters.size(): # nobody flies the aliens and the parts of the carrier
+			_ids.append(0)
 	else:
 		match_up = Duel.new(world.arena, everyone, spec.seed)
-	match_up.wins = spec.wins
-	match_up.breaks = true
+	if mission == null:
+		match_up.wins = spec.wins
+		match_up.breaks = true
 	online = true
 	if not racing and not net.is_host():
 		match_up.predicting = seat if seat >= 0 else Duel.NOBODY
@@ -214,8 +244,13 @@ func _start(match_up: Duel, seat: int, scene: bool) -> void:
 	me = seat
 	for i in duel.fighters.size():
 		var f := duel.fighters[i]
+		if f.kind == Fighter.PART: # the map draws those
+			_models.append(null)
+			continue
 		_models.append(ShipModel.new(f.stats, f.guns, _skin_of(f), i == me))
 		add_child(_models[i])
+		if f.kind == Fighter.ALIEN:
+			continue
 		Wreck.cuts(f.stats, _skin_of(f)) # worked out now, not in the middle of a fight
 	_old.resize(duel.fighters.size())
 	places.resize(duel.fighters.size())
@@ -229,6 +264,10 @@ func _start(match_up: Duel, seat: int, scene: bool) -> void:
 	run = 0.0
 	low.reset()
 	_rearm()
+	stranded = false
+	if mission:
+		_carrier().mission = mission
+		_carrier().reset()
 	pilot.coupled = true
 	pilot.limiter = 1.0
 	_new_round()
@@ -243,6 +282,8 @@ func _start(match_up: Duel, seat: int, scene: bool) -> void:
 
 
 static func _skin_of(f: Fighter) -> Dictionary:
+	if f.kind == Fighter.ALIEN:
+		return Skins.HIVE
 	return Skins.look(Skins.RIVAL if f.skin == "rival" else Skins.find(f.stats.id, f.skin), f.colors, f.number)
 
 
@@ -258,6 +299,9 @@ func end() -> void:
 	else:
 		_keep_run()
 	brawl = null
+	if mission:
+		_carrier().mission = null
+		mission = null
 	land = null
 	running = false
 	online = false
@@ -276,7 +320,8 @@ func end() -> void:
 	_ids.clear()
 	_leavers.clear()
 	for m in _models:
-		m.queue_free()
+		if m:
+			m.queue_free()
 	_models.clear()
 	places.clear()
 	_forget_wreck()
@@ -417,8 +462,9 @@ func _step_match(dt: float) -> void:
 		if i == me:
 			duel.fighters[i].input = _command(dt)
 		elif _ais.has(i):
-			duel.fighters[i].input = _ais[i].think(duel, i, dt)
-		elif online:
+			if mission == null or duel.fighters[i].is_alive():
+				duel.fighters[i].input = _ais[i].think(duel, i, dt)
+		elif online and _ids[i] > 0:
 			duel.fighters[i].input = net.next_input(_ids[i])
 	if online and boarding == null and duel.phase == Duel.Phase.COUNTDOWN and duel.phase_left > Duel.COUNTDOWN and net.all_ready():
 		duel.phase_left = Duel.COUNTDOWN + dt
@@ -426,6 +472,8 @@ func _step_match(dt: float) -> void:
 	if land is Cretaceous: # the asteroid never ends a run
 		duel.wreck_speed = INF if land.impact.forgives() else Surface.CRASH
 	duel.step(dt)
+	if mission:
+		_man_aliens()
 	_mind_break()
 	for who in _leavers:
 		_hud.feed("%s LEFT" % duel.fighters[who].title.to_upper(), Ui.DIM)
@@ -462,6 +510,26 @@ func _step_match(dt: float) -> void:
 			restart_flight()
 			return
 	_feel_pull()
+	_burn_carrier(dt)
+
+
+## Every alien that launches gets a pilot, good or bad.
+func _man_aliens() -> void:
+	for e in duel.events:
+		if e.type == "respawn" and duel.fighters[e.who].kind == Fighter.ALIEN:
+			_ais[e.who] = AiPilot.new(mission.skill_of_alien(), randi() % 100000)
+
+
+func _carrier() -> CarrierView:
+	return (world.view as SpaceView).carrier
+
+
+func _burn_carrier(dt: float) -> void:
+	if mission:
+		_carrier().burn(_effects, duel.arena.time, dt, func(id: String, at: Vector3, pitch: float) -> void:
+			var far := camera.position.distance_to(at)
+			_shake = maxf(_shake, 0.7 * (1.0 - smoothstep(150.0, 700.0, far)))
+			sounds.play(id, minf(far * 0.35, 700.0), pitch))
 
 
 ## Everyone flies their own ship here. The host's copy decides who is out and who wins.
@@ -584,6 +652,7 @@ func _step_copy(dt: float) -> void:
 		net.send_input(input)
 	duel.predict(dt)
 	_feel_pull()
+	_burn_carrier(dt)
 	for event in duel.events:
 		_show_event(event)
 
@@ -603,6 +672,8 @@ func _command(dt: float) -> ShipInput:
 	var input := pilot.sample(dt)
 	if menu_open or boarding:
 		input = ShipInput.new()
+	if mission and pilot.target == mine().target: # chosen, and free to change again
+		pilot.target = -1
 	input.target = pilot.target
 	return input
 
@@ -617,7 +688,7 @@ func _hear_news(events: Array) -> void:
 		var fits := true
 		for key: String in ["who", "by"]: # numbers of fighters
 			fits = fits and (not e.has(key) or e[key] is int and e[key] >= (0 if key == "who" else -1) and e[key] < duel.fighters.size())
-		if not fits:
+		if not fits or Mission.is_news(e) and (mission == null or not mission.makes_sense(e)):
 			continue
 		if e.type == "round":
 			if not e.get("index") is int or e.index < 0 or not e.get("ships") is Array:
@@ -632,10 +703,10 @@ func _hear_news(events: Array) -> void:
 		if e.type == "round":
 			duel.follow_round(e.index)
 		elif e.type == "respawn":
-			if brawl == null or not e.get("who") is int or not e.get("at") is Vector3 or not e.at.is_finite() or not e.get("turn") is Quaternion or not e.turn.is_finite() \
+			if brawl == null and mission == null or not e.get("who") is int or not e.get("at") is Vector3 or not e.at.is_finite() or not e.get("turn") is Quaternion or not e.turn.is_finite() \
 					or not e.turn.is_normalized() or not e.get("life") is int:
 				continue
-			brawl.bring_back(e.who, e.at, e.turn, posmod(e.life, 256))
+			(brawl if brawl else mission).bring_back(e.who, e.at, e.turn, posmod(e.life, 256))
 		elif e.type == "break":
 			duel.phase = Duel.Phase.BREAK
 		elif e.type == "finished":
@@ -654,6 +725,8 @@ func _process(dt: float) -> void:
 	for i in duel.fighters.size():
 		var f := duel.fighters[i]
 		places[i] = _old[i].interpolate_with(_place(i), t)
+		if _models[i] == null:
+			continue
 		_models[i].visible = f.is_alive()
 		_models[i].transform = places[i]
 		if i != me or boarding == null:
@@ -775,7 +848,7 @@ func _show_event(e: Dictionary) -> void:
 			_hud.shout("%d" % e.left)
 			sounds.play("count")
 		"go":
-			_hud.shout(("RUN" if chase.runner == me else "HUNT") if chase and me >= 0 else "GO" if race else "FIGHT", Ui.ORANGE)
+			_hud.shout("LAUNCH" if mission else ("RUN" if chase.runner == me else "HUNT") if chase and me >= 0 else "GO" if race else "FIGHT", Ui.ORANGE)
 			sounds.play("go")
 		"shot":
 			_models[e.who].show_shot(e.slot)
@@ -809,6 +882,10 @@ func _show_event(e: Dictionary) -> void:
 				controls.rumble(0.4, clampf(e.speed / 80.0, 0.2, 1.0), 0.25)
 				if e.speed > Duel.SAFE_IMPACT:
 					sounds.play("impact")
+		"ripple", "hull", "generator", "shield_down", "section", "carrier_lost", "wave", "rail_charge", "rail_lock", "rail_fire":
+			_show_mission(e)
+		"destroyed" when duel.fighters[e.who].kind == Fighter.ALIEN:
+			_show_alien_lost(e)
 		"destroyed":
 			var lost := duel.fighters[e.who]
 			lost.hull = 0.0
@@ -828,6 +905,8 @@ func _show_event(e: Dictionary) -> void:
 				_watch_next()
 			if brawl:
 				_tell_kill(e.who, e.by, e.get("accident") == true, e.get("swallowed") == true)
+			elif mission:
+				_tell_loss_in_mission(e)
 			else:
 				_tell_loss(e.who, e.by, e.get("swallowed") == true)
 			if e.get("swallowed") and e.who == me and not brawl:
@@ -921,6 +1000,10 @@ func _show_event(e: Dictionary) -> void:
 		"round_over":
 			if chase and e.get("early") == true:
 				_hud.toast("NOBODY CAN CATCH UP ANY MORE", Ui.WHITE, 3.0)
+			if mission:
+				if e.winner == 1: # a victory has been cheered already
+					_hud.shout("MISSION FAILED", Ui.RED, 3.2)
+				return
 			if me < 0:
 				_hud.shout(("DEAD HEAT" if race else "DOUBLE KILL") if e.winner < 0 else "%s WINS" % side_name(e.winner), Ui.WHITE if e.winner < 0 else Ui.ORANGE, 2.6)
 				return
@@ -934,8 +1017,110 @@ func _show_event(e: Dictionary) -> void:
 		"finished":
 			running = false
 			sounds.set_engine(false)
-			sounds.play("win" if me < 0 or e.winner == mine().team else "lose")
+			sounds.play("win" if me < 0 and mission == null or e.winner == mine().team else "lose")
 			finished.emit(e.winner == mine().team)
+
+
+# The mission -------------------------------------------------------------------------------
+
+func _show_mission(e: Dictionary) -> void:
+	var ear := camera.position
+	match e.type:
+		"ripple":
+			_carrier().ripple(e.at, duel.arena.time)
+			if e.by == me:
+				sounds.play("bubble", minf(ear.distance_to(e.at) * 0.3, 500.0), randf_range(0.92, 1.1))
+				_hud.blocked()
+		"hull":
+			_effects.sparks(e.at, Vector3.ZERO, Color(1.0, 0.6, 0.25), 5, 45.0, 0.9, 0.5)
+			if e.by == me:
+				_hud.hit_marker(false)
+				sounds.play("hit_confirm", 0.0, 0.85)
+		"generator":
+			var part := duel.fighters[e.who]
+			part.hull = 0.0
+			_effects.blast(part.flight.position, Vector3.ZERO, 17.0)
+			_effects.sparks(part.flight.position, Vector3.ZERO, CarrierView.POWER, 60, 160.0, 2.4, 1.4)
+			sounds.play("explosion", minf(ear.distance_to(part.flight.position) * 0.3, 500.0), 0.8)
+			if e.by == me:
+				_hud.hit_marker(true)
+				controls.rumble(0.5, 0.4, 0.4)
+			if e.by >= 0:
+				_hud.feed("%s  >  SHIELD GENERATOR" % duel.fighters[e.by].title.to_upper(), Ui.ORANGE)
+			if e.left > 0:
+				_hud.toast("GENERATOR DOWN  -  %d LEFT" % e.left, Ui.ORANGE, 2.6)
+				sounds.play("combo", 0.0, 1.0 + (6 - e.left) * 0.12)
+		"shield_down":
+			_hud.shout("SHIELD DOWN", Ui.ORANGE, 2.0)
+			_hud.toast("SHOOT THE HULL. THE GLOWING WEAK SPOTS HURT IT MOST", Ui.WHITE, 5.0)
+			sounds.play("shield_down")
+			controls.rumble(0.6, 0.6, 0.7)
+			_shake = maxf(_shake, 0.7)
+		"section":
+			if e.index > Carrier.STERN: # in the end the whole ship goes, and that has its own words
+				if e.index != Carrier.TOWER:
+					_hud.shout("IT IS BREAKING APART", Ui.ORANGE, 1.8)
+				var at := duel.arena.carrier.pose(duel.arena.time) * duel.arena.carrier.sections[e.index].hub
+				for n in 4:
+					_effects.blast(at + Vector3(randfn(0, 1), randfn(0, 0.4), randfn(0, 1)) * 70.0, Vector3.ZERO, randf_range(18.0, 34.0))
+				sounds.play("explosion", minf(ear.distance_to(at) * 0.2, 400.0), 0.55)
+				sounds.play("rumble", 150.0, 1.2)
+				controls.rumble(0.8, 0.6, 0.9)
+				_shake = maxf(_shake, 1.0)
+		"carrier_lost":
+			_hud.shout("CARRIER DESTROYED", Ui.ORANGE, 4.5)
+			_hud.toast("MISSION COMPLETE", Ui.WHITE, 7.0)
+			for n in 9:
+				_effects.blast(duel.arena.carrier.pose(duel.arena.time) * Vector3(randfn(0, 30), randfn(0, 25), -320.0 + n * 85.0), Vector3.ZERO, randf_range(24.0, 44.0))
+			sounds.play("explosion", 60.0, 0.45)
+			sounds.play("rumble", 0.0, 0.8)
+			controls.rumble(1.0, 1.0, 1.6)
+			_shake = 1.5
+		"wave":
+			_hud.feed("THEY LAUNCH MORE FIGHTERS" if e.extra else "WAVE %d" % e.index, Ui.RED)
+			if e.extra or e.index == 1:
+				sounds.play("alarm", 0.0, 0.85)
+		"rail_charge":
+			var at_me: bool = e.who == me
+			sounds.play("rail_charge", 0.0 if at_me else 260.0)
+			if at_me:
+				controls.rumble(0.3, 0.1, 0.5)
+		"rail_lock":
+			if e.who == me:
+				sounds.play("locked")
+				controls.rumble(0.7, 0.4, 0.4)
+		"rail_fire":
+			_carrier().fire_beam(e.from, e.to)
+			var near := Geometry3D.get_closest_point_to_segment(ear, e.from, e.to).distance_to(ear)
+			sounds.play("rail_fire", minf(near * 0.4, 360.0))
+			_shake = maxf(_shake, 1.1 * (1.0 - smoothstep(20.0, 500.0, near)))
+			controls.rumble(0.8 * (1.0 - smoothstep(20.0, 600.0, near)), 0.4 * (1.0 - smoothstep(20.0, 600.0, near)), 0.4)
+			if e.from.distance_to(e.to) < Mission.RANGE - 1.0: # it hit something that stands still
+				_effects.blast(e.to, Vector3.ZERO, 22.0)
+
+
+## Aliens go up in a ball of fire, without a wreck to follow: there are so many of them.
+func _show_alien_lost(e: Dictionary) -> void:
+	var lost := duel.fighters[e.who]
+	lost.hull = 0.0
+	lost.fallen = true
+	var at := lost.flight.position
+	_effects.blast(at, lost.flight.velocity * 0.4, lost.stats.collision_radius * 1.1)
+	_effects.sparks(at, lost.flight.velocity * 0.6, Carrier.EDGE, 16, 50.0, 1.7, 1.6)
+	sounds.play("explosion", minf(camera.position.distance_to(at), 700.0), randf_range(1.0, 1.25))
+	if e.by == me and me >= 0:
+		_hud.hit_marker(true)
+	if e.by >= 0:
+		_hud.feed("%s  >  ALIEN" % duel.fighters[e.by].title.to_upper(), Ui.ORANGE if e.by == me else Ui.ICE)
+
+
+func _tell_loss_in_mission(e: Dictionary) -> void:
+	var lost := duel.fighters[e.who].title.to_upper()
+	var by_gun: bool = e.get("rail") == true
+	if e.who == me:
+		stranded = e.get("last") == true
+		_hud.toast("HIT BY THE RAILGUN" if by_gun else "YOU CRASHED" if e.by < 0 else "SHOT DOWN", Ui.RED, WRECK_WATCH)
+	_hud.feed(("RAILGUN  >  %s" if by_gun else "%s CRASHED" if e.by < 0 else "ALIEN  >  %s") % lost, Ui.RED)
 
 
 func _show_asteroid(what: String) -> void:
@@ -987,7 +1172,9 @@ func _show_return(who: int) -> void:
 	_chase_rotation = mine().flight.rotation
 	_free_look = Vector2.ZERO
 	pilot.reset()
-	if brawl:
+	if mission:
+		sounds.play("go")
+	elif brawl:
 		_hud.shout("FIGHT", Ui.ORANGE, 0.8)
 		sounds.play("go")
 	elif chase.runner != me:
@@ -1056,7 +1243,7 @@ func _tell_loss(who: int, by: int, swallowed := false) -> void:
 func _show_hit(e: Dictionary) -> void:
 	var target := duel.fighters[e.who].flight
 	var color := Color(0.4, 0.85, 1.0) if e.shielded else Color(1.0, 0.65, 0.2)
-	if e.shielded:
+	if e.shielded and _models[e.who]:
 		_models[e.who].show_shield_hit()
 	if e.who == me:
 		_hud.hurt(-e.from)
@@ -1148,7 +1335,7 @@ func _watch_next() -> void:
 	var count := duel.fighters.size()
 	for n in range(1, count + 1):
 		var i := (maxi(watching, me) + n) % count
-		if i != me and (me < 0 or race or duel.fighters[i].team == mine().team) and duel.fighters[i].is_alive():
+		if i != me and (mission == null or i < mission.pilots) and (me < 0 or race or duel.fighters[i].team == mine().team) and duel.fighters[i].is_alive():
 			watching = i
 			return
 	watching = -1
@@ -1156,7 +1343,7 @@ func _watch_next() -> void:
 
 ## Is the camera on one's own wreck?
 func filming() -> bool:
-	return crash_age >= 0.0 and (crash_age < (Brawl.AWAY + 0.5 if brawl else WRECK_WATCH) or land != null and race == null)
+	return crash_age >= 0.0 and (crash_age < (Brawl.AWAY + 0.5 if brawl else Mission.AWAY + 0.5 if mission and not stranded else WRECK_WATCH) or land != null and race == null)
 
 
 ## After being shot down: behind a team mate if one is left, else look at an enemy.
@@ -1188,6 +1375,10 @@ func _watch(dt: float) -> void:
 		camera.transform = camera.transform.interpolate_with(behind, 1.0 - exp(-6.0 * dt)).orthonormalized()
 		return
 	if me < 0:
+		return
+	if mission:
+		var there := camera.transform.looking_at(Carrier.PLACE, camera.basis.y)
+		camera.transform = camera.transform.interpolate_with(there, 1.0 - exp(-3.0 * dt)).orthonormalized()
 		return
 	for i in duel.fighters.size():
 		if duel.is_foe(me, i):

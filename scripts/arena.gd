@@ -45,6 +45,7 @@ var time := 0.0 ## seconds since the round began, below zero while counting down
 var decor: Array[Piece] = [] ## drawn, but ships and shots pass through
 var beacons: Array[Beacon] = [] ## glowing points of light, only for show
 var wells: Array[Well] = []
+var carrier: Carrier ## the enemy of a mission, whose sections are among the movers
 var gates: Array[Transform3D] = []
 var spawn := Transform3D(Basis.IDENTITY, Vector3(0, 0, 1500))
 var duel_spawns: Array[Transform3D] = [ ## facing each other
