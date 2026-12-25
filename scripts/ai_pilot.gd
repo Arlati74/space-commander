@@ -135,8 +135,10 @@ func _steer(input: ShipInput, ship: FlightModel, local: Vector3, error: Vector2,
 	var yaw := atan2(local.x, -local.z) + error.x
 	var pitch := atan2(local.y, Vector2(local.x, local.z).length()) + error.y
 	var limit: float = skill.turning
-	input.turn.x = _ease(pitch, ship.stats.turn_rate.x, ship.stats.turn_accel.x) * limit + rad_to_deg(sliding.x) / ship.stats.turn_rate.x
-	input.turn.y = _ease(yaw, ship.stats.turn_rate.y, ship.stats.turn_accel.y) * limit - rad_to_deg(sliding.y) / ship.stats.turn_rate.y
+	var rate := ship.turn_rate()
+	var accel := ship.turn_accel()
+	input.turn.x = _ease(pitch, rate.x, accel.x) * limit + rad_to_deg(sliding.x) / rate.x
+	input.turn.y = _ease(yaw, rate.y, accel.y) * limit - rad_to_deg(sliding.y) / rate.y
 	input.turn = input.turn.clamp(Vector3.ONE * -limit, Vector3.ONE * limit)
 	# Roll the target toward the top of the canopy, because pitch is the fastest turn.
 	if absf(yaw) > 0.35:

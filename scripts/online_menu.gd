@@ -16,7 +16,7 @@ func _init(game_settings: GameSettings, sound: Sounds, game_controls: Controls, 
 	# Later in the frame, because the change may come from a button of the page. By
 	# then a match may have started and closed the menu.
 	net.lobbies_changed.connect(_redraw.bind(["lobbies"], show_lobbies), CONNECT_DEFERRED)
-	net.lobby_changed.connect(_redraw.bind(["lobby", "joining"], show_lobby), CONNECT_DEFERRED)
+	net.lobby_changed.connect(_lobby_changed, CONNECT_DEFERRED)
 	net.refused.connect(_refused)
 
 
@@ -25,7 +25,27 @@ func _redraw(pages: Array, show: Callable) -> void:
 		show.call()
 
 
+func _lobby_changed() -> void:
+	if net.picking():
+		if page == "pick":
+			show_roster()
+		elif page != "": # wherever they are in the menus: the time is running
+			show_pick()
+	elif page == "pick" and net.in_lobby() and not net.lobby.playing:
+		show_lobby()
+	else:
+		_redraw(["lobby", "joining"], show_lobby)
+
+
 # Pages that FrontEnd supplies
+func show_pick() -> void:
+	pass
+
+
+func show_roster() -> void:
+	pass
+
+
 func show_title() -> void:
 	pass
 

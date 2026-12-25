@@ -32,6 +32,15 @@ func speed_limit(input: ShipInput) -> float:
 	return stats.boost_speed if boosting else stats.cruise_speed * clampf(input.limiter, 0.0, 1.0)
 
 
+## Pitch, yaw and roll in degrees per second. Boost speeds all three up alike.
+func turn_rate() -> Vector3:
+	return stats.turn_rate * (stats.boost_turn_scale if boosting else 1.0)
+
+
+func turn_accel() -> Vector3:
+	return stats.turn_accel * (stats.boost_turn_scale if boosting else 1.0)
+
+
 func forward() -> Vector3:
 	return rotation * Vector3.FORWARD
 
@@ -44,7 +53,8 @@ func extent(way: Vector3) -> float:
 func _step_boost(input: ShipInput, dt: float) -> void:
 	if boost_locked and boost_level >= stats.boost_restart_level:
 		boost_locked = false
-	boosting = input.boost and not boost_locked and (input.brake or input.thrust.length_squared() > 0.01)
+	var used := input.brake or input.thrust.length_squared() > 0.01 or input.turn.length_squared() > 0.01
+	boosting = input.boost and not boost_locked and used
 	if boosting:
 		boost_level = maxf(boost_level - dt / stats.boost_seconds, 0.0)
 		if boost_level <= 0.0:
@@ -56,8 +66,8 @@ func _step_boost(input: ShipInput, dt: float) -> void:
 func _step_turn(input: ShipInput, dt: float) -> void:
 	var command := input.turn.clamp(-Vector3.ONE, Vector3.ONE)
 	# Godot's positive rotations are pitch up, yaw left and roll left.
-	var target := Vector3(command.x, -command.y, -command.z) * stats.turn_rate * (PI / 180.0)
-	var change := stats.turn_accel * (PI / 180.0) * dt
+	var target := Vector3(command.x, -command.y, -command.z) * turn_rate() * (PI / 180.0)
+	var change := turn_accel() * (PI / 180.0) * dt
 	for axis in 3:
 		turn_velocity[axis] = move_toward(turn_velocity[axis], target[axis], change[axis])
 	var angle := turn_velocity.length() * dt

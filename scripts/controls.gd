@@ -38,10 +38,10 @@ const LOOK: Array[String] = ["look_left", "look_right", "look_up", "look_down"]
 const LAYOUTS := {
 	"standard": {
 		"pitch_up": "axis:3-", "pitch_down": "axis:3+", "yaw_left": "axis:2-", "yaw_right": "axis:2+",
-		"roll_left": "m|axis:0-", "roll_right": "m|axis:0+", "forward": "btn:10", "back": "btn:9",
+		"roll_left": "m|axis:0-", "roll_right": "m|axis:0+", "forward": "axis:5+", "back": "btn:9",
 		"left": "axis:0-", "right": "axis:0+", "up": "axis:1-", "down": "axis:1+",
 		"look": "btn:2", "look_left": "axis:0-", "look_right": "axis:0+", "look_up": "axis:1-", "look_down": "axis:1+",
-		"fire": "axis:5+", "boost": "btn:1", "brake": "btn:0", "couple": "m|btn:8", "target": "btn:3",
+		"fire": "btn:10", "boost": "btn:1", "brake": "btn:0", "couple": "m|btn:8", "target": "btn:3",
 		"limit_up": "btn:11", "limit_down": "btn:12", "view": "btn:14", "reset": "btn:4", "help": "btn:13", "modifier": "axis:4+",
 	},
 	"twin stick": {

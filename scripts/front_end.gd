@@ -9,6 +9,7 @@ signal restart
 signal leave ## the match, and the lobby if there is one
 signal back_to_lobby
 signal quit
+signal wants_stage ## the last match is still behind the menu
 signal preview(ship: String, guns: Array[String], skin: Dictionary) ## what the stage should show
 signal slot_marked(slot: int) ## -1 for none
 
@@ -21,6 +22,11 @@ var _place := ""
 var _purpose := "ai" ## what the ship is being chosen for: ai, practice, low or lobby
 var _slot := 0
 var _foe_ship := "random"
+var _roster: Control ## on the page before a match: who is ready
+var _clock: Label
+var _all_set := false ## this player is ready
+var _told := 0.0 ## seconds until the others hear of a new choice, or 0
+var _second := 0
 var _bars: Array[StatBar] = []
 var _info: Array[Label] = []
 var _pictures := {} ## thumbnails, rendered once
@@ -193,6 +199,149 @@ func show_ships() -> void:
 	_shoulders = skin_row.step
 	_footer([["accept", "SELECT"], ["skin", "CHANGE DECAL"], ["back", "BACK"]])
 	_focus(chosen)
+
+
+## The last choice before a match, all on one page because the time is short.
+func show_pick() -> void:
+	if page != "pick":
+		_told = 0.0
+		_second = 0
+		_all_set = false
+		if page in ["results", "pause"]:
+			wants_stage.emit()
+		net.search(false)
+		net.update_me(settings.player(), true)
+	var had := _focused_key() if page == "pick" else ""
+	_open("pick", false, _unpick)
+	var racing: bool = net.lobby.mode == "race"
+	var stats := ShipStats.by_id(settings.ship)
+	var ready := _all_set
+	_heading("GET READY", "%s: %s" % ["LOW FLYING RACE" if racing else "DUEL", "RANDOM MAP" if _place_title(net.lobby) == "RANDOM" else _place_title(net.lobby)])
+	_clock = Ui.label("", 130, Ui.ORANGE, Ui.TITLE)
+	_clock.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	_clock.size.x = 300
+	_put(_clock, Vector2(1510, 24))
+	var rows: Array[Button] = []
+	var ship := OptionRow.new("SHIP", func() -> String: return stats.display_name)
+	ship.stepped.connect(func(way: int) -> void:
+		settings.ship = ShipStats.IDS[posmod(ShipStats.IDS.find(settings.ship) + way, ShipStats.IDS.size())]
+		show_pick.call_deferred())
+	rows.append(_keyed(ship, "ship"))
+	if not racing: # nothing to shoot at down there
+		for i in stats.gun_slots.size():
+			var gun := OptionRow.new("GUN %d" % (i + 1), func() -> String: return Blaster.ALL[settings.guns[i]].name)
+			gun.stepped.connect(func(way: int) -> void:
+				settings.guns[i] = Blaster.IDS[posmod(Blaster.IDS.find(settings.guns[i]) + way, Blaster.IDS.size())])
+			gun.focus_entered.connect(func() -> void: slot_marked.emit(i))
+			gun.focus_exited.connect(func() -> void: slot_marked.emit(-1))
+			rows.append(_keyed(gun, "gun %d" % i))
+	var decal := SkinRow.new(settings)
+	decal.show_ship(stats.id)
+	rows.append(_keyed(decal, "decal"))
+	for part in 3:
+		rows.append(_keyed(ColorRow.new(settings, stats.id, part), "color %d" % part))
+	var y := 226.0
+	for row: OptionRow in rows:
+		row.stepped.connect(func(_way: int) -> void:
+			_told = 0.25
+			for other: Button in rows:
+				other.queue_redraw())
+		_add_row(row, Vector2(110 - (y - 226.0) * 0.11, y), 770)
+		if row is ColorRow:
+			row.size.y = 86
+		row.disabled = ready
+		row.focus_mode = FOCUS_NONE if ready else FOCUS_ALL
+		y += row.size.y + 5
+	var go := _keyed(_button("WAIT, NOT READY" if ready else "READY", Vector2(110 - (y - 216.0) * 0.11, y + 10), Vector2(770, 84), set_ready.bind(not ready), 52), "ready")
+	if ready:
+		rows.clear()
+	rows.append(go)
+	_chain(rows)
+	_shoulders = decal.step if not ready else Callable()
+	_roster = Control.new()
+	_roster.mouse_filter = MOUSE_FILTER_IGNORE
+	_put(_roster, Vector2(1400, 226))
+	show_roster()
+	_show_clock()
+	var back := "NOT READY" if ready else "CANCEL THE START" if net.is_host() else ""
+	_footer([["accept", "SELECT"]] + ([] if ready else [["skin", "CHANGE DECAL"]]) + ([["back", back]] if back else []))
+	preview.emit(settings.ship, settings.loadout(), settings.skin(settings.ship))
+	var again := _find_key(had)
+	_focus(again if again and not ready else go if ready else ship)
+
+
+## Who plays, and who is ready.
+func show_roster() -> void:
+	for child in _roster.get_children():
+		child.queue_free()
+	var y := 0.0
+	for side: int in [net.me().get("team", 0), 1 - net.me().get("team", 0)]:
+		var ours: bool = side == net.me().get("team", 0)
+		_put(Ui.label("YOUR TEAM" if ours else "ENEMY TEAM", 34, Hud.FRIEND if ours else Ui.RED, Ui.TITLE), Vector2(-y * Ui.SLANT, y), _roster)
+		y += 46
+		var seats: Array = net.team(side)
+		for n: int in net.lobby.size:
+			var human := n < seats.size()
+			if not human and net.lobby.fill == "empty":
+				break
+			var m: Dictionary = seats[n] if human else {}
+			var card := Panel.new()
+			card.mouse_filter = MOUSE_FILTER_IGNORE
+			card.size = Vector2(440, 62)
+			card.add_theme_stylebox_override("panel", Ui.box(Ui.PANEL_LIGHT if human else Ui.PANEL, Ui.SLANT, Ui.ORANGE, 3 if human and m.id == net.my_id else 0))
+			_put(card, Vector2(-y * Ui.SLANT, y), _roster)
+			_put(Ui.label(m.name.to_upper() if human else "%s AI" % net.lobby.fill.to_upper(), 30, Ui.WHITE, Ui.STRONG), Vector2(24, 2), card)
+			if human:
+				_put(Ui.label(ShipStats.by_id(m.ship).display_name, 21, Ui.ICE, Ui.STRONG), Vector2(18, 34), card)
+			var ready: bool = not human or not m.choosing
+			var state := Ui.label("READY" if ready else "CHOOSING", 28, Hud.FRIEND if ready else Ui.ORANGE, Ui.STRONG)
+			state.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+			state.size.x = 150
+			_put(state, Vector2(268, 13), card)
+			y += 68
+		y += 12
+
+
+func set_ready(on: bool) -> void:
+	if not net.picking() or page != "pick":
+		return
+	settings.save_file()
+	_told = 0.0
+	net.update_me(settings.player(), not on)
+	_all_set = on
+	if page == "pick" and net.picking():
+		show_pick.call_deferred()
+
+
+func _unpick() -> void:
+	if _all_set:
+		set_ready(false)
+	elif net.is_host():
+		net.stop_picking()
+
+
+func _show_clock() -> void:
+	var left := maxi(ceili(net.pick_left), 0)
+	_clock.text = "%d" % left
+	_clock.add_theme_color_override("font_color", Ui.RED if left <= 5 else Ui.ORANGE)
+	if left != _second:
+		_second = left
+		if left in range(1, 6):
+			sounds.play("count")
+
+
+func _process(dt: float) -> void:
+	super(dt)
+	if page != "pick" or not net.picking():
+		return
+	_show_clock()
+	if _told > 0.0:
+		_told -= dt
+		if _told <= 0.0 or net.pick_left <= 0.0:
+			_told = 0.0
+			settings.save_file()
+			net.update_me(settings.player(), true)
+			preview.emit(settings.ship, settings.loadout(), settings.skin(settings.ship))
 
 
 ## Decal, three colours and a number, with the ship turning beside them.

@@ -30,6 +30,7 @@ var gravity := 0.0 ## pull toward the ground where the ship flies; none in space
 
 var turn_rate := Vector3(72.0, 50.0, 150.0) ## pitch, yaw, roll
 var turn_accel := Vector3(230.0, 190.0, 480.0)
+var boost_turn_scale := 1.25 ## how much faster it turns while boosting
 
 var boost_seconds := 7.0
 var boost_refill_seconds := 11.0

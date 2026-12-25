@@ -52,6 +52,7 @@ func _ready() -> void:
 		_show_stage()
 		menu.return_to_lobby())
 	menu.quit.connect(_quit)
+	menu.wants_stage.connect(_show_stage)
 	session.new_best.connect(scores.share)
 	net.match_started.connect(func(spec: Dictionary) -> void:
 		_enter_arena()
