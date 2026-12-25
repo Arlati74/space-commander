@@ -3,7 +3,8 @@ extends SceneTree
 ## godot --path . -s tests/play_net.gd -- host NAME SIZE FILL PLAYERS [PICTURE_FOLDER]
 ## godot --path . -s tests/play_net.gd -- join NAME PORT [PICTURE_FOLDER]
 ## With CODE_FILE set, the host writes its join code there and guests use it.
-## With MODE=race they race in low flying, and GAP sets the points between them.
+## With MODE=race they race in low flying, and GAP sets the points between them;
+## with DIVE one team crashes on purpose, so that rounds end soon.
 ## tools/net_match.sh runs a set of them.
 
 var main: Node
@@ -26,7 +27,7 @@ func _run() -> void:
 	root.add_child(main)
 	await process_frame
 	var net: Net = main.net
-	var limit := Time.get_ticks_msec() + 100000
+	var limit := Time.get_ticks_msec() + 140000
 	if hosting:
 		main.menu.create_lobby()
 		net.configure("size", int(args[2]))
@@ -100,10 +101,23 @@ func _run() -> void:
 	var taken := 0
 	var step_time := 0.0
 	var steps := 0
+	var breaks := 0
+	var diving := OS.has_environment("DIVE")
+	var dive := 0
 	while main.menu.page != "results" and Time.get_ticks_msec() < limit:
 		await physics_frame
 		if session.duel == null:
 			break
+		if diving and session.race and session.race.phase == Duel.Phase.FIGHT and session.mine().team == 1:
+			dive += 1
+			if dive > 60 * 5: # five seconds into every round
+				dive = 0
+				session.mine().flight.velocity = Vector3(0, -500, 0)
+		if main.menu.page == "pick" and not main.menu._all_set and net.picking(): # in another ship every round
+			breaks += 1
+			main.settings.ship = ShipStats.IDS[(ShipStats.IDS.find(main.settings.ship) + 1) % 3]
+			main.menu.set_ready(true)
+			print("BREAK %s takes the %s for round %d" % [args[1], main.settings.ship, session.duel.round_index + 2])
 		if session.duel.phase == Duel.Phase.FIGHT:
 			step_time += Performance.get_monitor(Performance.TIME_PHYSICS_PROCESS)
 			steps += 1
@@ -131,6 +145,7 @@ func _run() -> void:
 		args[1], d.score, d.clock, roundi(net.ping * 1000), net.ahead() * 1000.0,
 		slips[slips.size() / 2] if slips else 0.0, slips[int(slips.size() * 0.95)] if slips else 0.0, slips[-1] if slips else 0.0,
 		foes[foes.size() / 2] if foes else 0.0, foes[int(foes.size() * 0.95)] if foes else 0.0, step_time / maxf(steps, 1) * 1000.0, hash(str(Net.totals(d)))])
+	print("SHIPS %s %s after %d breaks" % [args[1], d.fighters.map(func(f: Fighter) -> String: return f.stats.id), breaks])
 	if session.race:
 		print("RACE %s points %s best %s crashes %s left behind %s" % [args[1], session.race.total, session.race.best, session.race.crashes, session.race.dropped])
 		racer.stop()

@@ -4,6 +4,8 @@ extends Node3D
 ## match may be played here alone, hosted here for others, or hosted elsewhere.
 
 signal finished(won: bool)
+signal broke ## the round is over, and everyone may choose a ship for the next
+signal resumed ## that round begins
 signal new_best ## a run, score or lap was saved as the best
 
 const CORRECTION_FADE := 0.86 ## per tick, how much of a network correction still shows
@@ -27,6 +29,7 @@ var duel: Duel
 var me := 0 ## the fighter flown here
 var running := false
 var online := false
+var resting := false ## between two rounds, with the menu for choosing in front
 var menu_open := false ## online the match goes on behind the menu
 var next_gate := 0
 var lap := -1.0
@@ -45,7 +48,6 @@ var _hud: Hud
 var _ais := {} ## fighter -> AiPilot
 var _ids: Array[int] = [] ## fighter -> the network id of its player, 0 for none
 var _leavers: Array[int] = []
-var _round := 0
 var _models: Array[ShipModel] = []
 var _effects := Effects.new()
 var _old: Array[Transform3D] = []
@@ -156,6 +158,7 @@ func begin_online(spec: Dictionary) -> void:
 	else:
 		match_up = Duel.new(world.arena, everyone, spec.seed)
 	match_up.wins = spec.wins
+	match_up.breaks = true
 	online = true
 	if not racing and not net.is_host():
 		match_up.predicting = seat
@@ -191,7 +194,6 @@ func _start(match_up: Duel, seat: int, scene: bool) -> void:
 	_rearm()
 	pilot.coupled = true
 	pilot.limiter = 1.0
-	_round = 0
 	_new_round()
 	apply_view()
 	if scene:
@@ -219,6 +221,8 @@ func end() -> void:
 	running = false
 	online = false
 	menu_open = false
+	resting = false
+	visible = true
 	duel = null
 	boarding = null
 	for scene in get_children():
@@ -350,6 +354,9 @@ func _physics_process(dt: float) -> void:
 		_old[i] = _place(i)
 	_old_aims = _aims()
 	_old_time = duel.arena.time
+	if duel.phase == Duel.Phase.BREAK and net.is_host() and not net.picking():
+		_refit(net.choices(_ids))
+		duel.resume()
 	if race:
 		_step_race(dt)
 	elif duel.predicting >= 0:
@@ -374,6 +381,7 @@ func _step_match(dt: float) -> void:
 	if land is Cretaceous: # the asteroid never ends a run
 		duel.wreck_speed = INF if land.impact.forgives() else Surface.CRASH
 	duel.step(dt)
+	_mind_break()
 	for who in _leavers:
 		_hud.feed("%s LEFT" % duel.fighters[who].title.to_upper(), Ui.DIM)
 		duel.remove(who)
@@ -416,13 +424,15 @@ func _step_race(dt: float) -> void:
 			_slips[i] = Vector3.ZERO
 			_twists[i] = Quaternion.IDENTITY
 	mine().input = _command(dt)
-	for i: int in _ais:
-		duel.fighters[i].input = _ais[i].think(race, i)
+	if not resting:
+		for i: int in _ais:
+			duel.fighters[i].input = _ais[i].think(race, i)
 	Solid.clock += dt
 	if race.judge:
 		if boarding == null and race.phase == Duel.Phase.COUNTDOWN and race.phase_left > Duel.COUNTDOWN and net.all_ready():
 			race.phase_left = Duel.COUNTDOWN + dt
 		race.step(dt)
+		_mind_break()
 		for who in _leavers:
 			_hud.feed("%s LEFT" % duel.fighters[who].title.to_upper(), Ui.DIM)
 			race.remove(who)
@@ -444,6 +454,43 @@ func _step_race(dt: float) -> void:
 		_stay_near_zero(duel.fighters[watching].flight.position)
 
 
+## Host: before anyone hears that the round is over for good, or that the next begins.
+func _mind_break() -> void:
+	if not online:
+		return
+	for e in duel.events:
+		if e.type == "break":
+			net.start_break()
+		elif e.type == "round":
+			e.ships = net.choices(_ids)
+
+
+## Everyone takes the ship they have chosen, in the same order as the fighters. Null
+## keeps the old one, as AIs do.
+func _refit(ships: Array) -> void:
+	for i in mini(ships.size(), duel.fighters.size()):
+		var chosen: Variant = Net.check_player(ships[i])
+		if chosen == null:
+			continue
+		var f := duel.fighters[i]
+		var before := [f.stats.id, f.guns.duplicate(), f.skin, f.colors, f.number]
+		var guns: Array[String] = []
+		guns.assign(chosen.guns)
+		f.refit(chosen.ship, guns)
+		if race:
+			f.retune(Surface.tuned(chosen.ship))
+		f.skin = chosen.skin
+		f.colors = chosen.colors
+		f.number = chosen.number
+		if before == [f.stats.id, f.guns, f.skin, f.colors, f.number]:
+			continue
+		_models[i].queue_free()
+		_models[i] = ShipModel.new(f.stats, f.guns, _skin_of(f), i == me)
+		add_child(_models[i])
+		Wreck.cuts(f.stats, _skin_of(f))
+	apply_view()
+
+
 ## Moving parts of the map, where they are between two steps. In a copy of a match the
 ## time jitters a little with the news from the host, so it is smoothed there.
 func _show_moving_parts(t: float, dt: float) -> void:
@@ -463,17 +510,13 @@ func _step_copy(dt: float) -> void:
 	for i in duel.fighters.size():
 		shown.append(_place(i))
 	if net.correct(duel):
-		if duel.round_index != _round:
-			_round = duel.round_index
-			_new_round()
-		else:
-			for i in duel.fighters.size():
-				var s := duel.fighters[i].flight
-				_slips[i] = shown[i].origin - s.position
-				_twists[i] = (shown[i].basis.get_rotation_quaternion() * s.rotation.inverse()).normalized()
-				if _slips[i].length() > 60.0:
-					_slips[i] = Vector3.ZERO
-					_twists[i] = Quaternion.IDENTITY
+		for i in duel.fighters.size():
+			var s := duel.fighters[i].flight
+			_slips[i] = shown[i].origin - s.position
+			_twists[i] = (shown[i].basis.get_rotation_quaternion() * s.rotation.inverse()).normalized()
+			if _slips[i].length() > 60.0:
+				_slips[i] = Vector3.ZERO
+				_twists[i] = Quaternion.IDENTITY
 	for e in net.take_shots():
 		if e.who != me and e.who < duel.fighters.size() and e.slot < duel.fighters[e.who].guns.size():
 			duel.add_shots(e.who, e.slot, e.count, e.from, e.aim, e.drift, net.ahead())
@@ -490,7 +533,7 @@ func _step_copy(dt: float) -> void:
 
 ## The ship shudders close to a black hole.
 func _feel_pull() -> void:
-	if world.arena.wells and mine().is_alive():
+	if world.arena.wells and mine().is_alive() and not resting:
 		var strain := mine().flight.pull.length() / mine().stats.accel_down
 		_shake = maxf(_shake, smoothstep(0.5, 2.0, strain) * 0.35)
 		if strain > 0.8 and Engine.get_physics_frames() % 12 == 0:
@@ -519,13 +562,21 @@ func _hear_news(events: Array) -> void:
 			fits = fits and (not e.has(key) or e[key] is int and e[key] >= (0 if key == "who" else -1) and e[key] < duel.fighters.size())
 		if not fits:
 			continue
+		if e.type == "round":
+			if not e.get("index") is int or e.index < 0 or not e.get("ships") is Array:
+				continue
+			_refit(e.ships)
 		if race:
 			if race.hear(e):
 				_show_event(e)
 			if not running:
 				return
 			continue
-		if e.type == "finished":
+		if e.type == "round":
+			duel.follow_round(e.index)
+		elif e.type == "break":
+			duel.phase = Duel.Phase.BREAK
+		elif e.type == "finished":
 			duel.phase = Duel.Phase.FINISHED
 			Net.set_totals(duel, e.get("totals"))
 		_show_event(e)
@@ -534,7 +585,7 @@ func _hear_news(events: Array) -> void:
 
 
 func _process(dt: float) -> void:
-	if duel == null:
+	if duel == null or resting:
 		return
 	var live := dt if running else 0.0
 	var t := Engine.get_physics_interpolation_fraction() if running else 1.0
@@ -633,7 +684,20 @@ func _new_round() -> void:
 func _show_event(e: Dictionary) -> void:
 	var ear := camera.position
 	match e.type:
+		"break":
+			resting = true
+			visible = false
+			menu_open = true
+			sounds.set_engine(false)
+			_forget_wreck()
+			_hud.reset()
+			broke.emit()
 		"round":
+			if resting:
+				resting = false
+				visible = true
+				menu_open = false
+				resumed.emit()
 			_new_round()
 		"count":
 			_hud.shout("%d" % e.left)

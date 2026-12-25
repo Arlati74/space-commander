@@ -22,7 +22,7 @@ signal pilot_lost(id: int, round_number: int, why: String, points: float) ## hos
 
 enum Role { NONE, JOINING, GUEST, HOST }
 
-const VERSION := 11 ## raise when older games can no longer play along
+const VERSION := 12 ## raise when older games can no longer play along
 const ASK_PORTS: Array[int] = [47801, 47802, 47803, 47804]
 const GAME_PORTS: Array[int] = [47820, 47821, 47822, 47823]
 const ASK := "SPACE COMMANDER?"
@@ -41,14 +41,16 @@ const SHOTS := 3
 const PING := 4 ## only for relayed players; ENet has its own
 const RACE := 5
 const PICK_SECONDS := 20.0 ## to choose a ship once the host has started
+const BREAK_SECONDS := 15.0 ## and between two rounds
 const PICK_GRACE := 0.5 ## for last choices still on their way
 const NEWS_SECONDS := 1.0 ## between two updates of an open lobby in the list for everyone
 const STILL_HERE_SECONDS := 60.0 ## and at the latest
+const LOAD_SECONDS := 30 ## after a match starts, a slow computer may be busy building the map and say nothing
 const DIRECT_SECONDS := 4.0 ## for a direct connection, before turning to the relay
 const QUIET_SECONDS := 8.0 ## a relayed player not heard from for this long is gone
 
 var role := Role.NONE
-var lobby := {} ## name, mode, size, wins, gap (in points, for races), map, fill, locked, open (listed for everyone), picking (choosing ships before a match), playing, members
+var lobby := {} ## name, mode, size, wins, gap (in points, for races), map, fill, locked, open (listed for everyone), picking (choosing ships before a match or a round), playing, members
 var my_id := 0
 var opening := 0.0 ## host: seconds before the first countdown, for the opening scene
 var found: Array[Dictionary] = [] ## lobbies seen lately on the local network
@@ -63,6 +65,7 @@ var _door: ENetMultiplayerPeer ## host: guests from the internet
 var _links := {} ## host: connection id -> its ENetMultiplayerPeer, or null if relayed
 var _quiet := {} ## relayed players -> seconds since they were last heard
 var _ping_left := 0.0
+var _patient_until := 0 ## in milliseconds: connections may be silent for longer until then
 var _by_code := false ## guest: came with a code, so the relay is there to fall back on
 var _direct_left := 0.0
 var _me := {} ## how this player joins: name, ship, guns, skin, colors, number
@@ -131,6 +134,8 @@ func _process(dt: float) -> void:
 		_join_left -= dt
 		if _join_left <= 0.0:
 			_fail("NO ANSWER FROM THAT LOBBY")
+	if _patient_until and Time.get_ticks_msec() > _patient_until:
+		_be_patient(false)
 	internet.poll(dt)
 	_announce(dt)
 	poll()
@@ -377,6 +382,7 @@ func leave() -> void:
 	lobby = {}
 	_nonces.clear()
 	_state_tick = -1
+	_patient_until = 0
 	_end_match()
 
 
@@ -463,11 +469,35 @@ func start_match() -> void:
 
 ## Host: back to the lobby after all.
 func stop_picking() -> void:
-	if role == Role.HOST and lobby.picking:
-		lobby.picking = false
+	if role == Role.HOST and lobby.picking and not lobby.playing:
+		_stop_choosing()
+
+
+func _stop_choosing() -> void:
+	lobby.picking = false
+	for m: Dictionary in lobby.members:
+		m.choosing = false
+	_share_lobby()
+
+
+## Host: time to choose again, between two rounds. It is over once nobody is `picking`.
+func start_break() -> void:
+	if role != Role.HOST or not lobby.playing:
+		return
+	lobby.picking = true
+	pick_left = BREAK_SECONDS
+	for m: Dictionary in lobby.members: # someone who came in since waits in the lobby
+		m.choosing = m.id == 1 or _queues.has(m.id)
+	_share_lobby()
+
+
+## What the players with these ids have chosen: for each a member of the lobby, or null.
+func choices(ids: Array[int]) -> Array:
+	return ids.map(func(id: int) -> Variant:
 		for m: Dictionary in lobby.members:
-			m.choosing = false
-		_share_lobby()
+			if m.id == id:
+				return m.duplicate(true)
+		return null)
 
 
 func picking() -> bool:
@@ -480,7 +510,10 @@ func _pick(dt: float) -> void:
 	pick_left -= dt
 	if role != Role.HOST:
 		return
-	if lobby.fill == "empty" and (team(0).is_empty() or team(1).is_empty()):
+	if lobby.playing: # between rounds; the match itself notices who has left
+		if pick_left <= -PICK_GRACE or lobby.members.all(func(m: Dictionary) -> bool: return not m.choosing):
+			_stop_choosing()
+	elif lobby.fill == "empty" and (team(0).is_empty() or team(1).is_empty()):
 		stop_picking() # the others have left
 	elif pick_left <= -PICK_GRACE or lobby.members.all(func(m: Dictionary) -> bool: return not m.choosing):
 		begin_match()
@@ -515,6 +548,7 @@ func begin_match() -> void:
 		spec.gap = lobby.gap
 		spec.start = Race.find_start(Surface.make(spec.seed, spec.map), Vector3.ZERO)
 	lobby.playing = true
+	_be_patient(true)
 	_end_match()
 	_share_lobby()
 	for m: Dictionary in lobby.members:
@@ -530,7 +564,7 @@ func begin_match() -> void:
 func match_over() -> void:
 	if role == Role.HOST:
 		lobby.playing = false
-		_share_lobby()
+		_stop_choosing()
 	_end_match()
 
 
@@ -633,7 +667,7 @@ func _take_relayed(from: int, packet: PackedByteArray) -> void:
 func _watch_relayed(dt: float) -> void:
 	for id: int in _quiet.keys():
 		_quiet[id] += dt
-		if _quiet[id] > QUIET_SECONDS:
+		if _quiet[id] > (LOAD_SECONDS if _patient_until else QUIET_SECONDS):
 			if role == Role.HOST:
 				_drop(id)
 			else:
@@ -647,6 +681,26 @@ func _watch_relayed(dt: float) -> void:
 			packet.resize(9)
 			packet.encode_s64(1, Time.get_ticks_usec())
 			internet.relay(1, packet, true)
+
+
+## While everyone builds the map of a new match, nobody is taken for gone too soon.
+func _be_patient(on: bool) -> void:
+	_patient_until = Time.get_ticks_msec() + LOAD_SECONDS * 1000 if on else 0
+	if role == Role.HOST:
+		for id: int in _links:
+			if _links[id]:
+				_set_timeout(_links[id].get_peer(id))
+	elif _peer and role == Role.GUEST:
+		_set_timeout(_peer.get_peer(1))
+
+
+func _set_timeout(peer: ENetPacketPeer) -> void:
+	if peer == null:
+		return
+	if _patient_until:
+		peer.set_timeout(256, LOAD_SECONDS * 1000, LOAD_SECONDS * 1000)
+	else:
+		peer.set_timeout(32, 4000, 8000)
 
 
 func _say(to: int, what: Dictionary) -> void:
@@ -691,7 +745,7 @@ func _drop(id: int, later := false) -> void:
 func _someone_connected(id: int, link: ENetMultiplayerPeer) -> void:
 	_links[id] = link
 	if link:
-		link.get_peer(id).set_timeout(32, 4000, 8000)
+		_set_timeout(link.get_peer(id))
 	var nonce := Crypto.new().generate_random_bytes(16).hex_encode()
 	_nonces[id] = [nonce, 8.0]
 	_say.call_deferred(id, {"say": "who", "v": VERSION, "nonce": nonce})
@@ -753,7 +807,7 @@ func _hear_host(said: Dictionary) -> void:
 	match said.say:
 		"who":
 			if _peer:
-				_peer.get_peer(1).set_timeout(32, 4000, 8000)
+				_set_timeout(_peer.get_peer(1))
 			_direct_left = 0.0
 			_join_left = JOIN_SECONDS
 			_say(1, {"say": "me", "v": VERSION, "player": _me, "proof": _proof(str(said.get("nonce")), _password)})
@@ -772,6 +826,7 @@ func _hear_host(said: Dictionary) -> void:
 			lobby_changed.emit()
 		"start":
 			if said.get("spec") is Dictionary and check_spec(said.spec):
+				_be_patient(true)
 				_end_match()
 				match_started.emit(said.spec)
 		"news":
@@ -779,9 +834,10 @@ func _hear_host(said: Dictionary) -> void:
 				news.emit(said.events)
 
 
-## Proves the password without sending it.
+## Proves the password without sending it. Capitals do not matter: names and passwords
+## picked with a controller are all capitals.
 static func _proof(nonce: String, password: String) -> String:
-	return (nonce + password).sha256_text()
+	return (nonce + password.to_lower()).sha256_text()
 
 
 # Checking what others send -----------------------------------------------------------------
@@ -939,7 +995,7 @@ func tell_lost(race: Race) -> void:
 ## Host: what was decided, and how everyone flies.
 func share_race(race: Race) -> void:
 	_tick += 1
-	var told := race.events.filter(func(e: Dictionary) -> bool: return e.type in ["round", "count", "go", "destroyed", "round_over", "finished"])
+	var told := race.events.filter(func(e: Dictionary) -> bool: return e.type in ["round", "break", "count", "go", "destroyed", "round_over", "finished"])
 	if told:
 		for id: int in _queues:
 			_say(id, {"say": "news", "events": told})
@@ -1031,7 +1087,7 @@ func share(duel: Duel, ids: Array[int]) -> void:
 	for e in duel.events:
 		if e.type == "shot":
 			fired.append(e)
-		elif e.type in ["count", "go", "hit", "destroyed", "round_over", "finished"]:
+		elif e.type in ["round", "break", "count", "go", "hit", "destroyed", "round_over", "finished"]:
 			told.append(e)
 			if e.type == "finished":
 				e.totals = totals(duel)

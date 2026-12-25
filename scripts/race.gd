@@ -312,6 +312,8 @@ func hear(e: Dictionary) -> bool:
 			var before := events.size()
 			_lose(e.who, e.why if e.get("why") in ["crash", "shot", "gap", "left"] else "crash")
 			events.resize(before)
+		"break":
+			phase = Phase.BREAK
 		"round_over":
 			if not e.get("winner") is int or not _numbers(e.get("points"), points.size()) or not _numbers(e.get("score"), 2):
 				return false

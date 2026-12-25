@@ -24,6 +24,10 @@ var _slot := 0
 var _foe_ship := "random"
 var _roster: Control ## on the page before a match: who is ready
 var _clock: Label
+var _run_back: Button
+var _run_back_note: Label ## on the results: why there is no going again
+var _standing := "" ## how the match stands, between two rounds
+var _round_title := ""
 var _all_set := false ## this player is ready
 var _told := 0.0 ## seconds until the others hear of a new choice, or 0
 var _second := 0
@@ -201,22 +205,37 @@ func show_ships() -> void:
 	_focus(chosen)
 
 
-## The last choice before a match, all on one page because the time is short.
+## Time to choose again before the next round.
+func show_break(duel: Duel, me: int) -> void:
+	var ours: int = duel.score[duel.fighters[me].team]
+	var theirs: int = duel.score[1 - duel.fighters[me].team]
+	_round_title = "ROUND %d" % (duel.round_index + 2)
+	_standing = "%s %d : %d.  FIRST TO %d WINS.  CHANGE YOUR SHIP, OR JUST GET READY" % ["YOU LEAD" if ours > theirs else "YOU ARE BEHIND" if ours < theirs else "IT IS EVEN AT", ours, theirs, duel.wins]
+	page = ""
+	show_pick()
+
+
+## The last choice before a match or a round, all on one page because the time is short.
 func show_pick() -> void:
-	if page != "pick":
+	var again := page == "pick"
+	var between: bool = net.lobby.playing # two rounds
+	if not again:
 		_told = 0.0
 		_second = 0
 		_all_set = false
-		if page in ["results", "pause"]:
+		if page in ["results", "pause"] and not between:
 			wants_stage.emit()
 		net.search(false)
 		net.update_me(settings.player(), true)
-	var had := _focused_key() if page == "pick" else ""
+	var had := _focused_key() if again else ""
 	_open("pick", false, _unpick)
 	var racing: bool = net.lobby.mode == "race"
 	var stats := ShipStats.by_id(settings.ship)
 	var ready := _all_set
-	_heading("GET READY", "%s: %s" % ["LOW FLYING RACE" if racing else "DUEL", "RANDOM MAP" if _place_title(net.lobby) == "RANDOM" else _place_title(net.lobby)])
+	if between:
+		_heading(_round_title, _standing)
+	else:
+		_heading("GET READY", "%s: %s" % ["LOW FLYING RACE" if racing else "DUEL", "RANDOM MAP" if _place_title(net.lobby) == "RANDOM" else _place_title(net.lobby)])
 	_clock = Ui.label("", 130, Ui.ORANGE, Ui.TITLE)
 	_clock.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	_clock.size.x = 300
@@ -263,11 +282,11 @@ func show_pick() -> void:
 	_put(_roster, Vector2(1400, 226))
 	show_roster()
 	_show_clock()
-	var back := "NOT READY" if ready else "CANCEL THE START" if net.is_host() else ""
+	var back := "NOT READY" if ready else "MATCH MENU" if between else "CANCEL THE START" if net.is_host() else ""
 	_footer([["accept", "SELECT"]] + ([] if ready else [["skin", "CHANGE DECAL"]]) + ([["back", back]] if back else []))
 	preview.emit(settings.ship, settings.loadout(), settings.skin(settings.ship))
-	var again := _find_key(had)
-	_focus(again if again and not ready else go if ready else ship)
+	var kept := _find_key(had)
+	_focus(kept if kept and not ready else go if ready or between and not again else ship)
 
 
 ## Who plays, and who is ready.
@@ -316,6 +335,10 @@ func set_ready(on: bool) -> void:
 func _unpick() -> void:
 	if _all_set:
 		set_ready(false)
+	elif net.lobby.playing:
+		if _told > 0.0: # a change nobody has heard of yet
+			_tell()
+		show_pause(false, true)
 	elif net.is_host():
 		net.stop_picking()
 
@@ -338,10 +361,14 @@ func _process(dt: float) -> void:
 	if _told > 0.0:
 		_told -= dt
 		if _told <= 0.0 or net.pick_left <= 0.0:
-			_told = 0.0
-			settings.save_file()
-			net.update_me(settings.player(), true)
+			_tell()
 			preview.emit(settings.ship, settings.loadout(), settings.skin(settings.ship))
+
+
+func _tell() -> void:
+	_told = 0.0
+	settings.save_file()
+	net.update_me(settings.player(), true)
 
 
 ## Decal, three colours and a number, with the ship turning beside them.
@@ -614,13 +641,38 @@ func show_results(won: bool, duel: Duel, me: int, online := false) -> void:
 		y += 14
 	var first: Button
 	if online:
-		first = _button("BACK TO LOBBY", Vector2(110, 800), Vector2(480, 84), func() -> void: back_to_lobby.emit())
-		_button("LEAVE LOBBY", Vector2(94, 900), Vector2(480, 72), func() -> void: leave.emit())
+		var rows: Array[Button] = []
+		if net.is_host():
+			_run_back = _button("RUN IT BACK", Vector2(110, 740), Vector2(480, 84), net.start_match)
+			rows.append(_run_back)
+			_run_back_note = Ui.label("", 30, Ui.ORANGE, Ui.STRONG)
+			_put(_run_back_note, Vector2(620, 760))
+		rows.append(_button("BACK TO LOBBY", Vector2(94, 836), Vector2(480, 72), func() -> void: back_to_lobby.emit()))
+		rows.append(_button("LEAVE LOBBY", Vector2(78, 920), Vector2(480, 72), func() -> void: leave.emit()))
+		_chain(rows)
+		_footer([["accept", "SELECT"]])
+		first = rows[0]
+		if net.is_host():
+			show_run_back()
+			if _run_back.disabled:
+				first = rows[1]
 	else:
 		first = _button("REMATCH", Vector2(110, 740), Vector2(480, 84), func() -> void: restart.emit())
 		_button("CHANGE SHIP", Vector2(94, 836), Vector2(480, 72), func() -> void: leave.emit(); choose_ship("ai"))
 		_button("MAIN MENU", Vector2(78, 920), Vector2(480, 72), func() -> void: leave.emit())
 	_focus(first)
+
+
+## The host can go again at once, as long as there is somebody to play with.
+func show_run_back() -> void:
+	if page != "results" or not net.is_host() or not is_instance_valid(_run_back):
+		return
+	var why := net.not_ready()
+	_run_back_note.text = why
+	if why and _run_back.has_focus():
+		_run_back.find_valid_focus_neighbor(SIDE_BOTTOM).grab_focus()
+	_run_back.disabled = why != ""
+	_run_back.focus_mode = FOCUS_NONE if why else FOCUS_ALL
 
 
 # Pieces --------------------------------------------------------------------

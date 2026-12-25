@@ -7,6 +7,8 @@ const MATCH_WINS: Array[int] = [1, 2, 3, 4, 5, 7]
 
 var net: Net
 var _joining := {} ## name of the lobby being entered, and its address and port, or its code
+var _last_row := "" ## in the lobby: the setting last highlighted, and the button below
+var _last_button := ""
 var _copied := "" ## the code last put on the clipboard
 
 
@@ -26,15 +28,16 @@ func _redraw(pages: Array, show: Callable) -> void:
 
 
 func _lobby_changed() -> void:
-	if net.picking():
-		if page == "pick":
-			show_roster()
-		elif page != "": # wherever they are in the menus: the time is running
-			show_pick()
+	if net.picking() and page == "pick":
+		show_roster()
+	elif net.picking() and page != "" and not net.lobby.playing: # wherever they are in the menus: the time is running
+		show_pick()
 	elif page == "pick" and net.in_lobby() and not net.lobby.playing:
 		show_lobby()
 	else:
 		_redraw(["lobby", "joining"], show_lobby)
+		if page == "results":
+			show_run_back()
 
 
 # Pages that FrontEnd supplies
@@ -43,6 +46,10 @@ func show_pick() -> void:
 
 
 func show_roster() -> void:
+	pass
+
+
+func show_run_back() -> void:
 	pass
 
 
@@ -56,7 +63,7 @@ func choose_ship(_purpose: String) -> void:
 
 # Typing ------------------------------------------------------------------------------
 
-## One line of text. `done` gets it; empty text only if `optional`.
+## One line of text, from the keyboard or picked key by key with a controller. `done` gets it; empty text only if `optional`.
 func _ask(title: String, note: String, value: String, back: Callable, done: Callable, longest := 16, optional := false, secret := false) -> void:
 	_open("ask", false, back)
 	_heading(title, note)
@@ -73,7 +80,8 @@ func _ask(title: String, note: String, value: String, back: Callable, done: Call
 	line.add_theme_color_override("caret_color", Ui.ORANGE)
 	line.add_theme_stylebox_override("normal", Ui.box(Ui.PANEL_LIGHT))
 	line.add_theme_stylebox_override("focus", Ui.box(Color.TRANSPARENT, Ui.SLANT, Ui.ORANGE, 4))
-	_put(line, Vector2(110, 300))
+	_put(line, Vector2(110, 250))
+	var keys := KeyPad.new(line)
 	var finish := func() -> void:
 		var text := Net.clean(line.text, longest)
 		if text != "" or optional:
@@ -90,13 +98,33 @@ func _ask(title: String, note: String, value: String, back: Callable, done: Call
 		elif event.is_action_pressed("ui_accept") and event is InputEventJoypadButton: # the text offered may do
 			line.accept_event()
 			finish.call_deferred())
-	_button("OK", Vector2(94, 420), Vector2(300, 78), finish)
+	_put(keys, Vector2(94, 372))
+	keys.build(_wire)
+	keys.done.connect(finish)
+	var ok := _button("OK", Vector2(94, 0), Vector2(300, 78), finish)
+	var below: Array[Button] = [ok]
 	if back.is_valid():
-		_button("BACK", Vector2(410, 420), Vector2(300, 78), back)
-	_footer([["accept", "OK"], ["back", "BACK"]] if back.is_valid() else [["accept", "OK"]])
+		below.append(_button("BACK", Vector2(410, 0), Vector2(300, 78), back))
+	_chain_across(below)
+	keys.join(below)
+	var suit := func() -> void: # the device in use
+		var pad := controls.using_pad
+		keys.visible = pad
+		for b in below:
+			b.position.y = 372.0 + keys.size.y + 14.0 if pad else 370.0
+		if pad:
+			keys.first().grab_focus()
+		elif not line.has_focus():
+			line.grab_focus()
+			line.edit()
+			if keys.touched: # go on writing instead of replacing it all
+				line.deselect()
+				line.caret_column = line.text.length()
+	controls.device_changed.connect(suit)
+	line.tree_exiting.connect(func() -> void: controls.device_changed.disconnect(suit))
+	_footer([["accept", "SELECT"], ["erase", "DELETE"], ["done", "OK"]] + ([["back", "BACK"]] if back.is_valid() else []))
+	suit.call()
 	_quiet = false
-	line.grab_focus()
-	line.edit()
 
 
 ## Asks for the pilot's name, then goes on to `next`.
@@ -119,8 +147,10 @@ func show_lobbies(problem := "") -> void:
 	var first := _keyed(_button("CREATE LOBBY", Vector2(110, 250), Vector2(420, 84), create_lobby), "create")
 	var others := [["JOIN WITH CODE", "code", _ask_code]] if Internet.available() else []
 	others.append_array([["JOIN BY ADDRESS", "address", _ask_address], ["BACK", "back", show_title]])
+	var left: Array[Button] = [first]
+	var right: Array[Button] = []
 	for i in others.size():
-		_keyed(_button(others[i][0], Vector2(94 - i * 16, 350 + i * 88), Vector2(420, 72), others[i][2]), others[i][1])
+		left.append(_keyed(_button(others[i][0], Vector2(94 - i * 16, 350 + i * 88), Vector2(420, 72), others[i][2]), others[i][1]))
 	if problem != "":
 		_put(Ui.label(problem, 32, Ui.RED, Ui.STRONG), Vector2(110, 206))
 	var found := net.all_found()
@@ -152,6 +182,15 @@ func show_lobbies(problem := "") -> void:
 		if not same:
 			b.disabled = true
 			b.focus_mode = FOCUS_NONE
+		else:
+			right.append(b)
+	_chain(left)
+	_chain(right)
+	if right:
+		for b in left:
+			b.focus_neighbor_right = right[0].get_path()
+		for b in right:
+			b.focus_neighbor_left = first.get_path()
 	_footer([["accept", "SELECT"], ["back", "BACK"]])
 	var again := _find_key(had)
 	_focus(again if again else first)
@@ -159,6 +198,8 @@ func show_lobbies(problem := "") -> void:
 
 func create_lobby() -> void:
 	net.search(false)
+	_last_row = ""
+	_last_button = ""
 	if net.host(settings.player()):
 		show_lobby()
 	else:
@@ -264,6 +305,7 @@ func show_lobby() -> void:
 		var shown := "COPIED" if code != "" and code == _copied else code if code else "ONE MOMENT..." if net.internet.trying or not hosting else "NO CONNECTION"
 		rows.push_front(["open", "WHO CAN JOIN", "ANYONE" if open else "WITH THE CODE", func(_w: int) -> void: net.configure("open", not open)])
 		rows.push_front(["code", "JOIN CODE", shown, func(_w: int) -> void: _copy_code(code)])
+	var options: Array[Button] = []
 	const APART := 56
 	var top := 800 - rows.size() * APART
 	if top > 330:
@@ -281,6 +323,8 @@ func show_lobby() -> void:
 		if rows[i][0] != "code" and (not hosting or l.playing):
 			row.disabled = true
 			row.focus_mode = FOCUS_NONE
+		else:
+			options.append(row)
 
 	# Who is on which side
 	for side in 2:
@@ -322,11 +366,38 @@ func show_lobby() -> void:
 	var ship := _keyed(_button("CHANGE SHIP", Vector2(850, 850), Vector2(330, 84), func() -> void:
 		net.update_me(settings.player(), true)
 		choose_ship("lobby")), "ship")
-	_keyed(_button("SWITCH TEAM", Vector2(1195, 850), Vector2(330, 84), net.switch_team), "switch")
-	_keyed(_button("LEAVE", Vector2(1540, 850), Vector2(270, 84), _ask_leave), "leave")
-	_footer([["accept", "SELECT"], ["back", "LEAVE"]])
+	var actions: Array[Button] = [ship,
+		_keyed(_button("SWITCH TEAM", Vector2(1195, 850), Vector2(330, 84), net.switch_team), "switch"),
+		_keyed(_button("LEAVE", Vector2(1540, 850), Vector2(270, 84), _ask_leave), "leave")]
+	if first and why == "":
+		actions.push_front(first)
+	_join_groups(options, actions)
+	_footer([["accept", "SELECT"], ["tab", "SETTINGS / BUTTONS"], ["back", "LEAVE"]] if options else [["accept", "SELECT"], ["back", "LEAVE"]])
 	var again := _find_key(had)
 	_focus(again if again else first if first and why == "" else _find_key("size") if hosting and not l.playing else ship)
+
+
+## The settings stand above each other and the buttons side by side below them. Up and
+## down go round through both, and the shoulder buttons jump from one to the other, back
+## to where it was left.
+func _join_groups(options: Array[Button], actions: Array[Button]) -> void:
+	_chain_across(actions)
+	for b in options:
+		b.focus_entered.connect(func() -> void: _last_row = b.get_meta("key"))
+	for b in actions:
+		b.focus_entered.connect(func() -> void: _last_button = b.get_meta("key"))
+	if options.is_empty():
+		return
+	_chain(options)
+	options[0].focus_neighbor_top = actions[0].get_path()
+	options[-1].focus_neighbor_bottom = actions[0].get_path()
+	for b in actions:
+		b.focus_neighbor_top = options[-1].get_path()
+		b.focus_neighbor_bottom = options[0].get_path()
+	_shoulders = func(_way: int) -> void:
+		var below := get_viewport().gui_get_focus_owner() in actions
+		var last := _find_key(_last_row if below else _last_button)
+		(last if last else options[0] if below else actions[0]).grab_focus()
 
 
 static func _place_title(l: Dictionary) -> String:

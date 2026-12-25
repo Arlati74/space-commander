@@ -71,12 +71,17 @@ static func put_state(b: StreamPeerBuffer, duel: Duel, heard: Array[int]) -> voi
 
 
 ## Overwrites the match with the host's version. Returns the `heard` list, or an
-## empty one if the packet does not fit this match.
+## empty one if the packet does not fit this match, or this round of it.
 static func get_state(b: StreamPeerBuffer, duel: Duel) -> Array[int]:
 	var heard: Array[int] = []
-	duel.phase = clampi(b.get_u8(), 0, Duel.Phase.FINISHED) as Duel.Phase
-	duel.phase_left = b.get_float()
-	duel.round_index = b.get_u8()
+	var phase := b.get_u8()
+	var phase_left := b.get_float()
+	var round_number := b.get_u8()
+	if duel.breaks and round_number != duel.round_index % 256:
+		return heard # ships may change between rounds, and the news of that comes another way
+	duel.phase = clampi(phase, 0, Duel.Phase.size() - 1) as Duel.Phase
+	duel.phase_left = phase_left
+	duel.round_index = round_number
 	duel.score[0] = b.get_u8()
 	duel.score[1] = b.get_u8()
 	duel.clock = b.get_float()

@@ -57,6 +57,15 @@ func _ready() -> void:
 	net.match_started.connect(func(spec: Dictionary) -> void:
 		_enter_arena()
 		session.begin_online(spec))
+	session.broke.connect(func() -> void:
+		hud.visible = false
+		stage.visible = true
+		world.backdrop(true)
+		_free_mouse()
+		menu.show_break(session.duel, session.me))
+	session.resumed.connect(func() -> void:
+		world.backdrop(false)
+		_enter_arena())
 	net.closed.connect(func(reason: String) -> void:
 		_show_stage()
 		menu.show_lobbies(reason))
@@ -117,6 +126,9 @@ func _pause() -> void:
 
 
 func _resume() -> void:
+	if session.resting:
+		menu.show_pick()
+		return
 	menu.close()
 	session.pilot.reset()
 	session.running = true
@@ -146,7 +158,7 @@ func _apply_settings() -> void:
 	if Style.realistic != settings.realistic:
 		Style.use(settings.realistic)
 		world.restyle(camera.position)
-		world.view.show_arena(session.duel != null)
+		world.view.show_arena(session.duel != null and not session.resting)
 		world.view.show_gates(session.duel != null and session.duel.practice)
 		world.view.highlight_gate(session.next_gate)
 		menu.take_pictures()

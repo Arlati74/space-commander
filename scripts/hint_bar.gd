@@ -5,7 +5,7 @@ extends Control
 
 signal clicked(id: String)
 
-const PAD := {"accept": ["btn:0"], "back": ["btn:1"], "skin": ["btn:9", "btn:10"], "tab": ["btn:9", "btn:10"]}
+const PAD := {"accept": ["btn:0"], "back": ["btn:1"], "skin": ["btn:9", "btn:10"], "tab": ["btn:9", "btn:10"], "erase": ["btn:2"], "done": ["btn:6"]}
 const KEYS := {"accept": "ENTER", "back": "ESC", "skin": "Q / E", "tab": "Q / E"}
 
 var _controls: Controls
@@ -37,6 +37,8 @@ func _gui_input(event: InputEvent) -> void:
 func _draw() -> void:
 	var x := 0.0
 	for item: Array in _items:
+		if not _controls.using_pad and not KEYS.has(item[0]):
+			continue
 		var key: String = " / ".join(PAD[item[0]].map(_controls.describe)) if _controls.using_pad else KEYS[item[0]]
 		var w := Ui.STRONG.get_string_size(key, HORIZONTAL_ALIGNMENT_LEFT, -1, 25).x
 		var spot := Rect2(x, 0, maxf(w + 22, 36), 36)

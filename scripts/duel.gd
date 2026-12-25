@@ -7,7 +7,7 @@ extends RefCounted
 ## A player who joined someone else's match runs a copy that only predicts: it
 ## moves ships and draws shots, while the host decides who was hit.
 
-enum Phase { COUNTDOWN, FIGHT, ROUND_OVER, FINISHED }
+enum Phase { COUNTDOWN, FIGHT, ROUND_OVER, FINISHED, BREAK }
 
 const COUNTDOWN := 3.0
 const ROUND_PAUSE := 3.5
@@ -39,9 +39,11 @@ var wins := 3 ## rounds that win the match
 var score: Array[int] = [0, 0] ## per team
 var dice_seed := 1
 var clock := 0.0 ## seconds fought this match
+var breaks := false ## after a round everything waits in Phase.BREAK until `resume`, so that pilots may change ships
 var practice := false ## alone in the arena: no opponent, rounds or damage
 var wreck_speed := 0.0 ## in practice: hitting something this fast ends the flight; 0 for never
 var predicting := -1 ## in a copy of a hosted match: the fighter flown here
+var _resumed := false
 var _silent := false ## replaying the past, so nothing may be shown twice
 var _dice := RandomNumberGenerator.new()
 
@@ -69,11 +71,17 @@ func step(dt: float) -> void:
 				if score.max() >= wins:
 					phase = Phase.FINISHED
 					events.append({"type": "finished", "winner": 0 if score[0] > score[1] else 1})
+				elif breaks:
+					phase = Phase.BREAK
+					_resumed = false
+					events.append({"type": "break"})
 				else:
-					round_index += 1
-					_start_round()
+					_next_round()
+		Phase.BREAK:
+			if _resumed:
+				_next_round()
 	_step_time(dt)
-	if phase == Phase.COUNTDOWN or phase == Phase.FINISHED:
+	if phase == Phase.COUNTDOWN or phase == Phase.FINISHED or phase == Phase.BREAK:
 		return
 	if phase == Phase.FIGHT:
 		clock += dt
@@ -181,6 +189,26 @@ static func lag_point(shooter: Fighter, target: Fighter, shot_speed: float) -> V
 	return shooter.flight.position + (shooter.flight.forward() * shot_speed - drift) * t
 
 
+## The next round begins with the next step.
+func resume() -> void:
+	_resumed = true
+
+
+func _next_round() -> void:
+	round_index += 1
+	_start_round()
+
+
+## A copy of a hosted match goes on to the round the host has begun.
+func follow_round(index: int) -> void:
+	round_index = index
+	phase = Phase.COUNTDOWN
+	phase_left = COUNTDOWN
+	arena.time = -COUNTDOWN
+	shots.clear()
+	place_fighters()
+
+
 func restart_round() -> void:
 	events.clear()
 	_start_round()
@@ -192,7 +220,7 @@ func _start_round() -> void:
 	arena.time = 0.0 if practice else -COUNTDOWN
 	shots.clear()
 	place_fighters()
-	events.append({"type": "round"})
+	events.append({"type": "round", "index": round_index})
 	if practice:
 		fighters[0].reset(arena.spawn)
 		phase = Phase.FIGHT
