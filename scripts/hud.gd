@@ -672,7 +672,8 @@ func _map_obstacles(at: Vector2, w: float, tilt: float, ship: Vector2, right: Ve
 	if wanted != null:
 		var feet := PackedVector2Array()
 		for o in land.obstacles(wanted):
-			if o.kind != "" or not land is Megacity: # what stands on roofs is not in the way
+			# What stands on roofs is not in the way, and the lanes between the giant trees show as such.
+			if o.kind != "conifer" and (o.kind != "" or not land is Megacity):
 				feet.append(Vector2(o.at.x, o.at.z))
 		_feet[wanted] = feet
 

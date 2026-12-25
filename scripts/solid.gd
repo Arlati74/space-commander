@@ -155,6 +155,7 @@ var basis := Basis.IDENTITY ## which way a box is turned
 
 # Looks
 var tint := Color(0, 0, 0, 0) ## clear means the planet's own rock
+var buried := 0 ## ends that nobody can see and are not drawn: 1 for a, 2 for b, 3 for both
 var glow := 0.0 ## how much light it gives off, 0 to 1; only with a tint
 var rough := 1.0 ## how uneven: 1 for rock, 0 for things people built
 var sides := 7 ## of a bar, in the low poly look
@@ -200,6 +201,12 @@ func painted(color: Color, unevenness := 0.0, light := 0.0) -> Solid:
 	tint = Color(color, 1.0)
 	rough = unevenness
 	glow = light
+	return self
+
+
+## With ends inside something else. Returns itself.
+func with_buried(ends: int) -> Solid:
+	buried = ends
 	return self
 
 

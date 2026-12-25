@@ -3,6 +3,8 @@ extends SurfaceView
 ## The endless land in the realistic style: rounded, textured ground with clouds
 ## above, stones strewn about, trees, and shadows under the ships.
 
+const STONES_SEEN := 1700.0 ## metres: beyond that they are smaller than a pixel or two
+
 var _real: Dictionary
 var _stones: Array[Mesh] = []
 var _far_stones: Array[Mesh] = []
@@ -10,6 +12,8 @@ var _tree: Mesh
 var _stone_material: ShaderMaterial
 var _tree_material: ShaderMaterial
 var _sky_material: ShaderMaterial
+var _heights := {} ## chunk -> its coarse heights
+var _heights_lock := Mutex.new()
 
 
 func _rings() -> Array[Vector2]:
@@ -41,8 +45,8 @@ func _dress_up() -> void:
 	_ground_material.set_shader_parameter("peak_rough", 0.62 if _real.surfaces[2] == "snow" else 0.95)
 	_stone_material = _material(load("res://shaders/real_boulder.gdshader"), {"surface": Style.texture("rock"), "dark_tone": Color(_real.stone[0]), "light_tone": Color(_real.stone[1])})
 	for n in 3:
-		_stones.append(MeshKit.smooth_rock(n * 5 + 2, 3, 0.9))
-		_far_stones.append(MeshKit.smooth_rock(n * 5 + 2, 2, 0.9))
+		_stones.append(MeshKit.smooth_rock(n * 5 + 2, 2, 0.9))
+		_far_stones.append(MeshKit.smooth_rock(n * 5 + 2, 1, 0.9))
 	_paint_material = _material(load("res://shaders/real_feature.gdshader"), {"stone": Style.texture("rock"), "plate": Style.texture("hull")})
 	_scenery_material = _material(load("res://shaders/real_scenery.gdshader"), {"noise": Style.texture("noise")})
 	for kind: String in _look.scenery:
@@ -109,17 +113,10 @@ func _place_extras(job: Job, piece: MeshInstance3D) -> void:
 	for n in job.extras.size():
 		if job.extras[n].is_empty():
 			continue
-		var multi := MultiMesh.new()
-		multi.transform_format = MultiMesh.TRANSFORM_3D
-		multi.use_colors = true
-		multi.mesh = _tree if n == 3 else _stones[n] if job.step == 1 else _far_stones[n]
-		multi.instance_count = job.extras[n].size() / 16
-		multi.buffer = job.extras[n]
-		var node := MultiMeshInstance3D.new()
-		node.multimesh = multi
-		node.material_override = _stone_material if n < 3 else _tree_material
-		node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		piece.add_child(node)
+		if n == 3:
+			_crowd(piece, job.chunk, job.extras[n], _tree, _tree, _tree_material, 0.0)
+		else:
+			_crowd(piece, job.chunk, job.extras[n], _stones[n], _far_stones[n], _stone_material, STONES_SEEN)
 
 
 # On other threads ----------------------------------------------------------------------------------
@@ -138,12 +135,8 @@ func _build(job: Job) -> void:
 		for x in wide:
 			heights[z * wide + x] = _land.height(from.x + (x - 1) * cell, from.y + (z - 1) * cell)
 	var row := n + 1
-	var sunny := PackedFloat32Array()
-	sunny.resize(row * row)
 	var skip := 2 if job.step == 1 else 1
-	for z in range(0, row, skip):
-		for x in range(0, row, skip):
-			sunny[z * row + x] = _sunlit(from, Vector3(x * cell, heights[(z + 1) * wide + x + 1], z * cell))
+	var sunny := _sun_over(from, heights, wide, cell, skip)
 	if skip == 2:
 		_fill_between(sunny, row)
 	var shades := PackedFloat32Array()
@@ -177,6 +170,7 @@ func _build(job: Job) -> void:
 				job.order.append_array([i, i + line[1], start + k, i + line[1], start + k + 1, start + k])
 	for o in _land.obstacles(job.chunk):
 		if o.kind:
+			_hang_lamp(job, o, from)
 			for part in o.parts:
 				_real_part(job, part, o.at - Vector3(from.x, 0, from.y), from)
 		elif o.radius > 0.0:
@@ -195,6 +189,72 @@ func _build(job: Job) -> void:
 		_scatter(job, from, ups, sunny, n, cell)
 
 
+## Heights every CELL metres over a chunk, kept for the shadows that hills throw across several others.
+func _coarse(chunk: Vector2i) -> PackedFloat32Array:
+	_heights_lock.lock()
+	var known: PackedFloat32Array = _heights.get(chunk, PackedFloat32Array())
+	_heights_lock.unlock()
+	if known:
+		return known
+	const ROW := Surface.CHUNK + 1
+	known.resize(ROW * ROW)
+	for z in ROW:
+		for x in ROW:
+			known[z * ROW + x] = _land.height(chunk.x * SIDE + x * Surface.CELL, chunk.y * SIDE + z * Surface.CELL)
+	_heights_lock.lock()
+	if _heights.size() > 900:
+		_heights.clear()
+	_heights[chunk] = known
+	_heights_lock.unlock()
+	return known
+
+
+## The sun on every `skip`th corner of a chunk's ground, as from `_sunlit`. Farther than a few steps away the
+## coarse heights will do: they cost a fraction of working out the land there again for every corner.
+func _sun_over(from: Vector2, heights: PackedFloat32Array, wide: int, cell: float, skip: int) -> PackedFloat32Array:
+	const ROW := Surface.CHUNK + 1
+	const EXACT := 40.0
+	var row := wide - 2
+	var out := PackedFloat32Array()
+	out.resize(row * row)
+	var highest: float = Surface.DEPTH + 100.0 + _look.peaks
+	var tiles := {}
+	for z in range(0, row, skip):
+		for x in range(0, row, skip):
+			var px := from.x + x * cell
+			var py := heights[(z + 1) * wide + x + 1]
+			var pz := from.y + z * cell
+			var light := 1.0
+			for away in _looks_toward_sun:
+				var y := py + _sun.y * away
+				if y > highest:
+					break
+				var wx := px + _sun.x * away
+				var wz := pz + _sun.z * away
+				var there: float
+				if away < EXACT:
+					there = _land.height(wx, wz)
+				else:
+					var chunk := Vector2i(floori(wx / SIDE), floori(wz / SIDE))
+					if not tiles.has(chunk):
+						tiles[chunk] = _coarse(chunk)
+					var tile: PackedFloat32Array = tiles[chunk]
+					var u := (wx - chunk.x * SIDE) / Surface.CELL
+					var v := (wz - chunk.y * SIDE) / Surface.CELL
+					var gx := mini(int(u), Surface.CHUNK - 1)
+					var gz := mini(int(v), Surface.CHUNK - 1)
+					var i := gz * ROW + gx
+					u -= gx
+					v -= gz
+					there = lerpf(lerpf(tile[i], tile[i + 1], u), lerpf(tile[i + ROW], tile[i + ROW + 1], u), v)
+				light = minf(light, 1.0 - (there - y) / (6.0 + away * 0.10))
+				if light <= 0.0:
+					light = 0.0
+					break
+			out[z * row + x] = light
+	return out
+
+
 func _fill_between(sunny: PackedFloat32Array, row: int) -> void:
 	for z in row:
 		for x in row:
@@ -210,6 +270,9 @@ func _tube(job: Shape, rings: Array[PackedVector3Array], lights: PackedFloat32Ar
 	var start := job.points.size()
 	var round_ := rings[0].size()
 	for r in rings.size():
+		var middle := Vector3.ZERO
+		for p in rings[r]:
+			middle += p / round_
 		for i in round_:
 			var along := rings[mini(r + 1, rings.size() - 1)][i] - rings[maxi(r - 1, 0)][i]
 			var around := rings[r][(i + 1) % round_] - rings[r][posmod(i - 1, round_)]
@@ -217,9 +280,6 @@ func _tube(job: Shape, rings: Array[PackedVector3Array], lights: PackedFloat32Ar
 			if normal.length_squared() < 0.0001:
 				normal = along
 			normal = normal.normalized()
-			var middle := Vector3.ZERO
-			for p in rings[r]:
-				middle += p / round_
 			if rings.size() > 2 and rings[r][0].distance_squared_to(rings[r][round_ / 2]) < 1.0 and (r == 0 or r == rings.size() - 1): # a closed end faces outward
 				var beside := rings[1] if r == 0 else rings[r - 1]
 				normal = (middle - (beside[0] + beside[round_ / 2]) * 0.5).normalized()
@@ -229,10 +289,15 @@ func _tube(job: Shape, rings: Array[PackedVector3Array], lights: PackedFloat32Ar
 			job.normals.append(normal)
 			job.colors.append(Color(tone, lights[r]))
 	for r in rings.size() - 1:
+		var from_point := rings[r][0] == rings[r][1] # a ring drawn together to a point has no width
+		var to_point := rings[r + 1][0] == rings[r + 1][1]
 		for i in round_:
 			var a := start + r * round_ + i
 			var b := start + r * round_ + (i + 1) % round_
-			job.order.append_array([a, b, a + round_, b, b + round_, a + round_])
+			if not from_point:
+				job.order.append_array([a, b, a + round_])
+			if not to_point:
+				job.order.append_array([b, b + round_, a + round_])
 
 
 func _real_spire(job: Job, o: Surface.Obstacle, from: Vector2) -> void:
@@ -292,8 +357,8 @@ func _real_part(job: Job, part: Solid, foot: Vector3, from: Vector2) -> void:
 	var place := foot + part.a
 	var coarse := job.step >= 4
 	if part.box != Vector3.ZERO: # a rounded block, standing on its thickest side
-		var sides := 8 if coarse else 14
-		var levels := 4 if coarse else 9
+		var sides := 8 if coarse else 14 if job.step == 1 else 10
+		var levels := 4 if coarse else 9 if job.step == 1 else 7
 		for level in levels + 1:
 			var angle := PI * (float(level) / levels - 0.5)
 			var wide := pow(maxf(cos(angle), 0.0), 0.35)
@@ -311,21 +376,23 @@ func _real_part(job: Job, part: Solid, foot: Vector3, from: Vector2) -> void:
 		var length := part.a.distance_to(part.b)
 		var right := way.cross(Vector3.UP if absf(way.y) < 0.9 else Vector3.RIGHT).normalized()
 		var up := right.cross(way)
-		var sides := 6 if coarse else 12
-		var bands := clampi(roundi(length / maxf(part.ra, part.rb)), 1, 3 if coarse else 8) if part.rough > 0.3 and not ball else 1
+		var far := job.step >= 8
+		var sides := (5 if part.buried else 6) if far else 6 if coarse else 12 if job.step == 1 else 9
+		var bands := clampi(roundi(length / maxf(part.ra, part.rb)), 1, (1 if part.buried else 2) if far else 3 if coarse else 8 if job.step == 1 else 5) if part.rough > 0.3 and not ball else 1
 		var ends := [[-0.95, 0.02], [-0.8, 0.45], [-0.45, 0.82]] if part.rough > 0.3 and not part.flat else [[0.0, 0.0]]
 		var leafy := ball and part.rough > 0.9 and not coarse
 		if leafy:
 			ends = [[-1.0, 0.05], [-0.92, 0.38], [-0.74, 0.67], [-0.47, 0.88], [-0.16, 0.99]]
-			sides = 15
+			sides = 15 if job.step == 1 else 11
 		elif ball:
 			ends = [[-1.0, 0.05], [-0.8, 0.6], [-0.45, 0.89]]
+		var hidden := 3 if coarse and part.buried else part.buried # nobody sees far trees from below
 		var spots: Array[Vector3] = [] # along the bar, in rounded ends, share of the radius
-		for end: Array in ends:
+		for end: Array in ends if not hidden & 1 else []:
 			spots.append(Vector3(0.0, end[0], end[1]))
 		for band in bands + 1:
 			spots.append(Vector3(float(band) / bands, 0.0, 1.0))
-		for n in range(ends.size() - 1, -1, -1):
+		for n in range(ends.size() - 1 if not hidden & 2 else -1, -1, -1):
 			spots.append(Vector3(1.0, -ends[n][0], ends[n][1]))
 		for spot in spots:
 			var radius := lerpf(part.ra, part.rb, spot.x)
@@ -338,7 +405,7 @@ func _real_part(job: Job, part: Solid, foot: Vector3, from: Vector2) -> void:
 					worn = 0.76 + 0.34 * fposmod(sin(side * 12.9 + rings.size() * 78.2 + place.x) * 437.5, 1.0)
 				ring.append(middle + (right * cos(a) + up * sin(a)) * radius * spot.z * worn)
 			rings.append(ring)
-			lights.append(_sunlit(from, middle + Vector3(0, radius + 3.0, 0)))
+		_light_rings(job, from, place, foot + part.b, spots, part, lights)
 	var leaves := ball and part.rough > 0.9
 	_tube(into, rings, lights, part.tint if part.tint.a > 0.0 else Color(part.shade, part.shade, part.shade))
 	if part.tint.a > 0.0:
@@ -346,6 +413,26 @@ func _real_part(job: Job, part: Solid, foot: Vector3, from: Vector2) -> void:
 		var first := into.points.size() - rings.size() * rings[0].size()
 		for n in range(first, into.points.size()):
 			into.extra[n] = Vector2(part.glow, 2.0 if leaves else part.rough)
+
+
+## The sun on the rings of a bar. Five looks along it are enough, however many rings it has.
+func _light_rings(job: Job, from: Vector2, a: Vector3, b: Vector3, spots: Array[Vector3], part: Solid, lights: PackedFloat32Array) -> void:
+	const LOOKS := 5
+	var way := Vector3.UP if a == b else (b - a).normalized()
+	var some := PackedFloat32Array()
+	for n in spots.size():
+		var looks := spots.size() <= LOOKS
+		if looks or n < LOOKS:
+			var at := n if looks else roundi(n * (spots.size() - 1.0) / (LOOKS - 1))
+			var radius := lerpf(part.ra, part.rb, spots[at].x)
+			some.append(_lit(job, from, a.lerp(b, spots[at].x) + way * radius * spots[at].y + Vector3(0, radius + 3.0, 0)))
+	for n in spots.size():
+		if spots.size() <= LOOKS:
+			lights.append(some[n])
+			continue
+		var t := n * (LOOKS - 1.0) / (spots.size() - 1)
+		var k := mini(int(t), LOOKS - 2)
+		lights.append(lerpf(some[k], some[k + 1], t - k))
 
 
 ## Stones and trees, more of them where the ground is flat enough.

@@ -5,6 +5,9 @@ uniform float scorch = 0.9; // how much of its own colour what is burnt loses
 // Returns the paint with its light, scorched; light given off is added to `embers`.
 vec3 scorched(vec3 lit, vec3 at, inout vec3 embers) {
 	float behind = blast.z - distance(at.xz, blast.xy);
+	if (behind < -240.0) { // the blast is not there yet
+		return lit;
+	}
 	// Whole waves in 1920 m, because the world is moved by that much
 	float grain = sin(at.x * 0.0523599 + 2.0 * sin(at.z * 0.0163625)) * sin(at.z * 0.0621774 + 2.0 * sin(at.x * 0.0229074));
 	float vein = sin(at.x * 0.0850848 + 2.3 * sin(at.z * 0.0458149) + 1.1 * sin(at.z * 0.1668970)) + sin(at.z * 0.0981748 + 2.1 * sin(at.x * 0.0556324) + at.y * 0.05);

@@ -7,6 +7,7 @@ const FINE := 4.8 ## chunks away
 const MIDDLE := 8.4
 const EDGE := 11.8
 const CLOSE := 3.5
+const DETAILED := 1.5 ## where stones and plants get their better meshes
 const ADDED_PER_SECOND := 240.0
 const SIDE := Surface.CHUNK * Surface.CELL ## side of a chunk
 
@@ -33,6 +34,7 @@ class Job extends Shape:
 	var scenery := {} ## kind -> places, as a MultiMesh wants them
 	var turning := {} ## Solid.Motion -> the Shape of the painted parts that go by it
 	var places := {} ## Solid.Motion -> the foot its places count from
+	var lamp := Vector4.ZERO ## for things as large as trees: sun at two heights, x at y and z at w. Off while y is w
 
 
 ## Something that moves, as drawn.
@@ -57,6 +59,7 @@ var _fine_scenery := {} ## better meshes for chunks close by, if there are any
 var _mix: Array[Color] = [] ## second colours of plain and canyon bed
 var _offsets: Array[Vector3i] = [] ## x, z and step, nearest first
 var _pieces := {} ## chunk -> its node
+var _plants := {} ## chunk -> [MultiMesh, mesh close by, mesh farther off] of what has two
 var _movers := {} ## chunk -> its Movers
 var _steps := {} ## chunk -> the step it is drawn with
 var _wanted: Array[Vector3i] = []
@@ -235,6 +238,9 @@ func _plan(eye: Vector3) -> void:
 			_pieces[chunk].queue_free()
 			_pieces.erase(chunk)
 			_steps.erase(chunk)
+			_plants.erase(chunk)
+	for chunk: Vector2i in _plants:
+		_detail(chunk)
 	_wanted.clear()
 	for o in _offsets:
 		var chunk := middle + Vector2i(o.x, o.y)
@@ -295,10 +301,40 @@ static func _mesh_of(shape: Shape) -> ArrayMesh:
 	return mesh
 
 
+## The better meshes for what is close, the plain ones farther off.
+func _detail(chunk: Vector2i) -> void:
+	var near := Vector2(chunk - _middle).length() <= DETAILED
+	for plant: Array in _plants[chunk]:
+		var mesh: Mesh = plant[1] if near else plant[2]
+		if plant[0].mesh != mesh:
+			plant[0].mesh = mesh
+
+
+## Many of one kind, in one go.
+func _crowd(piece: Node3D, chunk: Vector2i, places: PackedFloat32Array, near: Mesh, far: Mesh, material: Material, seen: float) -> void:
+	var multi := MultiMesh.new()
+	multi.transform_format = MultiMesh.TRANSFORM_3D
+	multi.use_colors = true
+	multi.mesh = near if Vector2(chunk - _middle).length() <= DETAILED else far
+	multi.instance_count = places.size() / 16
+	multi.buffer = places
+	var node := MultiMeshInstance3D.new()
+	node.multimesh = multi
+	node.material_override = material
+	node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	node.visibility_range_end = seen
+	piece.add_child(node)
+	if near != far:
+		if not _plants.has(chunk):
+			_plants[chunk] = []
+		_plants[chunk].append([multi, near, far])
+
+
 ## What a chunk carries besides its ground. Called again when it is drawn finer.
 func _place_extras(job: Job, piece: MeshInstance3D) -> void:
 	for old in piece.get_children():
 		old.queue_free()
+	_plants.erase(job.chunk)
 	if job.painted.points:
 		_show(_mesh_of(job.painted), _paint_material, piece)
 	var movers: Array[Mover] = []
@@ -319,18 +355,7 @@ func _place_extras(job: Job, piece: MeshInstance3D) -> void:
 	if job.water.points:
 		_show(_mesh_of(job.water), _water_material, piece)
 	for kind: String in job.scenery:
-		var multi := MultiMesh.new()
-		multi.transform_format = MultiMesh.TRANSFORM_3D
-		multi.use_colors = true
-		multi.mesh = _fine_scenery.get(kind, _scenery[kind]) if job.step == 1 else _scenery[kind]
-		multi.instance_count = job.scenery[kind].size() / 16
-		multi.buffer = job.scenery[kind]
-		var node := MultiMeshInstance3D.new()
-		node.multimesh = multi
-		node.material_override = _scenery_material
-		node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		node.visibility_range_end = Scenery.KINDS[kind].seen
-		piece.add_child(node)
+		_crowd(piece, job.chunk, job.scenery[kind], _fine_scenery.get(kind, _scenery[kind]), _scenery[kind], _scenery_material, Scenery.KINDS[kind].seen)
 
 
 func _notification(what: int) -> void:
@@ -388,6 +413,7 @@ func _build(job: Job) -> void:
 				job.colors.append(tone)
 	for o in _land.obstacles(job.chunk):
 		if o.kind:
+			_hang_lamp(job, o, from)
 			for part in o.parts:
 				_part(job, part, o.at - Vector3(from.x, 0, from.y), from)
 		elif o.radius > 0.0:
@@ -521,6 +547,23 @@ func _scatter(job: Job, from: Vector2, ups: PackedFloat32Array, sunny: PackedFlo
 			places.append_array([basis.x.x, basis.y.x, basis.z.x, x, basis.x.y, basis.y.y, basis.z.y, y - slope * size * 0.5, basis.x.z, basis.y.z, basis.z.z, z, bright, bright, bright, sun])
 		if places:
 			job.scenery[kind] = places
+
+
+## A tree as large as a tower needs no look at the sun from every ring of its bark: twice is enough.
+func _hang_lamp(job: Job, o: Surface.Obstacle, from: Vector2) -> void:
+	job.lamp = Vector4.ZERO
+	if o.kind != "conifer":
+		return
+	var foot := o.at - Vector3(from.x, 0, from.y)
+	var low := foot.y + 30.0
+	var high := foot.y + 160.0
+	job.lamp = Vector4(_sunlit(from, Vector3(foot.x, low, foot.z)), low, _sunlit(from, Vector3(foot.x, high, foot.z)), high)
+
+
+## The sun on part of an obstacle.
+func _lit(job: Job, from: Vector2, p: Vector3) -> float:
+	var l := job.lamp
+	return _sunlit(from, p) if l.y == l.w else lerpf(l.x, l.z, clampf((p.y - l.y) / (l.w - l.y), 0.0, 1.0))
 
 
 ## How much sun reaches a place: looks along the ray toward the sun for higher ground.
@@ -697,7 +740,7 @@ func _part(job: Job, part: Solid, foot: Vector3, from: Vector2) -> void:
 				var angle := TAU * side / sides
 				ring.append(middle + (right * cos(angle) + up * sin(angle)) * radius * (1.0 - part.rough * rng.randf_range(0.0, 0.16)))
 			rings.append(ring)
-			lights.append(_sunlit(from, middle + Vector3(0, radius + 3.0, 0)))
+			lights.append(_lit(job, from, middle + Vector3(0, radius + 3.0, 0)))
 		for level in bands:
 			var middle := foot + part.a.lerp(part.b, (level + 0.5) / bands)
 			for side in sides:
@@ -708,6 +751,8 @@ func _part(job: Job, part: Solid, foot: Vector3, from: Vector2) -> void:
 				_facet(into, rings[level][side], rings[level][next], rings[level + 1][side], tone, middle)
 				_facet(into, rings[level][next], rings[level + 1][next], rings[level + 1][side], tone, middle)
 		for end: int in [0, bands]:
+			if part.buried & (1 if end == 0 else 2):
+				continue
 			var middle := foot + (part.a if end == 0 else part.b)
 			var out := -way if end == 0 else way
 			var tip := middle + out * (part.ra if end == 0 else part.rb) * (0.98 if ball else 0.0 if part.flat else 0.45 * part.rough)

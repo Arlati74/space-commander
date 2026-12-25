@@ -36,10 +36,11 @@ void vertex() {
 }
 
 // Two sizes of the same texture hide the repeats. Sizes must divide 1920 m,
-// because the world moves by that much.
-vec4 twice(sampler2D t, vec2 uv, float small, float large, float far) {
-	vec4 a = texture(t, uv / small);
-	vec4 b = texture(t, uv / large + 0.31);
+// because the world moves by that much. The slopes of `uv` across the screen are given,
+// so that this may be left out where it does not show: reading textures costs the most here.
+vec4 twice(sampler2D t, vec2 uv, vec2 dx, vec2 dy, float small, float large, float far) {
+	vec4 a = textureGrad(t, uv / small, dx / small, dy / small);
+	vec4 b = textureGrad(t, uv / large + 0.31, dx / large, dy / large);
 	float k = mix(0.45, 0.8, far);
 	return vec4((a.rg - 0.5) * (1.0 - far * 0.6) + (b.rg - 0.5) * 0.7, mix(a.b, b.b, k), mix(a.a, b.a, k));
 }
@@ -47,47 +48,79 @@ vec4 twice(sampler2D t, vec2 uv, float small, float large, float far) {
 void fragment() {
 	vec3 n = normalize(facing);
 	float far = smoothstep(150.0, 1400.0, length(VERTEX));
+	vec3 dx = dFdx(place);
+	vec3 dy = dFdy(place);
 	vec4 broad = texture(noise, place.xz / 1920.0);
 	vec4 patches = texture(noise, place.xz / 384.0);
+	float high = smoothstep(0.30, 0.52, (place.y - depth) / peaks + (broad.g - 0.5) * 0.16 + (patches.r - 0.5) * 0.12);
+	// Cliff shows where it is steep, first where the stone sticks out: by 0.13 at most
+	float steep = 1.0 - n.y;
+	float edge = mix(0.17, 0.36, high) + (patches.g - 0.5) * 0.10;
+	bool any_cliff = steep + 0.13 > edge - 0.07;
+	bool any_flat = steep - 0.13 < edge + 0.07;
 
 	// Cliffs
-	vec2 w = pow(abs(n.xz), vec2(4.0)) + 0.0001;
-	w /= w.x + w.y;
-	vec4 cx = twice(rock, vec2(place.z, -place.y), 30.0, 160.0, far);
-	vec4 cz = twice(rock, vec2(place.x, -place.y), 30.0, 160.0, far);
-	vec4 cliff = cx * w.x + cz * w.y;
-	vec3 cliff_lean = vec3(cz.r * w.y, -(cx.g * w.x + cz.g * w.y), cx.r * w.x);
-	float level = place.y + (broad.r - 0.5) * 60.0 + (patches.r - 0.5) * 14.0;
-	float band = texture(noise, vec2(level / 210.0, 0.37)).b * 0.6 + texture(noise, vec2(level / 47.0, 0.71)).r * 0.4;
-	vec3 cliff_paint = mix(rock_dark, rock_light, clamp(cliff.b * 1.05 + (band - 0.5) * layers * 1.5 + (patches.g - 0.5) * 0.25, 0.0, 1.0));
-
-	if (moss > 0.0) { // it hangs down from ledges, in curtains
-		float hang = texture(noise, vec2((place.x + place.z) / 120.0, place.y / 640.0)).r * 0.5 + texture(noise, vec2(level / 160.0, 0.53)).g * 0.25 + patches.b * 0.25;
-		vec3 leaves = mix(top_dark * 0.7, top_light * vec3(0.72, 0.95, 0.62), clamp(cliff.b * 0.9 + (patches.r - 0.5) * 0.5, 0.0, 1.0));
-		cliff_paint = mix(cliff_paint, leaves, smoothstep(0.60 - moss * 0.25, 0.68 - moss * 0.25, hang + (0.5 - cliff.a) * 0.22) * 0.92);
+	vec4 cliff = vec4(0.5);
+	vec3 cliff_lean = vec3(0.0);
+	vec3 cliff_paint = vec3(0.0);
+	if (any_cliff) {
+		vec2 w = pow(abs(n.xz), vec2(4.0)) + 0.0001;
+		w /= w.x + w.y;
+		w = smoothstep(0.03, 0.97, w); // mostly one side is enough
+		w /= w.x + w.y;
+		vec4 cx = vec4(0.0);
+		vec4 cz = vec4(0.0);
+		if (w.x > 0.0) {
+			cx = twice(rock, vec2(place.z, -place.y), vec2(dx.z, -dx.y), vec2(dy.z, -dy.y), 30.0, 160.0, far);
+		}
+		if (w.y > 0.0) {
+			cz = twice(rock, vec2(place.x, -place.y), vec2(dx.x, -dx.y), vec2(dy.x, -dy.y), 30.0, 160.0, far);
+		}
+		cliff = cx * w.x + cz * w.y;
+		cliff_lean = vec3(cz.r * w.y, -(cx.g * w.x + cz.g * w.y), cx.r * w.x);
+		float level = place.y + (broad.r - 0.5) * 60.0 + (patches.r - 0.5) * 14.0;
+		float band = textureLod(noise, vec2(level / 210.0, 0.37), 0.0).b * 0.6 + textureLod(noise, vec2(level / 47.0, 0.71), far * 3.0).r * 0.4;
+		cliff_paint = mix(rock_dark, rock_light, clamp(cliff.b * 1.05 + (band - 0.5) * layers * 1.5 + (patches.g - 0.5) * 0.25, 0.0, 1.0));
+		if (moss > 0.0) { // it hangs down from ledges, in curtains
+			vec2 curtain = vec2(1.0 / 120.0, 1.0 / 640.0);
+			float hang = textureGrad(noise, vec2(place.x + place.z, place.y) * curtain, vec2(dx.x + dx.z, dx.y) * curtain, vec2(dy.x + dy.z, dy.y) * curtain).r * 0.5
+					+ textureLod(noise, vec2(level / 160.0, 0.53), 0.0).g * 0.25 + patches.b * 0.25;
+			vec3 leaves = mix(top_dark * 0.7, top_light * vec3(0.72, 0.95, 0.62), clamp(cliff.b * 0.9 + (patches.r - 0.5) * 0.5, 0.0, 1.0));
+			cliff_paint = mix(cliff_paint, leaves, smoothstep(0.60 - moss * 0.25, 0.68 - moss * 0.25, hang + (0.5 - cliff.a) * 0.22) * 0.92);
+		}
 	}
 
 	// Flat ground: canyon bed, plain and peaks
-	vec4 t = twice(top, place.xz, 16.0, 120.0, far);
-	vec4 b = twice(bed, place.xz, 16.0, 60.0, far);
-	b.rg *= mix(0.35, 0.95, smoothstep(0.3, 0.7, patches.g)); // rippled here, smooth there
-	vec4 p = twice(peak, place.xz, 24.0, 160.0, far);
-	float bedded = 1.0 - smoothstep(70.0, 150.0, place.y + (t.a - 0.5) * 40.0);
-	float high = smoothstep(0.30, 0.52, (place.y - depth) / peaks + (broad.g - 0.5) * 0.16 + (patches.r - 0.5) * 0.12);
-	vec3 top_paint = mix(top_dark, top_light, clamp(t.b * 0.9 + (broad.r - 0.5) * 0.7 + (patches.r - 0.5) * 0.4, 0.0, 1.0));
-	vec3 bed_paint = mix(bed_dark, bed_light, clamp(b.b + (patches.r - 0.5) * 0.3, 0.0, 1.0));
-	vec4 stain = texture(noise, place.xz / 960.0 + 0.17);
-	top_paint = mix(top_paint, top_other * mix(0.35, 1.1, t.b), smoothstep(0.48, 0.66, stain.g + (t.a - 0.5) * 0.25) * 0.6);
-	bed_paint = mix(bed_paint, bed_other * mix(0.35, 1.0, b.b), smoothstep(0.45, 0.62, stain.r + (b.a - 0.5) * 0.25) * 0.6);
-	vec3 peak_paint = mix(peak_dark, peak_light, clamp(p.b * 1.1, 0.0, 1.0));
-	vec3 flat_paint = mix(mix(top_paint, bed_paint, bedded), peak_paint, high);
-	vec4 f = mix(mix(t, b, bedded), p, high);
-	float rough = mix(mix(0.95, bed_rough, bedded), peak_rough, high);
+	vec4 f = vec4(0.0, 0.0, 0.5, 0.5);
+	vec3 flat_paint = vec3(0.0);
+	float rough = 0.95;
+	if (any_flat) {
+		vec4 t = vec4(0.0, 0.0, 0.5, 0.5);
+		vec4 b = t;
+		vec4 p = t;
+		if (place.y > 50.0 && high < 1.0) {
+			t = twice(top, place.xz, dx.xz, dy.xz, 16.0, 120.0, far);
+		}
+		float bedded = 1.0 - smoothstep(70.0, 150.0, place.y + (t.a - 0.5) * 40.0);
+		if (bedded > 0.0 && high < 1.0) {
+			b = twice(bed, place.xz, dx.xz, dy.xz, 16.0, 60.0, far);
+			b.rg *= mix(0.35, 0.95, smoothstep(0.3, 0.7, patches.g)); // rippled here, smooth there
+		}
+		if (high > 0.0) {
+			p = twice(peak, place.xz, dx.xz, dy.xz, 24.0, 160.0, far);
+		}
+		vec4 stain = textureGrad(noise, place.xz / 960.0 + 0.17, dx.xz / 960.0, dy.xz / 960.0);
+		vec3 top_paint = mix(top_dark, top_light, clamp(t.b * 0.9 + (broad.r - 0.5) * 0.7 + (patches.r - 0.5) * 0.4, 0.0, 1.0));
+		vec3 bed_paint = mix(bed_dark, bed_light, clamp(b.b + (patches.r - 0.5) * 0.3, 0.0, 1.0));
+		top_paint = mix(top_paint, top_other * mix(0.35, 1.1, t.b), smoothstep(0.48, 0.66, stain.g + (t.a - 0.5) * 0.25) * 0.6);
+		bed_paint = mix(bed_paint, bed_other * mix(0.35, 1.0, b.b), smoothstep(0.45, 0.62, stain.r + (b.a - 0.5) * 0.25) * 0.6);
+		vec3 peak_paint = mix(peak_dark, peak_light, clamp(p.b * 1.1, 0.0, 1.0));
+		flat_paint = mix(mix(top_paint, bed_paint, bedded), peak_paint, high);
+		f = mix(mix(t, b, bedded), p, high);
+		rough = mix(mix(0.95, bed_rough, bedded), peak_rough, high);
+	}
 
-	// Cliff shows where it is steep, first where the stone sticks out
-	float steep = 1.0 - n.y;
-	float edge = mix(0.17, 0.36, high) + (patches.g - 0.5) * 0.10;
-	float stony = smoothstep(edge - 0.07, edge + 0.07, steep + (cliff.a - f.a) * 0.13);
+	float stony = any_flat ? any_cliff ? smoothstep(edge - 0.07, edge + 0.07, steep + (cliff.a - f.a) * 0.13) : 0.0 : 1.0;
 	vec3 paint = mix(flat_paint, cliff_paint, stony);
 	vec3 lean = mix(vec3(f.r, 0.0, f.g), cliff_lean, stony);
 	NORMAL = normalize((VIEW_MATRIX * vec4(normalize(n + lean * 2.0), 0.0)).xyz);
@@ -97,10 +130,13 @@ void fragment() {
 	AO = open * mix(0.55, 1.0, smoothstep(0.05, 0.6, dent));
 	ROUGHNESS = mix(rough, 0.92, stony);
 	SPECULAR = 0.4;
-	float fresh = smoothstep(0.42, 0.78, broad.r * 0.55 + patches.r * 0.55); // most of the crust has gone cold
-	float crack = pow(clamp(1.0 - texture(bed, place.xz / 40.0).a * 1.9, 0.0, 1.0), 2.0) * mix(0.06, 1.1, fresh)
-			+ pow(clamp(1.0 - texture(bed, place.xz / 128.0 + 0.31).a * 1.7, 0.0, 1.0), 1.6) * mix(0.25, 1.0, fresh);
-	EMISSION = molten * crack * (1.0 - smoothstep(38.0, 62.0, place.y)) * (1.0 - stony) * 1.7;
+	EMISSION = vec3(0.0);
+	if (molten.r > 0.0 && place.y < 62.0 && stony < 1.0) {
+		float fresh = smoothstep(0.42, 0.78, broad.r * 0.55 + patches.r * 0.55); // most of the crust has gone cold
+		float crack = pow(clamp(1.0 - textureGrad(bed, place.xz / 40.0, dx.xz / 40.0, dy.xz / 40.0).a * 1.9, 0.0, 1.0), 2.0) * mix(0.06, 1.1, fresh)
+				+ pow(clamp(1.0 - textureGrad(bed, place.xz / 128.0 + 0.31, dx.xz / 128.0, dy.xz / 128.0).a * 1.7, 0.0, 1.0), 1.6) * mix(0.25, 1.0, fresh);
+		EMISSION = molten * crack * (1.0 - smoothstep(38.0, 62.0, place.y)) * (1.0 - stony) * 1.7;
+	}
 	if (blast.w > 0.0) {
 		vec3 embers = vec3(0.0);
 		ALBEDO = scorched(ALBEDO, (INV_VIEW_MATRIX * vec4(VERTEX, 1.0)).xyz, embers);
