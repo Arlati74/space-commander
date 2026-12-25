@@ -3,15 +3,18 @@ extends RefCounted
 ## A simple opponent. It flies through ShipInput like a person does, with the
 ## same ship, guns and limits. Skill only changes how well it aims and reacts.
 
-const SKILLS := {
+const SKILLS := { ## easiest first. `pace` is the share of cruise speed it uses, `rest` the seconds between its bursts
+	"cadet": {"name": "CADET", "blurb": "Slow, and misses a lot. For your very first fights.",
+		"wobble": 10.0, "lag": 0.9, "turning": 0.52, "react": 0.7, "dodge": 0.25, "pace": 0.85, "rest": 0.9},
 	"rookie": {"name": "ROOKIE", "blurb": "Shoots wide and turns late. Good for finding your feet.",
-		"wobble": 8.0, "lag": 0.7, "turning": 0.62, "react": 0.55, "dodge": 0.3},
+		"wobble": 8.0, "lag": 0.7, "turning": 0.62, "react": 0.55, "dodge": 0.3, "pace": 1.0, "rest": 0.0},
 	"pilot": {"name": "PILOT", "blurb": "Flies well and punishes straight lines.",
-		"wobble": 4.6, "lag": 0.35, "turning": 0.85, "react": 0.25, "dodge": 0.7},
+		"wobble": 4.6, "lag": 0.35, "turning": 0.85, "react": 0.25, "dodge": 0.7, "pace": 1.0, "rest": 0.0},
 	"ace": {"name": "ACE", "blurb": "Dodges, leads its shots and rarely lets go.",
-		"wobble": 2.0, "lag": 0.15, "turning": 1.0, "react": 0.08, "dodge": 1.0},
+		"wobble": 2.0, "lag": 0.15, "turning": 1.0, "react": 0.08, "dodge": 1.0, "pace": 1.0, "rest": 0.0},
 }
 const THINK_EVERY := 4 ## ticks between the slower decisions
+const BURST := 0.6 ## seconds of fire before a pilot that rests lets go of the trigger
 
 var skill: Dictionary
 var rng := RandomNumberGenerator.new()
@@ -31,6 +34,8 @@ var _detour := Vector3.INF ## a place to fly to that gets around what is in the 
 var _detour_left := 0.0
 var _saving := false
 var _locked_for := 0.0
+var _fired_for := 0.0
+var _rest_left := 0.0
 
 
 func _init(skill_id := "pilot", seed_value := 1) -> void:
@@ -43,6 +48,7 @@ func think(duel: Duel, who: int, dt: float) -> ShipInput:
 	var me := duel.fighters[who]
 	var ship := me.flight
 	var input := ShipInput.new()
+	input.limiter = skill.pace
 	if _tick % 90 == 0: # now and then, turn on whoever is easiest to reach
 		_want = duel.pick_target(who)
 	input.target = _want
@@ -110,6 +116,13 @@ func think(duel: Duel, who: int, dt: float) -> ShipInput:
 		_saving = false
 	_locked_for = _locked_for + dt if me.has_lock() else 0.0
 	input.fire = _clear and not _saving and _locked_for > float(skill.react) and distance < 900.0
+	_rest_left -= dt
+	if skill.rest > 0.0 and input.fire:
+		input.fire = _rest_left <= 0.0
+		_fired_for += dt if input.fire else 0.0
+		if _fired_for >= BURST:
+			_fired_for = 0.0
+			_rest_left = skill.rest
 	return input
 
 

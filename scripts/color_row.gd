@@ -48,7 +48,7 @@ func _draw() -> void:
 		draw_rect(Rect2(LEFT - 5, 42, CELL * (Paint.PALETTE.size() + 1) + 8, 36), Ui.INK)
 	var now := Paint.place(_settings.colors[ship][_part]) + 1
 	for n in Paint.PALETTE.size() + 1:
-		var own: Color = Skins.find(ship, _settings.skins[ship]).swatch[_part]
+		var own: Color = Skins.find(ship, _settings.trying if _settings.trying else _settings.skins[ship]).swatch[_part]
 		var color: Color = own if n == 0 else Color(Paint.PALETTE[n - 1][0])
 		var x := LEFT + n * CELL
 		if n == now:

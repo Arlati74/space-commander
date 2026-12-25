@@ -37,7 +37,7 @@ func face_off(d: Duel, distance: float) -> void:
 
 
 func _initialize() -> void:
-	_slots(); _hits(); _tunnel(); _lead(); _energy(); _shield(); _match(); _ray(); _walls(); _ram(); _ai_input(); _gimbals(); _lag(); _teams()
+	_slots(); _hits(); _tunnel(); _lead(); _energy(); _shield(); _match(); _ray(); _walls(); _ram(); _ai_input(); _gimbals(); _lag(); _skills(); _teams()
 	print("%d checks, %d failed" % [checks, failures])
 	quit(1 if failures else 0)
 
@@ -286,6 +286,28 @@ func _lag() -> void:
 	var behind: Vector3 = d.fighters[0].flight.rotation.inverse() * (Duel.lag_point(d.fighters[0], d.fighters[1], 650.0) - d.fighters[0].flight.position)
 	var moving: Vector3 = d.fighters[0].flight.rotation.inverse() * Vector3(90, 0, 0)
 	check(Vector2(behind.x, behind.y).dot(Vector2(moving.x, moving.y)) < 0.0, "and trails on the side away from the target's motion")
+
+
+## Each level hits a target that hardly defends itself more often than the one before.
+func _skills() -> void:
+	var last := -1
+	for skill: String in AiPilot.SKILLS:
+		var hits := 0
+		for seed_value in 4:
+			var d := duel()
+			d.arena.rocks.clear()
+			d.arena.blocks.clear()
+			face_off(d, 500.0)
+			d.fighters[1].stats.hull = 1.0e6
+			d.fighters[1].hull = 1.0e6
+			var ai := AiPilot.new(skill, seed_value + 1)
+			for t in 60 * 20:
+				d.fighters[0].input = ai.think(d, 0, DT)
+				d.fighters[1].input.thrust = Vector3(sin(t * DT * 0.7), 0, 0.4)
+				d.step(DT)
+			hits += d.fighters[0].hits
+		check(hits > last, "%s hits more than the level below: %d" % [skill, hits])
+		last = hits
 
 
 func _teams() -> void:

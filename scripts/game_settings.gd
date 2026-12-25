@@ -5,7 +5,7 @@ extends RefCounted
 const PATH := "user://settings.cfg"
 const SAVED: Array[String] = ["sensitivity", "invert_y", "fov", "cockpit_view", "chase_follow", "show_fps", "fullscreen",
 	"volume", "render_scale", "antialias", "bloom", "pip", "mouse_deadzone", "stick_deadzone",
-	"stick_sensitivity", "look_sensitivity", "frame_rate", "skins", "colors", "invert_stick", "set_throttle", "key_throttle", "mouse_rolls", "vibration", "pad_layout", "show_help", "ship", "guns", "skill", "username", "best_run", "best_score", "number", "realistic", "launch_scene", "share_scores", "pilot_key"]
+	"stick_sensitivity", "look_sensitivity", "frame_rate", "skins", "won_skins", "colors", "invert_stick", "set_throttle", "key_throttle", "mouse_rolls", "vibration", "pad_layout", "show_help", "ship", "guns", "skill", "username", "best_run", "best_score", "number", "realistic", "launch_scene", "share_scores", "pilot_key"]
 
 const FRAME_RATES: Array[int] = [60, 120, 144, 165, 240, 0]
 
@@ -59,6 +59,8 @@ var skins := {"skua": "arctic", "kestrel": "arctic", "condor": "arctic"}
 var colors := {"skua": Paint.NONE.duplicate(), "kestrel": Paint.NONE.duplicate(), "condor": Paint.NONE.duplicate()} ## three for each decal, "" for its own
 var guns: Array[String] = ["pulse", "pulse", "pulse", "pulse"]
 var skill := "rookie"
+var won_skins: Array[String] = [] ## decals won from the best opponents
+var trying := "" ## a decal still to be won that is being looked at on the paint page; not saved
 var path := PATH
 
 
@@ -69,13 +71,20 @@ func load_file() -> void:
 		return
 	for key in SAVED:
 		var value: Variant = file.get_value("game", key, get(key))
-		if typeof(value) == typeof(get(key)) and key not in ["guns", "skins", "colors"]:
+		if typeof(value) == typeof(get(key)) and key not in ["guns", "skins", "won_skins", "colors"]:
 			set(key, value)
 	var saved_guns: Array = file.get_value("game", "guns", [])
 	for i in mini(saved_guns.size(), 4):
 		if saved_guns[i] in Blaster.IDS:
 			guns[i] = saved_guns[i]
 	_load_binds(file, "skins", skins)
+	var saved_wins: Variant = file.get_value("game", "won_skins", [])
+	for id: String in ShipStats.IDS:
+		for skill: String in Skins.PRIZES[id]:
+			if saved_wins is Array and Skins.PRIZES[id][skill].id in saved_wins:
+				won_skins.append(Skins.PRIZES[id][skill].id)
+		if not owns_skin(id, skins[id]):
+			skins[id] = Skins.BY_SHIP[id][0].id
 	var saved_colors: Variant = file.get_value("game", "colors", {})
 	if saved_colors is Dictionary:
 		for id: String in colors:
@@ -291,3 +300,32 @@ func loadout() -> Array[String]:
 ## How the ship looks: its decal in the player's colours, with their number.
 func skin(ship_id: String) -> Dictionary:
 	return Skins.look(Skins.find(ship_id, skins[ship_id]), colors[ship_id], number)
+
+
+## As on the paint page, where decals that are not won yet can be looked at.
+func shown_skin(ship_id: String) -> Dictionary:
+	return Skins.look(Skins.find(ship_id, trying if trying else skins[ship_id]), colors[ship_id], number)
+
+
+func owns_skin(ship_id: String, id: String) -> bool:
+	return Skins.prize_for(ship_id, id) == "" or id in won_skins
+
+
+## `any` also stops at decals that are not won yet, to look at them.
+func step_skin(ship_id: String, way: int, any := false) -> void:
+	var next := Skins.step(ship_id, trying if trying else skins[ship_id], way)
+	while not any and not owns_skin(ship_id, next):
+		next = Skins.step(ship_id, next, way)
+	trying = "" if owns_skin(ship_id, next) else next
+	if trying == "":
+		skins[ship_id] = next
+
+
+## After beating an AI: the decal that wins, or nothing if it has none or it was won before.
+func win_skin(ship_id: String, beaten: String) -> Dictionary:
+	var prize: Dictionary = Skins.PRIZES[ship_id].get(beaten, {})
+	if prize.is_empty() or prize.id in won_skins:
+		return {}
+	won_skins.append(prize.id)
+	save_file()
+	return prize
