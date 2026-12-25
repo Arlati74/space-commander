@@ -7,8 +7,7 @@ const REX_WARNING := 1.75 ## seconds before the ship is there
 const FLOCK_WARNING := 1.0
 const AGAIN := 14.0 ## seconds before the same animals can wake again
 const REX_POINTS := 500
-const REX_TOUGH := 45.0 ## damage it takes: well under a second of steady hits
-const REX_DOWN := 1000 ## points for shooting it, at normal speed
+const REX_DOWN := 1000 ## points for shooting it, at normal speed; any one hit is enough, as it goes by fast
 const AIM_HELP := 8.0 ## metres a shot may miss it by: it goes by fast
 const REX_NEAR := 120.0 ## metres from its jaws that count as daring
 const FLOCK_POINTS := 300
@@ -30,7 +29,6 @@ func reset(land: Cretaceous) -> void:
 	_near.clear()
 	for alarm in _felled: # alive again for the next run
 		alarm.fell = INF
-		alarm.hurt = 0.0
 	_felled.clear()
 	warned = 0.0
 	riding = false
@@ -123,10 +121,6 @@ func _hunt(flight: FlightModel, land: Cretaceous, run: LowRun, shots: Array[Duel
 				continue
 			shot.life = 0.0
 			shot.solid = false
-			o.alarm.hurt += Blaster.ALL[shot.gun].damage
-			if o.alarm.hurt < REX_TOUGH:
-				out.append({"type": "chipped", "at": shot.position})
-				continue
 			o.alarm.fell = Solid.clock
 			_felled.append(o.alarm)
 			_near.erase(o.alarm)

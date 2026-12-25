@@ -171,7 +171,7 @@ func _hunt() -> void:
 				break
 		var way := land.canyon_ahead(o.at, Vector3.FORWARD, 60.0) - o.at
 		way = Vector3(way.x, 0, way.z).normalized()
-		var chips := 0
+		var hits := 0
 		var paid := 0
 		var fired := 0
 		var down := 0.0
@@ -194,11 +194,11 @@ func _hunt() -> void:
 				fired += int(paid == 0)
 			duel._step_shots(DT)
 			for e in wilds.step(pilot, land, run, DT, duel.shots, 0):
-				chips += int(e.type == "chipped")
+				hits += int(e.type in ["chipped", "felled"])
 				if e.type == "trick" and e.kind == "rex_down":
 					paid += 1
 					down = e.points
-		check(paid == 1 and down == Wilds.REX_DOWN and body.dead(), "%s: a T. rex can be shot dead, once: %d shots, %d hits before, %.0f points" % [gun, fired, chips, down])
+		check(hits == 1 and paid == 1 and down == Wilds.REX_DOWN and body.dead(), "%s: a T. rex falls to a single hit, once: %d shots, %d hits, %.0f points" % [gun, fired, hits, down])
 		var lying := body.motion.pose(Solid.clock) * ((body.a + body.b) / 2.0)
 		check(lying.y < 45.0, "and falls over: its body is at %.0f m" % lying.y)
 		wilds.reset(land)

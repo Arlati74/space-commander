@@ -118,7 +118,6 @@ class Alarm:
 	var middle := Vector3.ZERO ## from the obstacle's foot
 	var reach := 0.0 ## metres around it that count
 	var at := INF ## when it went off, by `clock`
-	var hurt := 0.0 ## damage it has taken
 	var fell := INF ## when it was shot dead, by `clock`
 
 static var _alarms := {} ## id -> a weak reference
