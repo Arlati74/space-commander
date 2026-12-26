@@ -308,20 +308,17 @@ func _menus() -> void:
 	for i in 5:
 		await process_frame
 	var menu: FrontEnd = main.menu
-	await pad(JOY_BUTTON_DPAD_DOWN)
 	await pad(JOY_BUTTON_A)
-	check(menu.page == "ships" and menu._purpose == "mission", "MISSION is the second entry on the title page")
+	await pad(JOY_BUTTON_DPAD_RIGHT)
 	await pad(JOY_BUTTON_A)
-	menu._armed()
-	await process_frame
-	check(menu.page == "mission", "after ship and guns comes the briefing")
+	check(menu.page == "mission", "missions are the second card under Play: %s" % menu.page)
 	var level: String = main.settings.level
 	var wingmen: int = main.settings.wingmen
-	await pad(JOY_BUTTON_DPAD_UP)
-	await pad(JOY_BUTTON_DPAD_RIGHT)
-	await pad(JOY_BUTTON_DPAD_UP)
-	await pad(JOY_BUTTON_DPAD_RIGHT)
-	check(main.settings.level != level and main.settings.wingmen != wingmen, "difficulty and wingmen change with the controller")
+	var ship: String = main.settings.ship
+	for i in 3:
+		await pad(JOY_BUTTON_DPAD_UP)
+		await pad(JOY_BUTTON_DPAD_RIGHT)
+	check(main.settings.ship != ship and main.settings.level != level and main.settings.wingmen != wingmen, "ship, wingmen and difficulty change with the controller")
 	await pad(JOY_BUTTON_DPAD_UP)
 	var operation: String = main.settings.operation
 	await pad(JOY_BUTTON_DPAD_RIGHT)

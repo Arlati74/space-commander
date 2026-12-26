@@ -110,7 +110,7 @@ func _run() -> void:
 	await until(func() -> bool: return main.online.count == 10)
 	check(main.online.known and main.online.count == 10, "but sees the others")
 	await save("online_hidden")
-	main.menu.show_settings(main.menu.show_title, 0, "SHOW ME ONLINE")
+	main.menu.show_settings(main.menu.show_title, 0, "Show me online")
 	await save("online_setting")
 	print("%d failed" % failures)
 	quit(1 if failures else 0)

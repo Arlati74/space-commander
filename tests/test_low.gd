@@ -26,7 +26,7 @@ func save(name: String) -> void:
 
 func press(text: String) -> void:
 	for b: Button in main.menu.find_children("*", "Button", true, false):
-		if b.text == text and not b.is_queued_for_deletion():
+		if (b.text == text or b.get_meta("title", "") == text) and not b.is_queued_for_deletion():
 			b.pressed.emit()
 			return
 	check(false, "there is a button " + text)
@@ -45,17 +45,12 @@ func _run() -> void:
 	for n in 6:
 		await process_frame
 	main.menu.show_title()
-	press("LOW FLYING")
+	main.menu.show_play()
+	press("Low Flying")
 	await process_frame
-	check(main.menu.page == "ships", "low flying asks for a ship")
-	await save("low_ships")
-	for tile: Button in main.menu.find_children("*", "Button", true, false):
-		if tile.has_focus():
-			tile.pressed.emit()
-	await process_frame
-	check(main.menu.page == "maps", "and then for a planet")
+	check(main.menu.page == "maps", "low flying asks for a planet")
 	await save("low_planets")
-	check(main.get_viewport().gui_get_focus_owner().get_parent().find_children("*", "Button", true, false)[0].has_focus(), "random comes first")
+	check(main.menu._focused_key() == "map " + Planets.RANDOM, "random comes first")
 	seed(4) # always the same land
 	main.get_viewport().gui_get_focus_owner().pressed.emit()
 	await process_frame
@@ -159,11 +154,11 @@ func _run() -> void:
 	main._pause()
 	await process_frame
 	await save("low_pause")
-	press("RESTART")
+	press("Restart")
 	await process_frame
 	check(session.land != land and session.land != null, "restarting brings a new planet")
 	main._pause()
-	press("MAIN MENU")
+	press("Main menu")
 	await process_frame
 	check(main.menu.page == "title" and session.land == null and main.world.view is SpaceView, "and the menu brings space back")
 	main.menu.start_practice.emit("relay")

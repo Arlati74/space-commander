@@ -68,7 +68,7 @@ var foe := "random" ## the ship the AI flies in a duel
 var last_mode := "duel" ## what was flown last, for the quick play button: duel, mission, low or free
 var last_map := "random"
 var won_skins: Array[String] = [] ## decals won from the best opponents
-var trying := "" ## a decal still to be won that is being looked at on the paint page; not saved
+var trying := "" ## a decal that is only being looked at on the paint page; not saved
 var path := PATH
 
 

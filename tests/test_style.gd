@@ -46,16 +46,18 @@ func _run() -> void:
 		await process_frame
 	main.menu.show_title()
 	check(not Style.realistic and main.stage._model._material.shader.resource_path.ends_with("/hull.gdshader"), "low poly is the default")
-	row("GRAPHICS")._step(1)
+	main.menu.show_settings(main.menu.show_title)
+	row("Graphics style")._step(1)
 	await process_frame
-	check(Style.realistic and main.stage._model._material.shader.resource_path.ends_with("real_hull.gdshader"), "the title page switches to realistic")
+	check(Style.realistic and main.stage._model._material.shader.resource_path.ends_with("real_hull.gdshader"), "the settings switch to realistic")
 	check(not main.world.view._solids.visible, "and the arena stays hidden behind the menu")
+	main.menu.show_title()
 	await save("style_title")
 	var again := GameSettings.new()
 	again.path = main.settings.path
 	again.load_file()
 	check(again.realistic, "the choice is kept")
-	main.menu.choose_ship("low")
+	main.menu.open_hangar("title")
 	await save("style_ships")
 	main.menu.start_practice.emit("highland")
 	var session: Session = main.session
@@ -71,7 +73,7 @@ func _run() -> void:
 		if real:
 			await save("style_settings")
 		var before := session.mine().flight.position
-		row("GRAPHICS STYLE")._step(1)
+		row("Graphics style")._step(1)
 		main._resume()
 		check(Style.realistic == real and (main.world.view is RealSurfaceView) == real and session.land == main.world.arena, "switching in flight to %s" % ("realistic" if real else "low poly"))
 		for n in 5:
@@ -91,7 +93,7 @@ func _run() -> void:
 	main.menu.start_practice.emit("yard")
 	main._pause()
 	main.menu.show_settings(main.menu.show_title)
-	row("GRAPHICS STYLE")._step(1)
+	row("Graphics style")._step(1)
 	main._resume()
 	check(not Style.realistic and main.world.view._gates.visible and main.world.view._solids.visible and session._models[0]._material.shader.resource_path.ends_with("/hull.gdshader"), "free flight switches back with its gates")
 	await save("style_back")

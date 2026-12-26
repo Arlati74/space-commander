@@ -543,7 +543,11 @@ func show_paint(on_tabs := false) -> void:
 	for skin: Dictionary in Skins.all(stats.id):
 		var i := decals.size()
 		var owned := settings.owns_skin(stats.id, skin.id)
-		var b := _keyed(_button("", Vector2(x + (i % ACROSS) * cell.x, y + (i / ACROSS) * cell.y), cell - Vector2(10, 10), Callable()), "decal " + skin.id)
+		var b := _keyed(_button("", Vector2(x + (i % ACROSS) * cell.x, y + (i / ACROSS) * cell.y), cell - Vector2(10, 10), func() -> void:
+			if owned:
+				settings.skins[stats.id] = skin.id
+				settings.trying = ""
+				repaint.call()), "decal " + skin.id)
 		b.set_meta("grow", 4.0)
 		var image := _picture(_ship_picture(stats.id, skin.id), Rect2(Vector2(3, 2), b.size - Vector2(6, 4)), b)
 		image.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
@@ -556,12 +560,10 @@ func show_paint(on_tabs := false) -> void:
 		b.draw.connect(func() -> void:
 			if settings.skins[stats.id] == skin.id:
 				b.draw_style_box(Look.plate(Color.TRANSPARENT, 6, Look.INK if b.has_focus() else Look.TEXT, 3), Rect2(Vector2.ZERO, b.size)))
-		b.focus_entered.connect(func() -> void:
+		b.focus_entered.connect(func() -> void: # shows it on the ship; pressing it keeps it
 			if _quiet:
 				return
-			settings.trying = "" if owned else skin.id
-			if owned:
-				settings.skins[stats.id] = skin.id
+			settings.trying = "" if settings.skins[stats.id] == skin.id else skin.id
 			repaint.call())
 		b.focus_exited.connect(func() -> void:
 			settings.trying = ""
@@ -647,7 +649,7 @@ func _tell_prize(stats: ShipStats) -> void:
 	var skin := settings.shown_skin(stats.id)
 	var skill := Skins.prize_for(stats.id, skin.get("paint", skin.id))
 	var name := Look.nice(skin.name)
-	_prize.text = name if skill == "" else "%s.  Beat the %s with the %s to win it" % [name, fill_name(skill), Look.nice(stats.display_name)] if settings.trying else "%s.  Won from the %s" % [name, fill_name(skill)]
+	_prize.text = name if skill == "" else "%s.  Beat the %s with the %s to win it" % [name, fill_name(skill), Look.nice(stats.display_name)] if not settings.owns_skin(stats.id, skin.get("paint", skin.id)) else "%s.  Won from the %s" % [name, fill_name(skill)]
 
 
 ## Shows the new paint once the choice stands still for a moment.

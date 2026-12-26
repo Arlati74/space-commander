@@ -81,7 +81,7 @@ func _run() -> void:
 	await save("title")
 
 	# To the page on the controller alone
-	for i in 4:
+	for i in 2:
 		await press(JOY_BUTTON_DPAD_DOWN)
 	await press(JOY_BUTTON_A)
 	check(main.menu.page == "scores", "the page opens: %s" % main.menu.page)

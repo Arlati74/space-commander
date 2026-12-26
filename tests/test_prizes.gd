@@ -50,7 +50,7 @@ func _run() -> void:
 	await frames(6)
 
 	# Locked: to be looked at on the paint page only
-	main.menu.choose_ship("ai")
+	main.menu.open_hangar("title")
 	settings.ship = "skua"
 	settings.skins.skua = "plain"
 	settings.step_skin("skua", 1)
@@ -59,20 +59,21 @@ func _run() -> void:
 	check(settings.skins.skua == "plain", "backwards too: %s" % settings.skins.skua)
 	main.menu.show_paint()
 	await frames(3)
-	var row: SkinRow = root.gui_get_focus_owner()
-	row.step(1)
+	main.menu._find_key("decal gridrunner").grab_focus()
 	await save("prize_locked_a")
 	check(settings.trying == "gridrunner" and settings.skins.skua == "plain", "a locked skin is shown, not worn")
-	check(main.stage._model._skin.id == "gridrunner", "the ship on show wears it")
-	check("PILOT" in main.menu._prize[1].text and "SKUA" in main.menu._prize[1].text, "it says how to win it: %s" % main.menu._prize[1].text)
+	check(main.stage._model._skin.id.begins_with("gridrunner"), "the ship on show wears it")
+	check("Pilot" in main.menu._prize.text and "Skua" in main.menu._prize.text, "it says how to win it: %s" % main.menu._prize.text)
 	check(settings.player().skin == "plain", "others would see the old one")
-	row.step(1)
+	root.gui_get_focus_owner().pressed.emit()
+	check(settings.skins.skua == "plain", "pressing it does not put it on")
+	main.menu._find_key("decal phoenix").grab_focus()
 	await save("prize_locked_b")
-	check(settings.trying == "phoenix" and "ACE" in main.menu._prize[1].text, "the ace has the next: %s" % main.menu._prize[1].text)
-	main.menu._leave_paint()
+	check(settings.trying == "phoenix" and "Ace" in main.menu._prize.text, "the ace has the next: %s" % main.menu._prize.text)
+	main.menu._leave_hangar()
 	await frames(10)
-	check(settings.trying == "" and settings.skins.skua == "plain" and main.stage._model._skin.id == "plain", "it stays behind on the page")
-	main.menu.show_opponent()
+	check(settings.trying == "" and settings.skins.skua == "plain" and main.stage._model._skin.id.begins_with("plain"), "it stays behind on the page")
+	main.menu.show_setup("duel")
 	await save("prize_opponents")
 
 	# Won by beating the right AI with the right ship
@@ -87,7 +88,7 @@ func _run() -> void:
 	check(settings.won_skins == ["phoenix"], "only once")
 	await duel("condor", "pilot", true)
 	check(settings.won_skins == ["phoenix", "leviathan"], "each ship has its own: %s" % [settings.won_skins])
-	var put_on: Array = main.menu.find_children("*", "Button", true, false).filter(func(b: Button) -> bool: return b.text == "PAINT IT ON")
+	var put_on: Array = main.menu.find_children("*", "Button", true, false).filter(func(b: Button) -> bool: return b.text == "Paint it on")
 	check(put_on.size() == 1, "it can be put on at once")
 	put_on[0].pressed.emit()
 	await save("prize_worn")

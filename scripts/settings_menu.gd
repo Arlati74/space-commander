@@ -94,7 +94,7 @@ func _gameplay(back: Callable) -> void:
 	_switch("Launch scene", "Your pilot climbs aboard before a match.", "launch_scene")
 	_list.heading("Graphics")
 	_option("Graphics style", "Low poly is clean and light. Realistic adds textures and shadows, and asks more of your PC.", _style_name, _switch_style)
-	_option("Graphics preset", "Sets 3D resolution, smooth edges and glow together. Pick a lower one if the game is not smooth. Each can be set by itself under Display.",
+	_option("Graphics preset", "Sets 3D resolution, smooth edges and glow together. Pick a lower one if the game is not smooth. Each can be set by itself on the next tab.",
 		func() -> String: return settings.quality().capitalize(), func(way: int) -> void: settings.step_quality(way))
 	_list.heading("Pilot")
 	_option("Pilot name", "The name other players see.", func() -> String: return settings.username, func(_w: int) -> void:

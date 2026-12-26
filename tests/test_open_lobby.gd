@@ -27,14 +27,15 @@ func _run() -> void:
 	var friend := {"name": "Rex", "ship": "condor", "guns": ["cannon", "cannon", "pulse", "pulse"], "skin": "magma", "number": 27}
 
 	# Hosting
-	await press("MULTIPLAYER")
-	await press("CREATE LOBBY")
+	await press("Play")
+	await press("Multiplayer")
+	await press("Create lobby")
 	await until(func() -> bool: return main.net.lobby.code != "")
 	check(not main.net.lobby.open, "a new lobby needs its code")
 	await create_timer(5.0).timeout
 	check(listed(other, "Nova's lobby").is_empty(), "and is not in the list")
 	await save("open_with_code")
-	await press("WHO CAN JOIN")
+	await press("Who can join")
 	check(main.net.lobby.open, "it can be opened to anyone")
 	await save("open_anyone")
 	await until(func() -> bool: return listed(other, "Nova's lobby").size() == 1, 8.0)
@@ -49,12 +50,12 @@ func _run() -> void:
 	check(other.in_lobby() and main.net.lobby.members.size() == 2, "someone who saw it joins without typing")
 	other.leave()
 	other.search(true)
-	await press("WHO CAN JOIN")
+	await press("Who can join")
 	await create_timer(6.0).timeout
 	check(listed(other, "Nova's lobby").is_empty(), "closed again, it leaves the list")
-	await press("WHO CAN JOIN")
+	await press("Who can join")
 	await until(func() -> bool: return listed(other, "Nova's lobby").size() == 1, 8.0)
-	await press("LEAVE")
+	main.menu._leave_lobby()
 	await until(func() -> bool: return listed(other, "Nova's lobby").is_empty(), 8.0)
 	check(listed(other, "Nova's lobby").is_empty(), "and so it does when the host goes")
 
