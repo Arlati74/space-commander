@@ -194,6 +194,7 @@ func _build(job: Job) -> void:
 	ups.resize(row * row)
 	for i in row * row:
 		ups[i] = job.points[i].y
+	_outline(job, ups, n, cell)
 	_fill_water(job, from, ups, sunny, n, cell)
 	if job.step <= 2:
 		_strew(job, from, ups, sunny, n, cell)

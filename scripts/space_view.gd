@@ -296,24 +296,32 @@ func _add_ring() -> void:
 	ring.rotation = Vector3(0.42, 0.0, 0.38)
 
 
+## In groups of near ones, so that what is out of sight costs nothing.
 func _add_rocks(rocks: Array[Arena.Rock], parent: Node3D) -> void:
 	if not rocks:
 		return
 	var material := Style.rock(0.5, _sky.rock)
 	for variant in 6: # the last is smooth, for rocks so big that dents would show
-		var group := rocks.filter(func(r: Arena.Rock) -> bool: return r.variant == variant)
-		var multi := MultiMesh.new()
-		multi.transform_format = MultiMesh.TRANSFORM_3D
-		multi.mesh = _rock_mesh(variant)
-		multi.instance_count = group.size()
-		for i in group.size():
-			multi.set_instance_transform(i, _rock_place(group[i]))
-			if _arena.leviathan:
-				_boulders[group[i]] = [multi, i]
-		var node := MultiMeshInstance3D.new()
-		node.multimesh = multi
-		node.material_override = material
-		parent.add_child(node)
+		var groups := {}
+		for rock in rocks:
+			if rock.variant == variant:
+				groups.get_or_add(Vector3i((rock.position / 500.0).round()), []).append(rock)
+		if groups.is_empty():
+			continue
+		var mesh := _rock_mesh(variant)
+		for group: Array in groups.values():
+			var multi := MultiMesh.new()
+			multi.transform_format = MultiMesh.TRANSFORM_3D
+			multi.mesh = mesh
+			multi.instance_count = group.size()
+			for i in group.size():
+				multi.set_instance_transform(i, _rock_place(group[i]))
+				if _arena.leviathan:
+					_boulders[group[i]] = [multi, i]
+			var node := MultiMeshInstance3D.new()
+			node.multimesh = multi
+			node.material_override = material
+			parent.add_child(node)
 
 
 static func _rock_place(rock: Arena.Rock) -> Transform3D:

@@ -18,6 +18,10 @@ var _shown_from := Vector2i(1 << 30, 0)
 var _atlantis: Atlantis
 
 
+var _open := Vector2i.ZERO ## from which row of chunks to which the canal of the eye goes on above the ground
+var _open_from := Vector2i(1 << 30, 0) ## the chunk of the eye then
+
+
 func _init(land: Surface) -> void:
 	_atlantis = land
 	_one_sided = true
@@ -155,6 +159,25 @@ func _hide_hidden() -> void:
 func _seen_from_tunnel(chunk: Vector2i) -> bool:
 	var aside := absi(chunk.x - _middle.x)
 	return aside == 0 or aside <= 2 and _atlantis.passage_part(Vector2i(_middle.x, chunk.y)) < 0
+
+
+func _above_ground(eye: Vector3) -> bool:
+	return eye.y > 1.0 and super(eye)
+
+
+## From its mouths one can look into a passage and even out at the other end, below all ground.
+func _may_show(chunk: Vector2i) -> bool:
+	var trench := roundi(_middle.x / float(Station.TRENCH)) * Station.TRENCH
+	if absi(chunk.x - trench) > Station.TRENCH / 2: # no other canal leads one's eye down there
+		return false
+	if _middle != _open_from:
+		_open_from = _middle
+		_open = Vector2i(_middle.y, _middle.y)
+		while _open.x > _middle.y - ceili(EDGE) and _atlantis.passage_part(Vector2i(trench, _open.x)) < 0:
+			_open.x -= 1
+		while _open.y < _middle.y + ceili(EDGE) and _atlantis.passage_part(Vector2i(trench, _open.y)) < 0:
+			_open.y += 1
+	return chunk.y <= _open.x or chunk.y >= _open.y
 
 
 func _finish(job: Job) -> void:
