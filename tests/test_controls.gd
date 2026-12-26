@@ -79,7 +79,16 @@ func until(done: Callable) -> void:
 
 func focused() -> String:
 	var b := root.gui_get_focus_owner()
-	return "TABS" if b is TabStrip else b.get_meta("title", b.text) if b else ""
+	return b.get_meta("title", b.text) if b else ""
+
+
+## Pulls a trigger once.
+func pull(axis: JoyAxis) -> void:
+	for value: float in [0.4, 0.8, 1.0, 0.7]:
+		push(axis, value)
+		await frames(1)
+	push(axis, 0.0)
+	await frames(2)
 
 
 func at() -> String:
@@ -146,6 +155,8 @@ func _flight() -> void:
 	await press(JOY_BUTTON_DPAD_RIGHT)
 	await press(JOY_BUTTON_DPAD_RIGHT)
 	check(focused() == "Low Flying", "right goes along the cards: %s" % focused())
+	await press(JOY_BUTTON_LEFT_SHOULDER)
+	check(focused() == "Missions", "and so do the bumpers: %s" % focused())
 	await press(JOY_BUTTON_B)
 	check(main.menu.page == "title" and focused() == "Play", "B goes back to where it was")
 	await press(JOY_BUTTON_DPAD_DOWN)
@@ -165,6 +176,10 @@ func _flight() -> void:
 	check(main.settings.loadout() == (["repeater", "repeater", "repeater"] as Array[String]), "or all of them: %s" % [main.settings.loadout()])
 	await press(JOY_BUTTON_DPAD_LEFT)
 	await save("s_guns")
+	await pull(JOY_AXIS_TRIGGER_RIGHT)
+	check(main.menu.page == "guns" and main.settings.ship == "condor" and main.stage._model._stats.id == "condor", "one pull of RT is the next ship: %s" % main.settings.ship)
+	await pull(JOY_AXIS_TRIGGER_LEFT)
+	check(main.settings.ship == "kestrel", "and LT the one before")
 
 	# Paint
 	await press(JOY_BUTTON_RIGHT_SHOULDER)
@@ -176,36 +191,34 @@ func _flight() -> void:
 	check(main.settings.skins.kestrel == "arctic" and main.stage._model._skin.id.begins_with(tried), "a decal is shown on the ship before it is chosen: %s" % tried)
 	await press(JOY_BUTTON_A)
 	check(main.settings.skins.kestrel == tried and main.settings.skins.skua == "arctic", "A keeps it, for this ship: %s" % main.settings.skins)
-	for i in 6:
-		if at().begins_with("decal"):
-			await press(JOY_BUTTON_DPAD_DOWN)
-	check(at().begins_with("part") and main.settings.skins.kestrel == tried, "passing the others on the way to the colors changes nothing: %s" % at())
-	for i in 3:
-		if at() != "part 0":
-			await press(JOY_BUTTON_DPAD_LEFT)
-	await press(JOY_BUTTON_A)
-	check(at() == "palette", "A goes to the colors: %s" % at())
+	await pull(JOY_AXIS_TRIGGER_RIGHT)
+	check(at() == "palette" and main.settings.skins.kestrel == tried, "RT goes on to the first color: %s" % at())
 	await press(JOY_BUTTON_DPAD_LEFT)
 	check(main.settings.colors.kestrel == [Paint.PALETTE[-1][0], "", ""], "back from the decal's own color is the last one: %s" % [main.settings.colors.kestrel])
 	await press(JOY_BUTTON_DPAD_UP)
-	await press(JOY_BUTTON_DPAD_UP)
-	check(at() == "part 0", "up leads out of them again: %s" % at())
+	check(main.settings.colors.kestrel[0] == Paint.PALETTE[-1 - Palette.ACROSS][0], "up is the row above")
 	var first: String = main.settings.colors.kestrel[0]
-	await press(JOY_BUTTON_DPAD_RIGHT)
-	await press(JOY_BUTTON_DPAD_DOWN)
+	await pull(JOY_AXIS_TRIGGER_RIGHT)
 	await press(JOY_BUTTON_DPAD_RIGHT)
 	check(main.settings.colors.kestrel == [first, Paint.PALETTE[0][0], ""], "each color is chosen by itself: %s" % [main.settings.colors.kestrel])
 	await frames(30)
 	check(main.stage._model._skin.swatch[1].is_equal_approx(Color(Paint.PALETTE[0][0])), "the ship on show wears them")
 	await save("s_paint")
-	await press(JOY_BUTTON_DPAD_DOWN)
-	await press(JOY_BUTTON_DPAD_DOWN)
+	await press(JOY_BUTTON_X)
+	check(main.settings.colors.kestrel.all(func(hex: String) -> bool: return hex != ""), "X mixes all three")
+	await press(JOY_BUTTON_Y)
+	check(main.settings.colors.kestrel == ["", "", ""], "and Y takes them off")
+	await press(JOY_BUTTON_DPAD_RIGHT)
+	await pull(JOY_AXIS_TRIGGER_RIGHT)
+	await pull(JOY_AXIS_TRIGGER_RIGHT)
 	check(root.gui_get_focus_owner() is NumberRow and main.settings.number == 0, "then the number, which starts off: %s" % at())
 	await press(JOY_BUTTON_DPAD_LEFT)
 	check(main.settings.number == 99, "stepping back from off goes to 99")
 	await press(JOY_BUTTON_DPAD_RIGHT)
 	await press(JOY_BUTTON_DPAD_RIGHT)
 	check(main.settings.number == 1, "and on to 1: %d" % main.settings.number)
+	await press(JOY_BUTTON_DPAD_UP)
+	check(main.settings.number == 11, "up is ten more: %d" % main.settings.number)
 	for k: Key in [KEY_4, KEY_2]:
 		key(k, true); await frames(2); key(k, false); await frames(2)
 	check(main.settings.number == 42, "it can be typed: %d" % main.settings.number)
@@ -227,30 +240,77 @@ func _flight() -> void:
 	await press(JOY_BUTTON_A)
 	await press(JOY_BUTTON_A)
 	check(main.menu.page == "maps" and at() == "map random", "a duel starts from its maps: %s" % at())
-	await press(JOY_BUTTON_DPAD_UP)
 	var skill: String = main.settings.skill
-	await press(JOY_BUTTON_DPAD_RIGHT)
-	check(at() == "rival" and main.settings.skill != skill, "the opponent is right above them: %s" % at())
+	await pull(JOY_AXIS_TRIGGER_RIGHT)
+	check(main.settings.skill != skill and at() == "map random", "RT is the next opponent, and the highlight stays: %s" % at())
+	await press(JOY_BUTTON_X)
+	check(main.settings.foe == "skua", "X changes their ship: %s" % main.settings.foe)
 	await save("s_duel")
 	await press(JOY_BUTTON_Y)
 	check(main.menu.page == "ships", "Y goes to the hangar")
 	await press(JOY_BUTTON_B)
 	check(main.menu.page == "maps", "and B back to the maps: %s" % main.menu.page)
-	for i in 4:
-		if not at().begins_with("map"):
-			await press(JOY_BUTTON_DPAD_DOWN)
+	for page: String in ["mission", "maps", "maps", "lobbies", "maps"]:
+		await press(JOY_BUTTON_RIGHT_SHOULDER)
+		check(main.menu.page == page, "RB goes through everything to fly: %s" % main.menu.page)
+	check(main.menu._setup == "duel", "and round to the duel")
 	await press(JOY_BUTTON_DPAD_RIGHT)
 	var map := at().trim_prefix("map ")
 	await press(JOY_BUTTON_A)
-	check(main.session.running and main.world.arena.map == map and main.session.duel.fighters[0].stats.id == "kestrel", "A on a map starts there: %s" % main.world.arena.map)
+	check(main.menu.page == "pick" and at() == "ready" and not main.session.running, "A on a map asks whether the pilot is ready: %s" % at())
+	await save("s_ready")
+	await press(JOY_BUTTON_B)
+	check(main.menu.page == "maps" and at() == "map " + map, "B goes back to the maps: %s" % at())
+	await press(JOY_BUTTON_A)
+	await press(JOY_BUTTON_RIGHT_SHOULDER)
+	check(main.settings.ship == "condor" and at() == "ready", "RB takes the next ship, still ready to go: %s" % at())
+	await press(JOY_BUTTON_LEFT_SHOULDER)
+	var decal: String = main.settings.skins.kestrel
+	await pull(JOY_AXIS_TRIGGER_RIGHT)
+	check(main.settings.skins.kestrel != decal and at() == "ready", "RT the next decal")
+	await press(JOY_BUTTON_A)
+	check(main.session.running and main.world.arena.map == map and main.session.duel.fighters[0].stats.id == "kestrel", "and A starts there: %s" % main.world.arena.map)
+	# Between two rounds
+	main.session.duel.score[0] = 1
+	main.session.duel.phase = Duel.Phase.ROUND_OVER
+	main.session.duel.phase_left = 0.0
+	await ticks(3)
+	await frames(3)
+	check(main.menu.page == "pick" and at() == "ready" and main.stage.visible and "You lead 1 : 0" in main.menu._standing, "after a round the ship can be changed: %s" % main.menu._standing)
+	await save("s_round")
+	await ticks(30)
+	check(main.session.duel.round_index == 0, "for as long as it takes")
+	await press(JOY_BUTTON_B)
+	check(main.menu.page == "pause", "B opens the match menu")
+	await press(JOY_BUTTON_B)
+	check(main.menu.page == "pick" and main.session.resting, "and goes back: %s" % main.menu.page)
+	await press(JOY_BUTTON_RIGHT_SHOULDER)
+	await press(JOY_BUTTON_START)
+	await ticks(3)
+	await frames(2)
+	check(main.menu.page == "" and main.session.running and not main.session.menu_open and main.session.duel.round_index == 1 and main.session.duel.phase == Duel.Phase.COUNTDOWN, "the Menu button starts the next round")
+	check(main.session.duel.fighters[0].stats.id == "condor" and main.session._models[0].visible and main.world.visible, "in the new ship")
+	main.settings.ship = "kestrel"
 	main._leave()
 	await frames(2)
 	await press(JOY_BUTTON_Y)
-	check(main.session.running and main.world.arena.map == map, "Y on the title page flies the same again")
+	check(main.menu.page == "pick" and main.settings.last_map == map, "Y on the title page gets ready for the same again: %s" % main.menu.page)
+	await press(JOY_BUTTON_B)
+	check(main.menu.page == "title", "B goes back to the title")
+	await press(JOY_BUTTON_Y)
+	push(JOY_AXIS_TRIGGER_RIGHT, 1.0) # held from here into the flight, and out of it again
+	await press(JOY_BUTTON_A)
+	check(main.session.running and main.world.arena.map == map, "and A is off")
 	main._leave()
+	main.menu.show_setup("duel")
+	skill = main.settings.skill
+	push(JOY_AXIS_TRIGGER_RIGHT, 0.9)
+	await frames(3)
+	check(main.settings.skill == skill, "a trigger still held changes nothing")
+	push(JOY_AXIS_TRIGGER_RIGHT, 0.0)
 	await frames(2)
 	main.menu.show_title()
-	main.menu.start_practice.emit("relay")
+	main.menu.start_practice.emit("relay", true)
 	await frames(3)
 	main.session.running = true
 	var ship: FlightModel = main.session.duel.fighters[0].flight
@@ -282,7 +342,7 @@ func _flight() -> void:
 	main.settings.stick_sensitivity = 1.0
 	main.settings.look_sensitivity = 1.0
 	main.session.running = false
-	main.menu.start_practice.emit("relay")
+	main.menu.start_practice.emit("relay", true)
 	await frames(3)
 	main.session.running = true
 	ship = main.session.duel.fighters[0].flight
@@ -424,9 +484,15 @@ func _menus() -> void:
 	await frames(3)
 	# Moving around with the controller
 	await press(JOY_BUTTON_DPAD_UP)
-	check(focused() == "TABS", "up from the top reaches the tabs: %s" % focused())
-	await press(JOY_BUTTON_DPAD_RIGHT)
-	check(main.menu._tab == 1 and focused() == "TABS", "right goes to the next tab and stays on the tabs")
+	check(focused() == "Reset gameplay", "up from the top goes round to the end: %s" % focused())
+	await press(JOY_BUTTON_DPAD_DOWN)
+	await pull(JOY_AXIS_TRIGGER_RIGHT)
+	check(focused() == "Graphics style", "RT goes to the next part of the list: %s" % focused())
+	await pull(JOY_AXIS_TRIGGER_LEFT)
+	await pull(JOY_AXIS_TRIGGER_LEFT)
+	check(focused() == "Reset gameplay", "LT back, and round: %s" % focused())
+	await press(JOY_BUTTON_RIGHT_SHOULDER)
+	check(main.menu._tab == 1 and focused() == "Fullscreen", "RB goes to the next tab: %s" % focused())
 	await save("r_display")
 	await press(JOY_BUTTON_LEFT_SHOULDER)
 	await press(JOY_BUTTON_LEFT_SHOULDER)
@@ -721,7 +787,7 @@ func _presets() -> void:
 	for id: String in ["elite dangerous", "star citizen"]:
 		c.use_preset(id, true)
 		c.use_preset(id, false)
-		main.menu.start_practice.emit("relay")
+		main.menu.start_practice.emit("relay", true)
 		await frames(3)
 		main.session.running = true
 		var elite := id == Controls.ELITE

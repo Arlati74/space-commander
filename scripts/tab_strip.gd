@@ -1,32 +1,42 @@
 class_name TabStrip
-extends Button
-## The names of the tabs along the top of a page. Left and right change the tab
-## while the strip has the highlight; the shoulder buttons do it from anywhere.
+extends Control
+## Choices in a row, with the two buttons that switch them at its ends: the bumpers for
+## the tabs along the top of a page, the triggers for a second row below. They work from
+## anywhere on the page, so the highlight never comes here. The mouse can click them.
 
 signal picked(tab: int)
 
-const TALL := 34
-const APART := 46.0
 const PILL := 72.0 ## room for the button names at both ends
+const PAD := [["btn:9", "btn:10"], ["axis:4+", "axis:5+"]]
+const KEYS := [["Q", "E"], ["Z", "X"]]
 
 var tab := 0
-var _names: Array[String]
+var _names: Array
 var _controls: Controls
+var _second := false
+var _tall := 34
+var _apart := 46.0
 var _hover := -1
-var _pushed := false
 
 
-func _init(names: Array[String], start: int, controls: Controls) -> void:
+func _init(names: Array, start: int, controls: Controls, second := false) -> void:
 	_names = names
-	size = _get_minimum_size()
 	tab = start
 	_controls = controls
+	_second = second
+	if second:
+		_tall = 28
+		_apart = 34.0
+	size = Vector2(_place(_names.size() - 1).end.x + PILL, 56)
 	controls.device_changed.connect(queue_redraw)
-	for state: String in ["normal", "hover", "focus", "pressed", "disabled"]:
-		add_theme_stylebox_override(state, StyleBoxEmpty.new())
 	mouse_exited.connect(func() -> void:
 		_hover = -1
 		queue_redraw())
+
+
+## What the two buttons are called on the device in use.
+static func sides(controls: Controls, second := false) -> Array:
+	return PAD[int(second)].map(controls.describe) if controls.using_pad else KEYS[int(second)]
 
 
 func _gui_input(event: InputEvent) -> void:
@@ -41,61 +51,42 @@ func _gui_input(event: InputEvent) -> void:
 		elif _at(event.position.x) >= 0:
 			picked.emit(_at(event.position.x))
 		accept_event()
-	elif event is InputEventJoypadMotion:
-		if event.axis == JOY_AXIS_LEFT_X:
-			var push := absf(event.axis_value) > 0.6
-			if push and not _pushed:
-				picked.emit(posmod(tab + (1 if event.axis_value > 0.0 else -1), _names.size()))
-			if push or absf(event.axis_value) < 0.3:
-				_pushed = push
-			accept_event()
-	else:
-		for way: int in [-1, 1]:
-			if event.is_action_pressed("ui_left" if way < 0 else "ui_right"):
-				picked.emit(posmod(tab + way, _names.size()))
-				accept_event()
 
 
-## A held stick that opened this tab must not move on to the next one.
-func already_pushed() -> void:
-	_pushed = true
+## Makes the names stand closer until the strip is at most this wide.
+func squeeze(wide: float) -> TabStrip:
+	while size.x > wide and _apart > 14.0:
+		_apart -= 2.0
+		size.x = _place(_names.size() - 1).end.x + PILL
+	return self
 
 
 ## Where a tab's name stands.
 func _place(i: int) -> Rect2:
 	var x := PILL
 	for n in i:
-		x += _wide(n) + APART
-	return Rect2(x, 0, _wide(i), size.y)
+		x += _wide(n) + _apart
+	return Rect2(x, 0, _wide(i), 56)
 
 
 func _wide(i: int) -> float:
-	return Look.BOLD.get_string_size(_names[i], HORIZONTAL_ALIGNMENT_LEFT, -1, TALL).x
-
-
-func spot() -> Rect2:
-	return _place(tab).grow_individual(16, 0, 16, 0)
+	return Look.BOLD.get_string_size(_names[i], HORIZONTAL_ALIGNMENT_LEFT, -1, _tall).x
 
 
 func _at(x: float) -> int:
 	for i in _names.size():
-		if _place(i).grow_individual(APART * 0.5, 0, APART * 0.5, 0).has_point(Vector2(x, 1)):
+		if _place(i).grow_individual(_apart * 0.5, 0, _apart * 0.5, 0).has_point(Vector2(x, 1)):
 			return i
 	return -1
-
-
-func _get_minimum_size() -> Vector2:
-	return Vector2(_place(_names.size() - 1).end.x + PILL, 56)
 
 
 func _draw() -> void:
 	for i in _names.size():
 		var chosen := i == tab
-		var on := chosen and has_focus()
 		var place := _place(i)
-		Look.write(self, _names[i], place, TALL, Look.INK if on else Look.TEXT if chosen or i == _hover else Look.MUTE, Look.BOLD if chosen else Look.BODY, 1)
-		if chosen and not on:
+		Look.write(self, _names[i], place, _tall, Look.TEXT if chosen or i == _hover else Look.MUTE, Look.BOLD if chosen else Look.BODY, 1)
+		if chosen:
 			draw_style_box(Look.plate(Look.TEXT, 2), Rect2(place.position.x, size.y - 5, place.size.x, 5))
 	for side in 2:
-		var text: String = _controls.describe(["btn:9", "btn:10"][side]) if _controls.using_pad else ["Q", "E"][side]
-		HintBar.key(self, text, Vector2(0.0 if side == 0 else size.x - 52, size.y * 0.5))
+		var text: String = sides(_controls, _second)[side]
+		HintBar.key(self, text, Vector2(0.0 if side == 0 else size.x - HintBar.width(text), size.y * 0.5))

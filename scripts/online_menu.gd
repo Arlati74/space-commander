@@ -9,9 +9,7 @@ const MATCH_WINS: Array[int] = [1, 2, 3, 4, 5, 7]
 
 var net: Net
 var _joining := {} ## name of the lobby being entered, and its address and port, or its code
-var _last_row := "" ## in the lobby: the setting last highlighted, and the button below
-var _last_button := ""
-var _last_card := ""
+var _left_at := {} ## in the lobby: area -> what was highlighted there last
 var _chosen := 0 ## the player whose card was pressed
 var _back_to := "" ## what gets the highlight when the lobby is next shown
 var _copied := "" ## the code last put on the clipboard
@@ -68,6 +66,10 @@ func show_play() -> void:
 
 
 func choose_ship(_purpose: String) -> void:
+	pass
+
+
+func _play_page(_mode: String, _id: String, _again_too: Callable, _note: String) -> void:
 	pass
 
 
@@ -154,10 +156,9 @@ func show_name(next: Callable) -> void:
 
 func show_lobbies(problem := "") -> void:
 	var had := _focused_key() if page == "lobbies" else ""
-	_open("lobbies", show_lobbies.bind(problem), func() -> void: show_play(), "left")
+	_play_page("online", "lobbies", show_lobbies.bind(problem), "Open lobbies and those on your network show up here" if Internet.available() else "Lobbies on your network show up here")
 	net.search(true)
-	_heading("Multiplayer", "Open lobbies, and those on your local network, show up here. Others need a code" if Internet.available() else "Lobbies on your local network show up here by themselves")
-	const TOP := 230.0
+	const TOP := 240.0
 	var left: Array[Button] = [_keyed(_main_button("Create lobby", Vector2(M, TOP), Vector2(420, 100), create_lobby, 44), "create")]
 	var others := [["Join with code", "code", _ask_code]] if Internet.available() else []
 	others.append(["Join by address", "address", _ask_address])
@@ -194,7 +195,9 @@ func show_lobbies(problem := "") -> void:
 			b.focus_neighbor_right = right[0].get_path()
 		for b in right:
 			b.focus_neighbor_left = left[0].get_path()
-	_footer([["accept", "Select"], ["back", "Back"]])
+	if Internet.available():
+		_shortcuts.x = _ask_code
+	_footer([["accept", "Select"]] + ([["x", "Join with code"]] if Internet.available() else []) + [["back", "Back"]])
 	var again := _find_key(had)
 	_focus(again if again else left[0])
 
@@ -207,9 +210,7 @@ static func mode_name(l: Dictionary) -> String:
 
 func create_lobby() -> void:
 	net.search(false)
-	_last_row = ""
-	_last_button = ""
-	_last_card = ""
+	_left_at.clear()
 	if net.host(settings.player()):
 		show_lobby()
 	else:
@@ -335,11 +336,13 @@ func show_lobby() -> void:
 			start.focus_mode = FOCUS_NONE
 		else:
 			actions.append(start)
+			_shortcuts.menu = net.start_match
 	else:
 		_lines("The match is on" if l.playing else "Waiting for the host to start", inner.position + Vector2(x - inner.position.x + 4, tall * 0.5 - 18), 336, 26, Look.MUTE)
-	var choices := [["Change ship", "ship", func() -> void:
+	_shortcuts.y = func() -> void:
 		net.update_me(settings.player(), true)
-		choose_ship("lobby")]]
+		choose_ship("lobby")
+	var choices := [["Change ship", "ship", _shortcuts.y]]
 	if not solo and not together and not net.watching():
 		choices.append(["Switch team", "switch", net.switch_team])
 	if not l.playing:
@@ -351,9 +354,16 @@ func show_lobby() -> void:
 		actions.append(b)
 		y += row_tall + 8
 	_join_groups(options, players, watchers, actions)
-	var hints := [["accept", "Change" if options else "Select"], ["tab", "Settings, players, start" if options else "Players, buttons"]]
-	if l.get("code") is String and l.code != "":
-		hints.append(["copy", "Copy the code"])
+	var hints := [["accept", "Select"], ["tab", "Move across"]]
+	if options:
+		var mode: OptionRow = options[0]
+		mode.keys = TabStrip.sides.bind(controls, true)
+		_triggers = mode.step
+	if _shortcuts.has("menu"):
+		hints.append(["menu", "Start"])
+	hints.append(["y", "Change ship"])
+	if _shortcuts.has("x"):
+		hints.append(["x", "Copy the code"])
 	_footer(hints + [["back", "Leave"]])
 	var again := _find_key(had if had else _back_to)
 	_back_to = ""
@@ -415,7 +425,7 @@ func _show_code(l: Dictionary, hosting: bool) -> void:
 		_say(shown, Vector2(W - M, y + 24), 76 if code else 40, Look.TEXT, Look.HEAD, 2)
 		y = 144
 		if code:
-			_shortcuts.copy = _copy_code.bind(code)
+			_shortcuts.x = _copy_code.bind(code)
 	if hosting:
 		_say("On your network:  %s%s" % [Net.address(), "" if l.port == Net.GAME_PORTS[0] else ":%d" % l.port], Vector2(W - M, y), 26, Look.MUTE, Look.BODY, 2)
 
@@ -579,39 +589,43 @@ func _count_rows() -> int:
 	return _frame.get_children().filter(func(n: Node) -> bool: return n.has_meta("row")).size()
 
 
-## Settings, players and buttons. Up and down lead from one to the next, and the shoulder
-## buttons jump between them, each time back to where that group was left.
+## The page is a few areas next to and above each other: two columns of settings, the
+## buttons, and the players. The bumpers go across them, each time back to where that area was
+## left. Up and down stay in a column, and lead to the players from its ends.
 func _join_groups(options: Array[Button], players: Array[Button], watchers: Array[Button], actions: Array[Button]) -> void:
-	for pair: Array in [[options, "_last_row"], [players + watchers, "_last_card"], [actions, "_last_button"]]:
-		for b: Button in pair[0]:
-			b.focus_entered.connect(func() -> void: set(pair[1], b.get_meta("key")))
+	var people: Array[Button] = players + watchers
+	var columns: Array = [options.slice(0, 4), options.slice(4), actions].filter(func(c: Array) -> bool: return not c.is_empty())
+	var areas := columns + ([people] if people else [])
+	for i in areas.size():
+		for b: Button in areas[i]:
+			b.focus_entered.connect(func() -> void: _left_at[i] = b.get_meta("key"))
 	_chain_across(players)
 	_chain_across(watchers)
-	_chain(options + actions) # the settings come first, then the buttons, and round again
-	var first: Button = options[0] if options else actions[0]
-	var last: Button = actions[-1]
+	for column: Array in columns:
+		var buttons: Array[Button] = []
+		buttons.assign(column)
+		_chain(buttons)
+		if people:
+			buttons[0].focus_neighbor_top = people[0].get_path()
+			buttons[-1].focus_neighbor_bottom = people[-1].get_path()
 	for b in actions:
 		b.focus_neighbor_left = (options[mini(4, options.size() - 1)] if options else players[-1] if players else b).get_path()
 		b.focus_neighbor_right = b.get_path()
+	var first: Button = columns[0][0]
 	for b in players:
 		b.focus_neighbor_bottom = first.get_path()
-		b.focus_neighbor_top = (watchers[0] if watchers else last).get_path()
+		b.focus_neighbor_top = (watchers[0] if watchers else actions[-1]).get_path()
 	for b in watchers:
 		b.focus_neighbor_bottom = (players[0] if players else first).get_path()
-		b.focus_neighbor_top = last.get_path()
-	var over: Button = players[0] if players else watchers[0] if watchers else null
-	if over:
-		first.focus_neighbor_top = over.get_path()
-		last.focus_neighbor_bottom = (watchers[0] if watchers else over).get_path()
-	var groups := [[options, "_last_row"], [players + watchers, "_last_card"], [actions, "_last_button"]].filter(func(g: Array) -> bool: return not g[0].is_empty())
+		b.focus_neighbor_top = actions[-1].get_path()
 	_shoulders = func(way: int) -> void:
 		var now := 0
-		for i in groups.size():
-			if get_viewport().gui_get_focus_owner() in groups[i][0]:
+		for i in areas.size():
+			if get_viewport().gui_get_focus_owner() in areas[i]:
 				now = i
-		var goal: Array = groups[posmod(now + way, groups.size())]
-		var kept := _find_key(get(goal[1]))
-		(kept if kept in goal[0] else goal[0][0]).grab_focus()
+		now = posmod(now + way, areas.size())
+		var kept := _find_key(_left_at.get(now, ""))
+		(kept if kept in areas[now] else areas[now][0]).grab_focus()
 
 
 static func _place_title(l: Dictionary) -> String:

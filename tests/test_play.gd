@@ -126,7 +126,10 @@ func _run() -> void:
 		click.pressed = down
 		Input.parse_input_event(click)
 		await frames(2)
-	check(main.session.running and main.hud.visible and main.world.arena.map == "relay", "choosing a map starts the duel: %s" % main.world.arena.map)
+	check(main.menu.page == "pick", "choosing a map asks whether the pilot is ready: %s" % main.menu.page)
+	await save("g_ready")
+	await tap(KEY_ENTER)
+	check(main.session.running and main.hud.visible and main.world.arena.map == "relay", "Enter starts the duel: %s" % main.world.arena.map)
 	if not main.session.running:
 		quit(1)
 		return
@@ -166,7 +169,9 @@ func _run() -> void:
 			if main.session.running:
 				main.session._physics_process(1.0 / 60.0)
 		await process_frame
-		if not main.session.running:
+		if main.menu.page == "pick":
+			await tap(KEY_R)
+		if not main.session.running or main.session.resting:
 			continue
 		var duel: Duel = main.session.duel
 		var gap: float = duel.fighters[0].flight.position.distance_to(duel.fighters[1].flight.position)
@@ -185,10 +190,12 @@ func _run() -> void:
 	check(main.menu.page == "results", "the match ends on the results page: %s" % [main.session.duel.score])
 	await save("m_results")
 	await tap(KEY_ENTER)
+	check(main.menu.page == "pick" and not main.session.running and main.stage.visible, "Rematch asks for the ship again")
+	await tap(KEY_ENTER)
 	check(main.session.running and main.world.arena.map == "relay" and main.session.duel.score == ([0, 0] as Array[int]), "Rematch starts over")
 	main._leave()
 	main.settings.ship = "skua"
-	main.menu.start_practice.emit("wreck")
+	main.menu.start_practice.emit("wreck", true)
 	await ticks(10)
 	main.session.duel.fighters[0].flight.velocity = Vector3(0, 0, -120)
 	await ticks(30)

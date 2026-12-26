@@ -1,13 +1,12 @@
 class_name Palette
 extends Button
 ## All colours a ship can have, in rows, to pick one for the part of the ship that is
-## being painted. The tall one at the start is the decal's own.
+## being painted. The first is the decal's own.
 
 signal picked
 
-const ACROSS := 17
-const OWN := 46.0
-const GAP := 6.0
+const ACROSS := 7
+const GAP := 8.0
 
 var part := 0:
 	set(value):
@@ -29,7 +28,7 @@ func now() -> int:
 
 
 func _cell() -> Vector2:
-	return Vector2((size.x - OWN - GAP) / ACROSS, size.y / ceilf(Paint.PALETTE.size() / float(ACROSS)))
+	return size / Vector2(ACROSS, ceilf((Paint.PALETTE.size() + 1) / float(ACROSS)))
 
 
 func spot() -> Rect2:
@@ -37,10 +36,8 @@ func spot() -> Rect2:
 
 
 func _place(n: int) -> Rect2:
-	if n == 0:
-		return Rect2(0, 0, OWN - GAP, size.y - GAP)
 	var cell := _cell()
-	return Rect2(OWN + GAP + ((n - 1) % ACROSS) * cell.x, ((n - 1) / ACROSS) * cell.y, cell.x - GAP, cell.y - GAP)
+	return Rect2((n % ACROSS) * cell.x, (n / ACROSS) * cell.y, cell.x - GAP, cell.y - GAP)
 
 
 func _gui_input(event: InputEvent) -> void:
@@ -80,7 +77,7 @@ func _move(way: Vector2i) -> bool:
 		_choose(posmod(n + way.x, count + 1))
 		return true
 	var next := n + way.y * ACROSS
-	if n == 0 or next < 1 or next > count:
+	if next < 0 or next > count:
 		return false
 	_choose(next)
 	return true
@@ -102,4 +99,4 @@ func _draw() -> void:
 			draw_style_box(Look.plate(Look.INK, 5), r.grow(1))
 		draw_style_box(Look.plate(color, 3, Color(1, 1, 1, 0.18), 1), r)
 		if n == 0:
-			Look.write(self, "A", r, 22, Color.WHITE if color.get_luminance() < 0.5 else Look.INK, Look.BOLD, 1)
+			Look.write(self, "Original", r, 18, Color.WHITE if color.get_luminance() < 0.5 else Look.INK, Look.BOLD, 1)

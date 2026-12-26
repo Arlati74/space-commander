@@ -5,9 +5,9 @@ extends Control
 
 signal clicked(id: String)
 
-const PAD := {"accept": ["btn:0"], "back": ["btn:1"], "tab": ["btn:9", "btn:10"], "erase": ["btn:2"], "done": ["btn:6"], "copy": ["btn:2"], "quick": ["btn:3"]}
-const KEYS := {"accept": "ENTER", "back": "ESC", "tab": "Q / E", "copy": "C", "quick": "F"}
-const LIVE := ["back", "copy", "quick"]
+const PAD := {"accept": ["btn:0"], "back": ["btn:1"], "tab": ["btn:9", "btn:10"], "erase": ["btn:2"], "done": ["btn:6"], "part": ["axis:4+", "axis:5+"], "x": ["btn:2"], "y": ["btn:3"], "menu": ["btn:6"]}
+const KEYS := {"accept": "ENTER", "back": "ESC", "tab": "Q / E", "part": "Z / X", "x": "C", "y": "F", "menu": "R"}
+const LIVE := ["back", "x", "y", "menu"]
 const TALL := 40.0
 
 var _controls: Controls
@@ -62,9 +62,12 @@ func _draw() -> void:
 
 
 ## One button of the controller or keyboard, from `at` to the right. Returns its width.
-static func key(on: CanvasItem, text: String, at: Vector2, lit := false) -> float:
-	var wide := maxf(Look.BOLD.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, 21).x + 24, TALL)
-	var place := Rect2(at.x, at.y - TALL * 0.5, wide, TALL)
-	on.draw_style_box(Look.plate(Color(1, 1, 1, 0.4 if lit else 0.13), 20, Color(1, 1, 1, 0.5), 2), place)
-	Look.write(on, text, place, 21, Look.TEXT, Look.BOLD, 1)
-	return wide
+static func key(on: CanvasItem, text: String, at: Vector2, lit := false, color := Look.TEXT) -> float:
+	var place := Rect2(at.x, at.y - TALL * 0.5, width(text), TALL)
+	on.draw_style_box(Look.plate(Color(color, 0.4 if lit else 0.13), 20, Color(color, 0.5), 2), place)
+	Look.write(on, text, place, 21, color, Look.BOLD, 1)
+	return place.size.x
+
+
+static func width(text: String) -> float:
+	return maxf(Look.BOLD.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, 21).x + 24, TALL)

@@ -19,9 +19,11 @@ var _cursor := Panel.new() ## the highlight, which glides from button to button
 var _frame := Control.new()
 var _again: Callable ## draws the page again
 var _back: Callable
-var _shortcuts := {} ## name -> what it does, see SHORTCUTS
+var _shortcuts := {} ## "x", "y" or "menu", the buttons of the controller -> what it does here
 var _quiet := true
-var _shoulders: Callable ## takes -1 or 1 from the shoulder buttons, or Q and E
+var _shoulders: Callable ## takes -1 or 1 from the bumpers, or Q and E: the first choice of a page, along its top
+var _triggers: Callable ## the same from the triggers, or Z and X: the second choice
+var _squeezed := [false, false] ## the triggers, so that each pull counts once
 var _came_from := "" ## the page before this one
 var _used := {} ## page -> number of the button last pressed there
 var _by_mouse := false ## the highlight is being moved by the mouse right now
@@ -32,7 +34,7 @@ var _shown := 1.0 ## how far a new page has come in
 var _pressed := 0.0
 var _jump := true ## the highlight appears in place instead of gliding there
 
-const SHORTCUTS := {"quick": [JOY_BUTTON_Y, KEY_F], "copy": [JOY_BUTTON_X, KEY_C]}
+const SHORTCUTS := {"x": [JOY_BUTTON_X, KEY_C], "y": [JOY_BUTTON_Y, KEY_F], "menu": [JOY_BUTTON_START, KEY_R]}
 
 
 func _init(game_settings: GameSettings, sound: Sounds, game_controls: Controls) -> void:
@@ -99,6 +101,13 @@ func _input(event: InputEvent) -> void:
 	OptionRow.notice(event)
 	if event is InputEventMouseMotion and event.screen_relative != Vector2.ZERO:
 		_moved_at = Engine.get_process_frames()
+	if event is InputEventJoypadMotion and event.axis in [JOY_AXIS_TRIGGER_LEFT, JOY_AXIS_TRIGGER_RIGHT]:
+		var side := 0 if event.axis == JOY_AXIS_TRIGGER_LEFT else 1
+		var before: bool = _squeezed[side]
+		_squeezed[side] = event.axis_value > (0.3 if before else 0.6)
+		# One still held from the flight does nothing until it is pulled again
+		if _squeezed[side] and not before and visible and controls.capturing == "" and _triggers.is_valid():
+			_triggers.call(-1 if side == 0 else 1)
 
 
 func _process(dt: float) -> void:
@@ -132,9 +141,9 @@ func _repeat(dt: float) -> void:
 		return
 	_wait = 0.07
 	if way in ["ui_left", "ui_right"]:
-		if at is TabStrip or at is OptionRow and not at.rapid:
+		if at is OptionRow and not at.rapid:
 			return
-	else: # stop at the ends instead of going round
+	elif not at is NumberRow: # stop at the ends instead of going round
 		var next := at.find_valid_focus_neighbor(SIDE_BOTTOM if way == "ui_down" else SIDE_TOP)
 		if next == null or (next.global_position.y > at.global_position.y) != (way == "ui_down"):
 			return
@@ -191,6 +200,7 @@ func _open(id: String, again: Callable, back := Callable(), behind := "top") -> 
 	page = id
 	_again = again
 	_shoulders = Callable()
+	_triggers = Callable()
 	_shortcuts = {}
 	visible = true
 	_quiet = true
@@ -285,8 +295,31 @@ func _heading(title: String, note := "") -> void:
 		_say(note, Vector2(M + 2, 144), 28, Look.MUTE)
 
 
+## The choices along the top of a page, which the bumpers switch from anywhere; or, with
+## `second`, a smaller row of them for the triggers. The highlight never has to go there.
+func _tabs(names: Array, now: int, at: Vector2, go: Callable, second := false) -> TabStrip:
+	var strip := TabStrip.new(names, now, controls, second)
+	var step := func(way: int) -> void:
+		sounds.play("ui_move")
+		go.call(posmod(now + way, names.size()))
+	strip.picked.connect(func(to: int) -> void:
+		if to != now:
+			sounds.play("ui_move")
+			go.call(to), CONNECT_DEFERRED)
+	if second:
+		_triggers = step
+	else:
+		_shoulders = step
+	_put(strip, at)
+	return strip
+
+
 ## Hints along the bottom, naming the buttons of the device in use.
 func _footer(items: Array) -> void:
+	_put(_hints(items), Vector2(M, H - 84))
+
+
+func _hints(items: Array) -> HintBar:
 	var bar := HintBar.new(controls, items)
 	bar.clicked.connect(func(id: String) -> void:
 		if controls.capturing != "":
@@ -297,7 +330,7 @@ func _footer(items: Array) -> void:
 		elif _shortcuts.has(id):
 			sounds.play("ui_accept")
 			_shortcuts[id].call())
-	_put(bar, Vector2(M, H - 84))
+	return bar
 
 
 func _button(text: String, at: Vector2, extent: Vector2, action: Callable, tall := 28, plain := Look.PLATE, font: Font = Look.BOLD) -> Button:

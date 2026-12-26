@@ -5,6 +5,7 @@ extends ScrollContainer
 const GAP := 64.0
 
 var rows: Array[Button] = []
+var _starts: Array[int] = [] ## the first row below each heading
 var _inside := Control.new()
 var _end := 0.0
 var _slide: Tween
@@ -26,11 +27,13 @@ func _init(extent: Vector2) -> void:
 
 
 func heading(text: String) -> void:
+	_starts.append(rows.size())
 	_end += 0.0 if _end == 0.0 else 18.0
 	_add(Look.label(text, 30, Look.TEXT, Look.BOLD), 48.0)
 
 
 func gap() -> void:
+	_starts.append(rows.size())
 	_end += 20.0
 
 
@@ -39,6 +42,15 @@ func add_row(row: Button) -> void:
 	row.custom_minimum_size = row.size
 	rows.append(row)
 	_add(row, GAP)
+
+
+## The row to go to from another one, for the next or the last part of the list.
+func jump(from: int, way: int) -> int:
+	var part := 0
+	for i in _starts.size():
+		if _starts[i] <= from:
+			part = i
+	return _starts[posmod(part + way, _starts.size())]
 
 
 ## Brings a row into view, with a bit of what comes before and after it.

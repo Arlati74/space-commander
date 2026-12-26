@@ -37,8 +37,8 @@ func _run() -> void:
 
 	# Getting there with a controller
 	await goto("size")
-	await pad(JOY_BUTTON_RIGHT_SHOULDER)
-	check(at() == "player 1", "RB goes from the settings to the players: %s" % at())
+	await pad(JOY_BUTTON_LEFT_SHOULDER)
+	check(at() == "player 1", "LB goes round from the settings to the players: %s" % at())
 	await pad(JOY_BUTTON_DPAD_RIGHT)
 	check(at() == "player %d" % rex.my_id, "right is the other team: %s" % at())
 	await pad(JOY_BUTTON_DPAD_UP)
@@ -49,8 +49,8 @@ func _run() -> void:
 	check(at() == "mode", "and then the settings: %s" % at())
 	await pad(JOY_BUTTON_DPAD_UP)
 	check(at().begins_with("player"), "up goes back to the players: %s" % at())
-	await pad(JOY_BUTTON_RIGHT_SHOULDER)
-	check(at() == "start", "RB goes on to the buttons: %s" % at())
+	await pad(JOY_BUTTON_LEFT_SHOULDER)
+	check(at() == "start", "LB goes to the buttons: %s" % at())
 	await pad(JOY_BUTTON_LEFT_SHOULDER)
 	await pad(JOY_BUTTON_LEFT_SHOULDER)
 	check(at() == "mode", "LB twice to the settings: %s" % at())

@@ -4,7 +4,7 @@ extends OnlineMenu
 
 signal settings_changed
 
-const TABS: Array[String] = ["Gameplay", "Display and sound", "Controller", "Keyboard and mouse"]
+const TABS := ["Gameplay", "Display and sound", "Controller", "Keyboard and mouse"]
 const GROUPS := [ ## the bindings in the order they are listed
 	["Weapons and flight", ["fire", "target", "boost", "brake", "couple", "limit_up", "limit_down"]],
 	["Move", ["forward", "back", "left", "right", "up", "down"]],
@@ -33,20 +33,16 @@ var _about: Label
 
 
 ## `stay` is the title of the row to start on.
-func show_settings(back: Callable, tab := 0, stay := "", on_tabs := false) -> void:
+func show_settings(back: Callable, tab := 0, stay := "") -> void:
 	_open("settings", func() -> void: show_settings(back, _tab, _on_row()), func() -> void: settings.save_file(); back.call(), "dim" if over_match.call() else "top")
 	_tab = tab
 	_say("Settings", Vector2(M, 22), 88, Look.TEXT, Look.HEAD)
-	var strip := TabStrip.new(TABS, tab, controls)
-	_wire(strip)
-	_put(strip, Vector2(M, 134))
-	var go := func(to: int, from_strip: bool) -> void:
-		if to != _tab:
-			settings.save_file()
-			sounds.play("ui_move")
-			show_settings(back, to, "", from_strip)
-	strip.picked.connect(func(to: int) -> void: go.call_deferred(to, true))
-	_shoulders = func(way: int) -> void: go.call(posmod(_tab + way, TABS.size()), false)
+	_tabs(TABS, tab, Vector2(M, 134), func(to: int) -> void:
+		settings.save_file()
+		show_settings(back, to))
+	_triggers = func(way: int) -> void: # to the first row of another part of the list
+		var at := _list.rows.find(get_viewport().gui_get_focus_owner())
+		_list.rows[_list.jump(at, way)].grab_focus()
 	const TOP := 230.0
 	var wide := minf((W - 2 * M) * 0.62, 1200.0)
 	var tall := H - TOP - 130
@@ -62,18 +58,14 @@ func show_settings(back: Callable, tab := 0, stay := "", on_tabs := false) -> vo
 		1: _display()
 		2: _controller()
 		3: _keyboard()
-	var stops: Array[Button] = [strip]
-	stops.append_array(_list.rows)
-	_chain(stops)
-	_footer([["accept", "Change"], ["tab", "Next tab"], ["back", "Back"]])
+	_chain(_list.rows)
+	_footer([["accept", "Change"], ["part", "Next section"], ["back", "Back"]])
 	var first := _list.rows[0]
 	for row in _list.rows:
 		if stay != "" and row.get_meta("title") == stay:
 			first = row
 	_describe(first)
-	if on_tabs:
-		strip.already_pushed()
-	_focus(strip if on_tabs else first)
+	_focus(first)
 
 
 func _on_row() -> String:

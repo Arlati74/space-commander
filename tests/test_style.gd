@@ -59,7 +59,7 @@ func _run() -> void:
 	check(again.realistic, "the choice is kept")
 	main.menu.open_hangar("title")
 	await save("style_ships")
-	main.menu.start_practice.emit("highland")
+	main.menu.start_practice.emit("highland", true)
 	var session: Session = main.session
 	check(main.world.view is RealSurfaceView and session.land.spacing == 12.0, "low flying uses the realistic land")
 	for n in 40:
@@ -80,7 +80,7 @@ func _run() -> void:
 			await physics_frame
 		check(session.mine().is_alive() and session.mine().flight.position.distance_to(before) < 60.0, "keeps the flight going")
 	main._leave()
-	main.menu.start_duel.emit("condor", "relay")
+	main.menu.start_duel.emit("condor", "relay", true)
 	for n in 10:
 		await physics_frame
 	check(main.world.view._solids.visible and not main.world.view._gates.visible, "a duel shows the arena")
@@ -90,7 +90,7 @@ func _run() -> void:
 			check(paint.render_priority == Material.RENDER_PRIORITY_MIN, "the sky is drawn before anything that glows")
 	await save("style_duel")
 	main._leave()
-	main.menu.start_practice.emit("yard")
+	main.menu.start_practice.emit("yard", true)
 	main._pause()
 	main.menu.show_settings(main.menu.show_title)
 	row("Graphics style")._step(1)

@@ -16,10 +16,6 @@ func show_ship(id: String) -> void:
 	queue_redraw()
 
 
-func step(way: int) -> void:
-	_step(way)
-
-
 func _step(way: int) -> void:
 	_settings.step_skin(ship, way)
 	super(way)

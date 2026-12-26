@@ -76,13 +76,13 @@ func _run() -> void:
 	main.settings.realistic = false
 	main._apply_settings()
 
-	main.menu.start_practice.emit("relay")
+	main.menu.start_practice.emit("relay", true)
 	check(await sees("FREE FLIGHT: " + Maps.title("relay")), "free flight: " + nova())
 	main._leave()
-	main.menu.start_practice.emit("frost")
+	main.menu.start_practice.emit("frost", true)
 	check(await sees("LOW FLYING: " + Planets.title("frost")), "low flying: " + nova())
 	main._leave()
-	main.menu.start_duel.emit("skua", "titan")
+	main.menu.start_duel.emit("skua", "titan", true)
 	check(await sees("DUEL VS AI: " + Maps.title("titan")), "a duel: " + nova())
 	check(not JSON.parse_string(main.online._said).looking, "the list is not sent during a flight")
 	main._leave()

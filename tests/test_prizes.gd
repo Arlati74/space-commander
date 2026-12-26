@@ -57,6 +57,7 @@ func _run() -> void:
 	check(settings.skins.skua == "arctic", "other pages pass over locked skins: %s" % settings.skins.skua)
 	settings.step_skin("skua", -1)
 	check(settings.skins.skua == "plain", "backwards too: %s" % settings.skins.skua)
+	main.menu._area = 0
 	main.menu.show_paint()
 	await frames(3)
 	main.menu._find_key("decal gridrunner").grab_focus()

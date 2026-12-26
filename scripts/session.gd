@@ -140,6 +140,7 @@ func begin(ship: String, guns: Array[String], foe_ship := "", skill := "", map :
 		everyone[0].retune(Surface.tuned(ship))
 	var match_up := Duel.new(world.arena, everyone, randi(), foe_ship == "")
 	match_up.wreck_speed = Surface.CRASH if land else 0.0
+	match_up.breaks = foe_ship != ""
 	_start(match_up, 0, scene)
 	if land and not scene:
 		_hud.toast(Planets.title(land.planet), Ui.WHITE, 3.0)
@@ -589,6 +590,14 @@ func _step_race(dt: float) -> void:
 		_stay_near_zero(mine().flight.position)
 	elif watching >= 0 and not filming():
 		_stay_near_zero(duel.fighters[watching].flight.position)
+
+
+## Alone, the next round begins when the pilot is ready for it.
+func next_round() -> void:
+	if online or not resting:
+		return
+	_refit([settings.player()])
+	duel.resume()
 
 
 ## Host: before anyone hears that the round is over for good, or that the next begins.

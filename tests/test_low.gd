@@ -54,6 +54,8 @@ func _run() -> void:
 	seed(4) # always the same land
 	main.get_viewport().gui_get_focus_owner().pressed.emit()
 	await process_frame
+	press("Ready")
+	await process_frame
 	var session: Session = main.session
 	check(session.running and session.land != null, "choosing one starts the flight")
 	var land := session.land
@@ -161,7 +163,7 @@ func _run() -> void:
 	press("Main menu")
 	await process_frame
 	check(main.menu.page == "title" and session.land == null and main.world.view is SpaceView, "and the menu brings space back")
-	main.menu.start_practice.emit("relay")
+	main.menu.start_practice.emit("relay", true)
 	for n in 20:
 		await physics_frame
 	check(session.land == null and session.mine().stats.cruise_speed < 200.0 and absf(main.camera.fov - main.settings.fov) < 0.1, "free flight in space is as before")

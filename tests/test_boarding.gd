@@ -57,7 +57,7 @@ func _run() -> void:
 	var s: Session = main.session
 
 	# A whole scene before a duel
-	main.menu.start_duel.emit("kestrel", "relay")
+	main.menu.start_duel.emit("kestrel", "relay", true)
 	await process_frame
 	check(s.boarding != null and s.running, "a duel opens with the pilot")
 	var scene := s.boarding
@@ -92,7 +92,7 @@ func _run() -> void:
 	# Skipping, over a planet, from the chase view
 	main.settings.cockpit_view = false
 	main.settings.ship = "condor"
-	main.menu.start_practice.emit("mesa")
+	main.menu.start_practice.emit("mesa", true)
 	await until(func() -> bool: return s.boarding.time > 0.8, 20)
 	await save("board_walk")
 	check(s.mine().flight.position == s.land.spawn.origin, "the ship stays put meanwhile")
@@ -107,7 +107,7 @@ func _run() -> void:
 	await save("board_after")
 
 	# Leaving in the middle
-	main.menu.start_practice.emit("moon")
+	main.menu.start_practice.emit("moon", true)
 	await until(func() -> bool: return s.boarding.time > 0.4, 20)
 	main._leave()
 	await wait(0.3)

@@ -314,19 +314,20 @@ func _menus() -> void:
 	check(menu.page == "mission", "missions are the second card under Play: %s" % menu.page)
 	var level: String = main.settings.level
 	var wingmen: int = main.settings.wingmen
-	var ship: String = main.settings.ship
-	for i in 3:
+	for i in 2:
 		await pad(JOY_BUTTON_DPAD_UP)
 		await pad(JOY_BUTTON_DPAD_RIGHT)
-	check(main.settings.ship != ship and main.settings.level != level and main.settings.wingmen != wingmen, "ship, wingmen and difficulty change with the controller")
-	await pad(JOY_BUTTON_DPAD_UP)
+	check(main.settings.level != level and main.settings.wingmen != wingmen, "wingmen and difficulty change with the controller")
 	var operation: String = main.settings.operation
-	await pad(JOY_BUTTON_DPAD_RIGHT)
-	check(menu.page == "mission" and main.settings.operation != operation, "and so does the mission itself")
-	await pad(JOY_BUTTON_DPAD_UP)
+	menu._triggers.call(1)
+	await process_frame
+	check(menu.page == "mission" and main.settings.operation != operation, "the triggers change the mission itself")
+	menu._find_key("go").grab_focus()
+	await pad(JOY_BUTTON_A)
+	check(menu.page == "pick" and menu._focused_key() == "ready", "then the pilot gets ready")
 	await pad(JOY_BUTTON_A)
 	var session: Session = main.session
-	check(session.mission != null and session.mission.pilots == main.settings.wingmen + 1 and session.mission.level == Missions.levels(main.settings.operation)[main.settings.level], "LAUNCH starts it")
+	check(session.mission != null and session.mission.pilots == main.settings.wingmen + 1 and session.mission.level == Missions.levels(main.settings.operation)[main.settings.level], "and Ready starts it")
 	check(main._activity()[0] == "mission", "others see what this pilot is doing")
 	for i in 30:
 		await physics_frame

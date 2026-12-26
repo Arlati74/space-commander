@@ -48,7 +48,8 @@ func _ready() -> void:
 	menu.squad.connect(stage.show_squad)
 	menu.settings_changed.connect(_apply_settings)
 	menu.start_duel.connect(_play)
-	menu.start_practice.connect(func(map: String) -> void: _play("", map))
+	menu.start_practice.connect(func(map: String, scene: bool) -> void: _play("", map, scene))
+	menu.next_round.connect(session.next_round)
 	menu.start_mission.connect(_fly_mission)
 	menu.resume.connect(_resume)
 	menu.restart.connect(func() -> void:
