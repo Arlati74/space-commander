@@ -1,11 +1,13 @@
 {
-  "version": "0.52.1",
-  "url": "https://raw.githubusercontent.com/Arlati74/space-commander/566b3e347037d325c0e7789079c8b44b03e12491/SpaceCommander.zip",
-  "size": 92233985,
-  "sha256": "54cbc19387da5b1a10e1ce30042a82434c4cd764f1ce58e7ce47f65daee7e7f8",
+  "version": "0.53",
+  "url": "https://raw.githubusercontent.com/Arlati74/space-commander/cc05f48b27886cbf1a5cd78af1772b3175fed90d/SpaceCommander.zip",
+  "size": 95397682,
+  "sha256": "59533cf274492481aafefacfd602a57ccad7ff4c6420da56c4c4b3964b0bb051",
   "notes": [
-    "Low Flying maps run lighter: land hidden behind rock is no longer drawn, which is a third to half of it. Nothing you can see has changed.",
-    "Space maps are lighter too: asteroids out of view cost nothing."
+    "All-new menus in a real hangar: your ship on the pad, a camera that glides from page to page, and music",
+    "One hangar for ship, guns and paint, used in every mode. Try decals on before you wear them",
+    "Quick play on the title page flies your last mode, map and ship again with one press",
+    "New lobby: friends' ships parked next to yours, with every setting in plain sight"
   ],
   "launcher": {
     "version": "2.1",
@@ -14,6 +16,13 @@
     "sha256": "2d94ed30f2aefc0408e9e2ef5821f35303fcaa150a75af0b18198dd572d160c0"
   },
   "history": [
+    {
+      "version": "0.52.1",
+      "notes": [
+        "Low Flying maps run lighter: land hidden behind rock is no longer drawn, which is a third to half of it. Nothing you can see has changed.",
+        "Space maps are lighter too: asteroids out of view cost nothing."
+      ]
+    },
     {
       "version": "0.52",
       "notes": [
@@ -233,13 +242,6 @@
         "Hold boost to turn 25% faster: pitch, yaw and roll, on every ship",
         "Boost works for turning alone too, and uses up the boost gauge",
         "To play together online, everyone needs this version"
-      ]
-    },
-    {
-      "version": "0.31",
-      "notes": [
-        "Multiplayer: 20 seconds to pick ship, guns and paint after the host starts",
-        "Everyone ready? Then the match begins right away"
       ]
     }
   ]
