@@ -619,6 +619,12 @@ func _menus() -> void:
 	await press(JOY_BUTTON_A)
 	await press(JOY_BUTTON_B)
 	check(main.menu.page == "title" and focused() == "Settings", "the title page remembers where you were: %s" % focused())
+	await press(JOY_BUTTON_DPAD_DOWN)
+	check(focused() == "Quit", "Quit is below it: %s" % focused())
+	await press(JOY_BUTTON_A)
+	check(main.menu.page == "quitting" and focused() == "Stay", "it asks first: %s" % main.menu.page)
+	await press(JOY_BUTTON_A)
+	check(main.menu.page == "title" and focused() == "Quit", "and staying goes back: %s" % focused())
 	# Rebinding
 	main.menu.show_settings(main.menu.show_title, 2)
 	find_button("Fire").grab_focus()

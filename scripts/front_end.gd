@@ -143,7 +143,7 @@ func show_title() -> void:
 	var y := roundf(H * 0.5 - 90)
 	var rows: Array[Button] = []
 	for item: Array in [["Play", 76, 112.0, show_play], ["Hangar", 54, 82.0, func() -> void: open_hangar("title")]] \
-			+ ([["Leaderboards", 54, 82.0, func() -> void: show_scores()]] if Internet.available() else []) + [["Settings", 54, 82.0, func() -> void: show_settings(show_title)]]:
+			+ ([["Leaderboards", 54, 82.0, func() -> void: show_scores()]] if Internet.available() else []) + [["Settings", 54, 82.0, func() -> void: show_settings(show_title)], ["Quit", 54, 82.0, _ask_quit]]:
 		rows.append(_button(item[0], Vector2(M - 28, y), Vector2(470, item[2]), item[3], item[1], Color.TRANSPARENT, Look.HEAD))
 		rows[-1].add_theme_stylebox_override("normal", Look.plate(Color.TRANSPARENT, 6, Color.TRANSPARENT, 0, 28))
 		y += item[2] + 6
