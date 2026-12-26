@@ -295,7 +295,7 @@ func _hand_out(most: int) -> void:
 		var job := Plating.new()
 		job.chunk = Vector2i(next.x, next.y)
 		job.step = next.z
-		job.task = WorkerThreadPool.add_task(_build.bind(job))
+		job.task = WorkerThreadPool.add_task(_build_all.bind(job))
 		_jobs.append(job)
 
 
@@ -314,6 +314,7 @@ func _finish(job: Job) -> void:
 		_pieces[job.chunk].cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if job.step == 1 else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_place_extras(job, _pieces[job.chunk])
 	_steps[job.chunk] = job.step
+	_measure(job)
 
 
 func _place_extras(job: Job, piece: MeshInstance3D) -> void:
@@ -328,6 +329,7 @@ func _place_extras(job: Job, piece: MeshInstance3D) -> void:
 		m.foot = plating.feet[motion]
 		m.node = _show(_deck_mesh(plating.moving[motion]), _ground_material, piece)
 		m.node.extra_cull_margin = 260.0
+		m.node.set_meta(&"moves", true)
 		movers.append(m)
 	if movers:
 		_movers[job.chunk] = movers
@@ -453,6 +455,62 @@ func _build(job: Job) -> void:
 		_trim(deck, job.chunk, ups, sunny, bends)
 	if job.step == 1:
 		_strew(plating, from, ups, sunny, bends, trench)
+
+
+## All of a chunk, whatever kinds of land add to it.
+func _build_all(job: Plating) -> void:
+	_build(job)
+	_box_in(job)
+
+
+## What the Skyline has to know, once all of the deck is there. Each of its triangles belongs to the block with its first corner.
+func _box_in(job: Plating) -> void:
+	const BLOCKS := Skyline.BLOCKS
+	if job.step < 4:
+		job.lows = _lows_under(job.chunk)
+	var points := job.deck.points
+	var order := job.deck.order
+	var lows := PackedVector3Array()
+	var highs := PackedVector3Array()
+	lows.resize(BLOCKS * BLOCKS)
+	highs.resize(BLOCKS * BLOCKS)
+	lows.fill(Vector3.INF)
+	highs.fill(-Vector3.INF)
+	var bend := _station.bend((job.chunk.y + 0.5) * SIDE)
+	for n in range(0, order.size(), 3):
+		var a := points[order[n]]
+		var b := points[order[n + 1]]
+		var c := points[order[n + 2]]
+		var i := clampi(floori((a.z) * BLOCKS / SIDE), 0, BLOCKS - 1) * BLOCKS + clampi(floori((a.x - bend) * BLOCKS / SIDE), 0, BLOCKS - 1)
+		lows[i] = lows[i].min(a).min(b).min(c)
+		highs[i] = highs[i].max(a).max(b).max(c)
+	for i in BLOCKS * BLOCKS:
+		job.blocks.append(AABB(lows[i], highs[i] - lows[i]) if lows[i].x < INF else AABB(points[0] if points else Vector3.ZERO, Vector3.ZERO))
+
+
+## The lowest plate in each cell of a chunk. The bends have shifted other columns of plates there.
+func _lows_under(chunk: Vector2i) -> PackedFloat32Array:
+	const N := Surface.CHUNK
+	var bends := PackedFloat32Array()
+	for z in N + 1:
+		bends.append(_station.bend(chunk.y * SIDE + z * Surface.CELL))
+	var plates := {}
+	var out := PackedFloat32Array()
+	for z in N:
+		var first := floori(-maxf(bends[z], bends[z + 1]) / Surface.CELL)
+		var last := floori(-minf(bends[z], bends[z + 1]) / Surface.CELL) + 1
+		var row := PackedFloat32Array()
+		for column in range(first, N + last):
+			var aside := floori(column / float(N))
+			if not plates.has(aside):
+				plates[aside] = _station.plate(chunk + Vector2i(aside, 0))
+			row.append(plates[aside][z * N + column - aside * N])
+		for x in N:
+			var least := INF
+			for k in last - first + 1:
+				least = minf(least, row[x + k])
+			out.append(least)
+	return out
 
 
 ## For looks that find out in the shader where the sun gets to.

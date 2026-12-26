@@ -409,6 +409,14 @@ func _port_mesh() -> ArrayMesh:
 
 # Chunks -------------------------------------------------------------------------------------------------
 
+func _measure(_job: Job) -> void:
+	pass
+
+
+func _leave_out_hidden(_eye: Vector3, _velocity: Vector3) -> void:
+	pass
+
+
 func _place_extras(job: Job, piece: MeshInstance3D) -> void:
 	super(job, piece)
 	piece.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
@@ -418,6 +426,11 @@ func _place_extras(job: Job, piece: MeshInstance3D) -> void:
 
 
 # On other threads: nothing here may touch nodes ------------------------------------------------------
+
+## Its streets are open on all sides: finding out what is hidden here costs more than it saves.
+func _box_in(_job: Plating) -> void:
+	pass
+
 
 func _build(job: Job) -> void:
 	var plating := job as Plating

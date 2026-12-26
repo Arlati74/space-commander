@@ -30,6 +30,8 @@ class Job extends Shape:
 	var water := Shape.new()
 	var falls := Shape.new() ## curtains of falling water
 	var far := false ## too far off to see small things move
+	var lows: PackedFloat32Array ## the lowest ground in each cell, for the Skyline. None from far off
+	var blocks: Array[AABB] = [] ## and boxes around the pieces of the ground
 	var levels := PackedFloat32Array() ## of water at the corners of its squares, if there is any
 	var scenery := {} ## kind -> places, as a MultiMesh wants them
 	var turning := {} ## Solid.Motion -> the Shape of the painted parts that go by it
@@ -64,6 +66,12 @@ var _pieces := {} ## chunk -> its node
 var _plants := {} ## chunk -> [MultiMesh, mesh close by, mesh farther off] of what has two
 var _movers := {} ## chunk -> its Movers
 var _steps := {} ## chunk -> the step it is drawn with
+var _skyline := Skyline.new()
+var _things := {} ## chunk -> its Array[GeometryInstance3D], in the order the Skyline knows them by
+var _changed := {} ## chunk -> true for those drawn anew since the Skyline was last asked
+var _hiding := false ## whether what it found is in use
+var _hiding_from := Vector2i(1 << 30, 0) ## and the chunk of the eye then
+var _left_out := {} ## chunk -> bits of what is hidden behind nearer ground and not drawn, as in Skyline.hidden
 var _wanted: Array[Vector3i] = []
 var _jobs: Array[Job] = []
 var _middle := Vector2i(1 << 30, 0)
@@ -204,10 +212,60 @@ func follow(eye: Vector3, velocity: Vector3) -> void:
 	_collect(share)
 	_hand_out(maxi(share, OS.get_processor_count()) + 2)
 	_move_parts()
+	_leave_out_hidden(eye, velocity)
 	if _impact:
 		_impact.follow(eye)
 	if _sleigh:
 		_sleigh.follow(eye)
+
+
+## Land behind nearer ground isn't drawn. In a canyon that is most of it.
+func _leave_out_hidden(eye: Vector3, velocity: Vector3) -> void:
+	var whole := eye + _land.shift()
+	var fresh := _skyline.take()
+	var known := _skyline.holds(whole) and _above_ground(eye)
+	if known != _hiding or _middle != _hiding_from:
+		_hiding = known
+		_hiding_from = _middle
+		for chunk: Vector2i in _things:
+			_leave_out(chunk, _skyline.hidden.get(chunk, 0) if known and not _changed.has(chunk) and not _may_show(chunk) else 0)
+	elif fresh and known:
+		for chunk: Vector2i in _skyline.changes:
+			if _things.has(chunk) and not _changed.has(chunk):
+				_leave_out(chunk, _skyline.changes[chunk] if not _may_show(chunk) else 0)
+	if not _skyline.busy():
+		# By the time it is known and used, the eye is a few pictures farther on
+		var soon := whole + velocity * clampf(get_process_delta_time() * 3.0, 0.02, 0.1)
+		if _skyline.out_of_date(soon):
+			_skyline.ask(soon, _changed)
+			_changed = {}
+
+
+func _leave_out(chunk: Vector2i, bits: int) -> void:
+	var changed: int = bits ^ _left_out.get(chunk, 0)
+	if changed == 0:
+		return
+	if bits:
+		_left_out[chunk] = bits
+	else:
+		_left_out.erase(chunk)
+	var piece: MeshInstance3D = _pieces[chunk]
+	if changed & 1 and piece.cast_shadow == GeometryInstance3D.SHADOW_CASTING_SETTING_OFF: # its shadow may be in sight all the same
+		piece.layers = 0 if bits & 1 else 1
+	var things: Array[GeometryInstance3D] = _things[chunk]
+	for n in things.size():
+		if changed & 2 << n:
+			things[n].layers = 0 if bits & 2 << n else 1
+
+
+## From below, the ground hides nothing.
+func _above_ground(eye: Vector3) -> bool:
+	return eye.y > _land.ground(eye.x, eye.z).w + 1.0
+
+
+## Whether a chunk may be in sight although the ground on this side of it is higher.
+func _may_show(_chunk: Vector2i) -> bool:
+	return false
 
 
 ## Puts what turns or slides where it has got to, smoothly between two physics steps.
@@ -261,6 +319,9 @@ func _plan(eye: Vector3) -> void:
 			_pieces.erase(chunk)
 			_steps.erase(chunk)
 			_plants.erase(chunk)
+			_things.erase(chunk)
+			_left_out.erase(chunk)
+			_skyline.tell(chunk)
 	for chunk: Vector2i in _plants:
 		_detail(chunk)
 	_wanted.clear()
@@ -306,6 +367,26 @@ func _finish(job: Job) -> void:
 		_pieces[job.chunk].position = _corner(job.chunk)
 	_place_extras(job, _pieces[job.chunk])
 	_steps[job.chunk] = job.step
+	_measure(job)
+
+
+## For telling later what of it is hidden. Until then all is shown.
+func _measure(job: Job) -> void:
+	var piece: MeshInstance3D = _pieces[job.chunk]
+	piece.layers = 1
+	_left_out.erase(job.chunk)
+	_changed[job.chunk] = true
+	var boxes: Array[AABB] = [job.blocks[0]]
+	for block in job.blocks:
+		boxes[0] = boxes[0].merge(block)
+	boxes.append_array(job.blocks)
+	var things: Array[GeometryInstance3D] = []
+	for node: GeometryInstance3D in piece.get_children():
+		if not node.has_meta(&"moves") and not node.is_queued_for_deletion(): # what moves may stick out anywhere
+			things.append(node)
+			boxes.append((node.custom_aabb if node.custom_aabb.has_surface() else node.transform * node.get_aabb()).grow(3.0)) # for leaves and waves
+	_things[job.chunk] = things
+	_skyline.tell(job.chunk, job.lows, boxes)
 
 
 ## One mesh of painted parts, for something that isn't part of the land. In full sun.
@@ -386,6 +467,7 @@ func _place_extras(job: Job, piece: MeshInstance3D) -> void:
 		m.motion = motion
 		m.foot = job.places[motion]
 		m.node = _show(_mesh_of(job.turning[motion]), _paint_material, piece)
+		m.node.set_meta(&"moves", true)
 		movers.append(m)
 	if movers:
 		_movers[job.chunk] = movers
@@ -405,6 +487,7 @@ func _notification(what: int) -> void:
 	if what == NOTIFICATION_PREDELETE:
 		for job in _jobs:
 			WorkerThreadPool.wait_for_task_completion(job.task)
+		_skyline.finish()
 
 
 # On other threads: nothing here may touch nodes ------------------------------------------------
@@ -470,9 +553,35 @@ func _build(job: Job) -> void:
 	var ups := PackedFloat32Array()
 	for p in spots:
 		ups.append(p.y)
+	_outline(job, ups, n, cell)
 	_fill_water(job, from, ups, sunny, n, cell)
 	if job.step == 1:
 		_scatter(job, from, ups, sunny, n, cell)
+
+
+## What the Skyline has to know of the ground as drawn: between its corners it is never lower or higher than they are.
+static func _outline(job: Job, ups: PackedFloat32Array, n: int, cell: float) -> void:
+	const BLOCKS := Skyline.BLOCKS
+	var row := n + 1
+	for j in BLOCKS:
+		for i in BLOCKS:
+			var most := -INF
+			var from := Vector2i(i, j) * n / BLOCKS
+			var to := Vector2i(ceili((i + 1) * n / float(BLOCKS)), ceili((j + 1) * n / float(BLOCKS)))
+			for z in range(from.y, to.y + 1):
+				for x in range(from.x, to.x + 1):
+					most = maxf(most, ups[z * row + x])
+			job.blocks.append(AABB(Vector3(from.x * cell, most, from.y * cell), Vector3((to.x - from.x) * cell, 0, (to.y - from.y) * cell)))
+	if cell > Surface.CELL * 2.0:
+		return # too far off to hide anything
+	var share := Surface.CELL / cell
+	for z in Surface.CHUNK:
+		for x in Surface.CHUNK:
+			var least := INF
+			for j in range(floori(z * share), ceili((z + 1) * share) + 1):
+				for i in range(floori(x * share), ceili((x + 1) * share) + 1):
+					least = minf(least, ups[j * row + i])
+			job.lows.append(least)
 
 
 ## Where the land is in the shade of a roof or of trees, less sun gets there.
