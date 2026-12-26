@@ -139,7 +139,12 @@ func _repeat(dt: float) -> void:
 	var at := get_viewport().gui_get_focus_owner()
 	if way == "" or _wait > 0.0 or at == null:
 		return
-	_wait = 0.07
+	var times := 1
+	if at is OptionRow and way in ["ui_left", "ui_right"]:
+		times = at.due(_wait)
+		_wait = at.pace
+	else:
+		_wait = 0.07
 	if way in ["ui_left", "ui_right"]:
 		if at is OptionRow and not at.rapid:
 			return
@@ -150,7 +155,8 @@ func _repeat(dt: float) -> void:
 	var again := InputEventAction.new()
 	again.action = way
 	again.pressed = true
-	get_viewport().push_input(again)
+	for i in times:
+		get_viewport().push_input(again)
 
 
 ## The highlight lies under the button. Some have it on a part of themselves, and say

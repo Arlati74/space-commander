@@ -193,7 +193,9 @@ func _apply_settings() -> void:
 	if window.mode != mode:
 		window.mode = mode
 	Engine.max_fps = settings.frame_rate
-	DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_ENABLED if settings.frame_rate == 0 else DisplayServer.VSYNC_DISABLED)
+	var sync := DisplayServer.VSYNC_ENABLED if settings.frame_rate == 0 else DisplayServer.VSYNC_DISABLED
+	if DisplayServer.window_get_vsync_mode() != sync:
+		DisplayServer.window_set_vsync_mode(sync)
 	var view := get_viewport()
 	view.scaling_3d_scale = settings.render_scale
 	view.msaa_3d = settings.antialias as Viewport.MSAA

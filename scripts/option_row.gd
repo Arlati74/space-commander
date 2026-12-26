@@ -8,6 +8,7 @@ var title := ""
 var read: Callable ## returns the current value as text
 var amount: Callable ## returns 0..1 for a value shown as a bar
 var rapid := false ## keeps stepping while held
+var pace := 0.07 ## seconds from step to step then
 var arrows := true ## off for a row that is only pressed
 var keys: Callable ## for a row that two buttons step from anywhere: returns their names
 static var _pushed := false ## the stick is held; shared, as a page may be drawn again under it
@@ -58,8 +59,15 @@ func _process(dt: float) -> void:
 		return
 	_wait -= dt
 	if _wait <= 0.0:
-		_wait = 0.07
-		_step(_click_way)
+		for i in due(_wait):
+			_step(_click_way)
+		_wait = pace
+
+
+## How many steps to take now, having waited this far below zero: more than one when the
+## picture is slower than the steps.
+func due(wait: float) -> int:
+	return clampi(1 + floori(-wait / pace), 1, 10)
 
 
 ## The same from outside, for buttons that work anywhere on the page.

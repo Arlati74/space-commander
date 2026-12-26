@@ -27,6 +27,7 @@ const THROTTLE := "Hold: you slow down when you let go. Stays set: the ship keep
 
 var over_match: Callable = func() -> bool: return false ## tells whether a match is behind the menu
 var _tab := 0
+var _sounded := 0 ## when a row last made its sound
 var _list: SettingList
 var _about_title: Label
 var _about: Label
@@ -108,8 +109,8 @@ func _display() -> void:
 	_option("Smooth edges", "Takes the jagged steps off edges.", func() -> String: return ["Off", "2x", "4x"][settings.antialias], func(way: int) -> void: settings.antialias = posmod(settings.antialias + way, 3))
 	_switch("Glow", "Engines, shots and lights shine.", "bloom")
 	_list.heading("Sound")
-	_number("Volume", "How loud the game is.", "volume", 0.1, 0.0, 1.0, _percent)
-	_number("Music", "How loud the music in the menus is. At 0% there is none.", "music", 0.1, 0.0, 1.0, _percent)
+	_number("Volume", "How loud the game is.", "volume", 0.01, 0.0, 1.0, _percent)
+	_number("Music", "How loud the music in the menus is. At 0% there is none.", "music", 0.01, 0.0, 1.0, _percent)
 	_reset("Reset display", ["volume", "music", "fullscreen", "frame_rate", "show_fps", "render_scale", "antialias", "bloom"])
 
 
@@ -167,7 +168,9 @@ func _option(title: String, about: String, reader: Callable, change: Callable, r
 	row.rapid = rapid
 	row.stepped.connect(func(way: int) -> void:
 		change.call(way)
-		sounds.play("ui_move", 0.0, 1.2)
+		if Time.get_ticks_msec() - _sounded >= 60: # not for each of the many small steps of a held button
+			_sounded = Time.get_ticks_msec()
+			sounds.play("ui_move", 0.0, 1.2)
 		_changed())
 	_wire(row)
 	_add(row, title, about)
@@ -181,6 +184,8 @@ func _switch(title: String, about: String, key: String) -> void:
 func _number(title: String, about: String, key: String, step: float, low: float, high: float, reader: Callable) -> OptionRow:
 	var row := _option(title, about, func() -> String: return reader.call(settings.get(key)), func(way: int) -> void:
 		settings.set(key, clampf(snappedf(settings.get(key) + way * step, step), low, high)), true)
+	if (high - low) / step > 60.0: # so many small steps have to go by faster
+		row.pace = 0.02
 	row.amount = func() -> float: return inverse_lerp(low, high, settings.get(key))
 	return row
 
