@@ -1,13 +1,11 @@
 {
-  "version": "0.52",
-  "url": "https://raw.githubusercontent.com/Arlati74/space-commander/51a9bd1b78dafe38db5b843abc94f673bd84d2c5/SpaceCommander.zip",
-  "size": 92222126,
-  "sha256": "235cbf5b7700bf2aee402a51e28fc12d96e91920fd02ed3cf421e11884555ebb",
+  "version": "0.52.1",
+  "url": "https://raw.githubusercontent.com/Arlati74/space-commander/566b3e347037d325c0e7789079c8b44b03e12491/SpaceCommander.zip",
+  "size": 92233985,
+  "sha256": "54cbc19387da5b1a10e1ce30042a82434c4cd764f1ce58e7ce47f65daee7e7f8",
   "notes": [
-    "New mission: The Leviathan, a living beast almost 3 km long. Alone, or with up to 3 friends",
-    "Burst its 8 glowing sores, then fly into its mouth and shoot the heart from inside",
-    "Stay out of the way of its jaws: it picks a pilot, roars, and lunges",
-    "Pick The Leviathan or the Alien Carrier under MISSION, also in a lobby"
+    "Low Flying maps run lighter: land hidden behind rock is no longer drawn, which is a third to half of it. Nothing you can see has changed.",
+    "Space maps are lighter too: asteroids out of view cost nothing."
   ],
   "launcher": {
     "version": "2.1",
@@ -16,6 +14,15 @@
     "sha256": "2d94ed30f2aefc0408e9e2ef5821f35303fcaa150a75af0b18198dd572d160c0"
   },
   "history": [
+    {
+      "version": "0.52",
+      "notes": [
+        "New mission: The Leviathan, a living beast almost 3 km long. Alone, or with up to 3 friends",
+        "Burst its 8 glowing sores, then fly into its mouth and shoot the heart from inside",
+        "Stay out of the way of its jaws: it picks a pilot, roars, and lunges",
+        "Pick The Leviathan or the Alien Carrier under MISSION, also in a lobby"
+      ]
+    },
     {
       "version": "0.51.1",
       "notes": [
@@ -233,13 +240,6 @@
       "notes": [
         "Multiplayer: 20 seconds to pick ship, guns and paint after the host starts",
         "Everyone ready? Then the match begins right away"
-      ]
-    },
-    {
-      "version": "0.30.2",
-      "notes": [
-        "Standard controller preset: RT now flies forward and RB shoots",
-        "Custom controls and the other presets are unchanged"
       ]
     }
   ]
