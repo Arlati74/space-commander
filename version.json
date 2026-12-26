@@ -1,10 +1,10 @@
 {
-  "version": "0.55",
-  "url": "https://raw.githubusercontent.com/Arlati74/space-commander/6c388de835130cd82aab581f144229bf407c431c/SpaceCommander.zip",
-  "size": 95401851,
-  "sha256": "01ef513fb9295f665bb41358e1eb4e60f1d1141bcab8657543b4151e8f960b6d",
+  "version": "0.56",
+  "url": "https://raw.githubusercontent.com/Arlati74/space-commander/838550224e19053ec8957c2a72a1ea656dfe2a32/SpaceCommander.zip",
+  "size": 95401837,
+  "sha256": "7b4425a0162b03ddaa04301c90eac913700dcfc5e24454dfe77bb64b067db463",
   "notes": [
-    "Volume and music move in 1% steps, and run quickly when you hold left or right"
+    "Quit button on the title page, under Settings"
   ],
   "launcher": {
     "version": "2.1",
@@ -13,6 +13,12 @@
     "sha256": "2d94ed30f2aefc0408e9e2ef5821f35303fcaa150a75af0b18198dd572d160c0"
   },
   "history": [
+    {
+      "version": "0.55",
+      "notes": [
+        "Volume and music move in 1% steps, and run quickly when you hold left or right"
+      ]
+    },
     {
       "version": "0.54",
       "notes": [
@@ -233,13 +239,6 @@
       "notes": [
         "Low Flying: a full barrel roll now earns points and builds your combo",
         "Rolls in a row pay less each time, until you pull off another trick"
-      ]
-    },
-    {
-      "version": "0.33",
-      "notes": [
-        "New AI level: CADET, easier than Rookie, for duels, lobbies and races",
-        "To play together online, everyone needs this version"
       ]
     }
   ]
