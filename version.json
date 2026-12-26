@@ -1,13 +1,13 @@
 {
-  "version": "0.53",
-  "url": "https://raw.githubusercontent.com/Arlati74/space-commander/cc05f48b27886cbf1a5cd78af1772b3175fed90d/SpaceCommander.zip",
-  "size": 95397682,
-  "sha256": "59533cf274492481aafefacfd602a57ccad7ff4c6420da56c4c4b3964b0bb051",
+  "version": "0.54",
+  "url": "https://raw.githubusercontent.com/Arlati74/space-commander/7ccbb62efe11f3edf5b09b5dba2021e867c26b11/SpaceCommander.zip",
+  "size": 95401203,
+  "sha256": "e4683f20047177eac2282f60bf1b4c506b0d59034a7892cb65862f1144b574f8",
   "notes": [
-    "All-new menus in a real hangar: your ship on the pad, a camera that glides from page to page, and music",
-    "One hangar for ship, guns and paint, used in every mode. Try decals on before you wear them",
-    "Quick play on the title page flies your last mode, map and ship again with one press",
-    "New lobby: friends' ships parked next to yours, with every setting in plain sight"
+    "Get ready screen before every flight and between duel rounds, with your ship, guns and paint",
+    "LB and RB switch the tabs at the top of every menu page",
+    "LT and RT switch the second choice, such as the opponent, the mission or what to paint",
+    "Paint shows one thing at a time, larger"
   ],
   "launcher": {
     "version": "2.1",
@@ -16,6 +16,15 @@
     "sha256": "2d94ed30f2aefc0408e9e2ef5821f35303fcaa150a75af0b18198dd572d160c0"
   },
   "history": [
+    {
+      "version": "0.53",
+      "notes": [
+        "All-new menus in a real hangar: your ship on the pad, a camera that glides from page to page, and music",
+        "One hangar for ship, guns and paint, used in every mode. Try decals on before you wear them",
+        "Quick play on the title page flies your last mode, map and ship again with one press",
+        "New lobby: friends' ships parked next to yours, with every setting in plain sight"
+      ]
+    },
     {
       "version": "0.52.1",
       "notes": [
@@ -234,14 +243,6 @@
         "Fly through hollow trunks, under vines and rock bridges, and between the legs of herds",
         "The T. rex can be shot down for 1000 points",
         "Hitting something while the asteroid's blast chases you no longer ends the run"
-      ]
-    },
-    {
-      "version": "0.31.1",
-      "notes": [
-        "Hold boost to turn 25% faster: pitch, yaw and roll, on every ship",
-        "Boost works for turning alone too, and uses up the boost gauge",
-        "To play together online, everyone needs this version"
       ]
     }
   ]
