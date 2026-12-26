@@ -51,7 +51,7 @@ func _run() -> void:
 	await process_frame
 	check(Style.realistic and main.stage._model._material.shader.resource_path.ends_with("real_hull.gdshader"), "the settings switch to realistic")
 	check(not main.world.view._solids.visible, "and the arena stays hidden behind the menu")
-	main.menu.show_title()
+	main.menu._back.call()
 	await save("style_title")
 	var again := GameSettings.new()
 	again.path = main.settings.path

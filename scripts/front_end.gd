@@ -1055,7 +1055,7 @@ func _show_scores(won: bool, duel: Duel, me: int) -> void:
 				numbers = ["%d" % roundi(race.total[i]), "%d" % (duel.score[i] if solo else roundi(race.best[i])), "%d" % race.crashes[i], "%d" % race.dropped[i]]
 			if chase:
 				numbers = [Hud.short_time(floori(race.total[i])), Hud.short_time(floori(race.best[i])), "%d" % f.kills, "%d" % race.crashes[i]]
-			rows.append([("%d.  " % (order.find(i) + 1) if solo else "") + f.title, Look.nice(f.stats.display_name), numbers, Look.MUTE if solo else Look.GOOD if side == ours else Look.BAD, i == me])
+			rows.append([("%d.  " % (order.find(i) + 1) if solo else "") + (f.title if online else Look.nice(f.title)), Look.nice(f.stats.display_name), numbers, Look.MUTE if solo else Look.GOOD if side == ours else Look.BAD, i == me])
 	_table(columns, rows)
 
 

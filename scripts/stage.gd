@@ -30,6 +30,7 @@ var _sky: SpaceView
 var _own := Node3D.new()
 var _model: ShipModel
 var _key := ""
+var _shown := [] ## what show_ship was last asked for
 var _reach := 1.0
 var _guests := Node3D.new()
 var _seats := "" ## who stands where, so that ships are only built when it changes
@@ -77,7 +78,7 @@ func _init() -> void:
 	build()
 
 
-## The hall in the style in use. The ships in it are built again when next asked for.
+## The hall in the style in use, with the own ship. Those in a lobby are built again when next asked for.
 func build() -> void:
 	for old: Node in [_hall, _sky.get_parent() if _sky else null]:
 		if old:
@@ -120,6 +121,8 @@ func build() -> void:
 	_key = ""
 	_seats = ""
 	_models.clear()
+	if _shown:
+		show_ship.callv(_shown)
 
 
 func environment() -> Environment:
@@ -135,6 +138,7 @@ func set_quality(glow: bool, mirror: float) -> void:
 # The ships ----------------------------------------------------------------------------
 
 func show_ship(id: String, guns: Array[String], skin: Dictionary) -> void:
+	_shown = [id, guns.duplicate(), skin]
 	var key := "%s %s" % [id, skin.id]
 	if key == _key:
 		_model.set_guns(guns)

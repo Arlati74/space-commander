@@ -18,7 +18,7 @@ Space duels with six degrees of freedom. Godot 4.8, no plugins.
 - Nine decals for each ship, in any three colors you like, and your own number on the hull
 - Controller, or keyboard and mouse, with presets that fly like Elite Dangerous or Star Citizen; every button can be changed
 - Online leaderboards for every map: best score and longest run in low flying, fastest lap in free flight (switch it off in settings and your results are taken down)
-- Two looks: low poly (the default) or realistic, switched on the title page or in settings
+- Two looks: low poly (the default) or realistic, switched in settings
 
 **Just want to play?** [Download the launcher for Windows](https://github.com/Arlati74/space-commander/raw/download/SpaceCommanderLauncher.exe) and run it. It installs the game, updates it and starts it. The game alone is also there as a [zip](https://github.com/Arlati74/space-commander/raw/download/SpaceCommander.zip).
 
@@ -46,7 +46,7 @@ Rules (no nodes, so they can run on a server or in tests):
 
 Picture and sound:
 - `main.gd` joins menus and matches; `session.gd` runs one match and shows it
-- `menu_base.gd`, `online_menu.gd`, `settings_menu.gd` and `front_end.gd` the menu pages, each building on the one before; `stage.gd` the turntable; `hud.gd`; `ui.gd` shared style
+- `menu_base.gd`, `online_menu.gd`, `settings_menu.gd` and `front_end.gd` the menu pages, each building on the one before; `look.gd` their colors, fonts and shapes; `stage.gd` the hangar behind them (`hangar.gd`) with its gliding camera; `hud.gd`, with its colors in `ui.gd`
 - `skins.gd` the decals; `paint.gd` the colours to choose from, and how a decal takes them on; `liveries.gd` the shapes on each; `livery.gd` cuts them, and the player's number, into the hull
 - `ship_model.gd`, `mesh_kit.gd` meshes built in code; `space_view.gd` scenery (`map_view.gd` is the shared part), with `hole_view.gd` for black holes and `debris_view.gd` for what falls into them; `carrier_view.gd` for the alien carrier and `leviathan_view.gd` for the Leviathan; `effects.gd`; `sounds.gd`
 - `station.gd` the Death Star's trenches, walls and turret zones; `station_works.gd` what is built there; `turrets.gd` who shoots; `station_view.gd` draws it
@@ -86,4 +86,6 @@ What the launcher does on a computer: it reads `version.json` from this reposito
 
 Publish a build: `tools/publish.py` (its first lines explain how). Launchers read `version.json` on the `download` branch.
 
-Font: Barlow Condensed, SIL Open Font License (`fonts/LICENSE`).
+The pictures under Play come from `tools/make_card_pictures.gd`, and the sounds and music from `tools/make_sounds.py`.
+
+Fonts: Barlow and Barlow Condensed, SIL Open Font License (`fonts/LICENSE`).
