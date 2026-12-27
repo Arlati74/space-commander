@@ -1,10 +1,11 @@
 {
-  "version": "0.56",
-  "url": "https://raw.githubusercontent.com/Arlati74/space-commander/838550224e19053ec8957c2a72a1ea656dfe2a32/SpaceCommander.zip",
-  "size": 95401837,
-  "sha256": "7b4425a0162b03ddaa04301c90eac913700dcfc5e24454dfe77bb64b067db463",
+  "version": "0.57",
+  "url": "https://raw.githubusercontent.com/Arlati74/space-commander/cefb502130fcfce79eacaea6470739d78d99a748/SpaceCommander.zip",
+  "size": 95401835,
+  "sha256": "ba807e5c66298702308778478a0b39c344802d128ffac742002bb736b9774b1f",
   "notes": [
-    "Quit button on the title page, under Settings"
+    "The pulse gun hits 25% harder and its bolts fly faster",
+    "To play together, everyone needs this version"
   ],
   "launcher": {
     "version": "2.1",
@@ -13,6 +14,12 @@
     "sha256": "2d94ed30f2aefc0408e9e2ef5821f35303fcaa150a75af0b18198dd572d160c0"
   },
   "history": [
+    {
+      "version": "0.56",
+      "notes": [
+        "Quit button on the title page, under Settings"
+      ]
+    },
     {
       "version": "0.55",
       "notes": [
@@ -232,13 +239,6 @@
         "Six new skins with paint that moves, two for each ship",
         "Win them by beating the Pilot and Ace AIs in a duel with that ship",
         "Locked skins can be looked at on the paint page"
-      ]
-    },
-    {
-      "version": "0.33.1",
-      "notes": [
-        "Low Flying: a full barrel roll now earns points and builds your combo",
-        "Rolls in a row pay less each time, until you pull off another trick"
       ]
     }
   ]
