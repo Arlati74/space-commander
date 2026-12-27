@@ -1,10 +1,10 @@
 {
-  "version": "0.59",
-  "url": "https://raw.githubusercontent.com/Arlati74/space-commander/a0b7c1a9bb0e973c606594dc1763f77a7b345e6a/SpaceCommander.zip",
-  "size": 97344601,
-  "sha256": "2eb6d1df2c660c0f874e9b539f180dfe66dc0f52482317c5cc4f41ec22c41e1c",
+  "version": "0.59.1",
+  "url": "https://raw.githubusercontent.com/Arlati74/space-commander/2e9c6be6b6404b65aaf266dbf3f534b241908858/SpaceCommander.zip",
+  "size": 97344400,
+  "sha256": "38ef0de022a89adc3e5a865bb76868829d39f7853a69b0743d99951a6d4f298e",
   "notes": [
-    "Fixed: choosing guns for one ship no longer changes the other ships"
+    "Death Star: turret zones now show on every side, not just the front"
   ],
   "launcher": {
     "version": "2.1",
@@ -13,6 +13,12 @@
     "sha256": "2d94ed30f2aefc0408e9e2ef5821f35303fcaa150a75af0b18198dd572d160c0"
   },
   "history": [
+    {
+      "version": "0.59",
+      "notes": [
+        "Fixed: choosing guns for one ship no longer changes the other ships"
+      ]
+    },
     {
       "version": "0.58",
       "notes": [
@@ -231,13 +237,6 @@
         "Lobbies work fully on a controller: LB / RB jumps between the settings and the ship and team buttons",
         "RUN IT BACK: the host starts the next match straight from the results",
         "On-screen letters for codes, passwords and names. Slow PCs no longer drop out while a planet loads"
-      ]
-    },
-    {
-      "version": "0.36",
-      "notes": [
-        "Low Flying over land runs smoother, Cretaceous most of all",
-        "The little map no longer shows every giant tree as a dot"
       ]
     }
   ]
