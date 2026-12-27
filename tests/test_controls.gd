@@ -178,8 +178,12 @@ func _flight() -> void:
 	await save("s_guns")
 	await pull(JOY_AXIS_TRIGGER_RIGHT)
 	check(main.menu.page == "guns" and main.settings.ship == "condor" and main.stage._model._stats.id == "condor", "one pull of RT is the next ship: %s" % main.settings.ship)
+	check(main.settings.loadout().all(func(g: String) -> bool: return g == "pulse"), "with guns of its own: %s" % [main.settings.loadout()])
+	await press(JOY_BUTTON_DPAD_LEFT)
+	check(main.settings.loadout()[0] != "pulse", "which can be changed: %s" % [main.settings.loadout()])
 	await pull(JOY_AXIS_TRIGGER_LEFT)
-	check(main.settings.ship == "kestrel", "and LT the one before")
+	check(main.settings.ship == "kestrel" and main.settings.loadout() == (["pulse", "pulse", "pulse"] as Array[String]) and main.settings.loadout("skua") == (["pulse", "pulse"] as Array[String]), "and LT the one before, whose guns stayed as they were: %s" % main.settings.guns)
+	await press(JOY_BUTTON_DPAD_RIGHT) # so that all three differ
 
 	# Paint
 	await press(JOY_BUTTON_RIGHT_SHOULDER)
@@ -234,6 +238,18 @@ func _flight() -> void:
 	reread.path = main.settings.path
 	reread.load_file()
 	check(reread.ship == "kestrel" and reread.guns == main.settings.guns and reread.skins == main.settings.skins and reread.number == 42 and reread.colors == main.settings.colors, "ship, guns, decals, colors and the number are saved")
+
+	var older := ConfigFile.new()
+	older.load(main.settings.path)
+	older.set_value("game", "guns", ["cannon", "scatter", "pulse", "repeater"] as Array[String])
+	older.save("user://test_guns.cfg")
+	var before := GameSettings.new()
+	before.path = "user://test_guns.cfg"
+	before.load_file()
+	check(ShipStats.IDS.all(func(id: String) -> bool: return before.guns[id] == ["cannon", "scatter", "pulse", "repeater"]), "guns from before 0.59 stay on every ship: %s" % before.guns)
+	before.guns.skua[0] = "pulse"
+	check(before.guns.condor[0] == "cannon", "but no longer change together")
+	DirAccess.remove_absolute("user://test_guns.cfg")
 
 	# From the maps to the hangar and back
 	await press(JOY_BUTTON_DPAD_UP)
