@@ -254,8 +254,8 @@ func _make_guard(zone: Station.Zone) -> Guard:
 	return guard
 
 
-## The outside of a zone, bent like the trench. UV is metres from the nearest edges, UV2
-## metres along the zone and up.
+## The outside of a zone, bent like the trench, every face turned outward. UV is metres
+## across a face, UV2 the size of that face.
 func _zone_mesh(zone: Station.Zone) -> ArrayMesh:
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
@@ -264,26 +264,23 @@ func _zone_mesh(zone: Station.Zone) -> ArrayMesh:
 	var low := maxf(zone.low.y, 1.0 if zone.low.y < 100.0 else 0.0)
 	var wide := zone.high.x - zone.low.x
 	var tall := zone.high.y - low
-	var put := func(x: float, y: float, along: float, edge: Vector2, place: Vector2) -> void:
-		st.set_uv(edge)
-		st.set_uv2(place)
+	var put := func(x: float, y: float, along: float, across: Vector2, size: Vector2) -> void:
+		st.set_uv(across)
+		st.set_uv2(size)
 		var z := zone.low.z + along
 		st.add_vertex(Vector3(zone.low.x + x + _station.bend(z), low + y, z) - zone.turret)
-	var quad := func(corners: Array) -> void:
-		for n: int in [0, 1, 2, 0, 2, 3]:
-			put.callv(corners[n])
+	var quad := func(corners: Array, size: Vector2, turned: bool) -> void:
+		for n: int in ([2, 1, 0, 3, 2, 0] if turned else [0, 1, 2, 0, 2, 3]):
+			put.callv(corners[n] + [size])
 	for n in runs:
 		var a := long * n / runs
 		var b := long * (n + 1) / runs
 		for x: float in [0.0, wide]:
-			quad.call([[x, 0.0, a, Vector2(a, 0), Vector2(a, 0)], [x, tall, a, Vector2(a, tall), Vector2(a, tall)], [x, tall, b, Vector2(b, tall), Vector2(b, tall)], [x, 0.0, b, Vector2(b, 0), Vector2(b, 0)]])
+			quad.call([[x, 0.0, a, Vector2(a, 0)], [x, tall, a, Vector2(a, tall)], [x, tall, b, Vector2(b, tall)], [x, 0.0, b, Vector2(b, 0)]], Vector2(long, tall), x > 0.0)
 		for y: float in [0.0, tall]:
-			quad.call([[0.0, y, a, Vector2(a, 0), Vector2(a, 0)], [wide, y, a, Vector2(a, wide), Vector2(a, wide)], [wide, y, b, Vector2(b, wide), Vector2(b, wide)], [0.0, y, b, Vector2(b, 0), Vector2(b, 0)]])
-	for along: float in [0.0, long]: # the ends, marked as such by a negative place, both facing out
-		var corners := [[0.0, 0.0, along, Vector2(0, 0), Vector2(-1, 0)], [0.0, tall, along, Vector2(0, tall), Vector2(-1, tall)], [wide, tall, along, Vector2(wide, tall), Vector2(-1, tall)], [wide, 0.0, along, Vector2(wide, 0), Vector2(-1, 0)]]
-		if along == 0.0:
-			corners.reverse()
-		quad.call(corners)
+			quad.call([[0.0, y, a, Vector2(a, 0)], [wide, y, a, Vector2(a, wide)], [wide, y, b, Vector2(b, wide)], [0.0, y, b, Vector2(b, 0)]], Vector2(long, wide), y == 0.0)
+	for along: float in [0.0, long]:
+		quad.call([[0.0, 0.0, along, Vector2(0, 0)], [0.0, tall, along, Vector2(0, tall)], [wide, tall, along, Vector2(wide, tall)], [wide, 0.0, along, Vector2(wide, 0)]], Vector2(wide, tall), along == 0.0)
 	return st.commit()
 
 
