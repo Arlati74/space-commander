@@ -301,6 +301,7 @@ static func _build_hull(kit: MeshKit, id: String, open := false) -> ArrayMesh:
 		"condor": return _build_condor(kit, open)
 		"stinger": return _build_stinger(kit)
 		"mite": return _build_mite(kit)
+		"keyling": return _build_keyling(kit)
 	return _build_skua(kit, open)
 
 
@@ -350,6 +351,7 @@ func _add_thrusters() -> void:
 		"condor": [[Vector3(4.6, 1.3, 9.7), 0.8, 9.0], [Vector3(-4.6, 1.3, 9.7), 0.8, 9.0], [Vector3(4.6, -1.3, 9.7), 0.8, 9.0], [Vector3(-4.6, -1.3, 9.7), 0.8, 9.0]],
 		"stinger": [[Vector3(0, 0.1, 5.2), 0.75, 8.0]],
 		"mite": [[Vector3(1.0, 0.0, 4.6), 0.35, 5.0], [Vector3(-1.0, 0.0, 4.6), 0.35, 5.0]],
+		"keyling": [[Vector3(0, 2.0, 5.5), 0.28, 4.5], [Vector3(0, -1.6, 5.5), 0.28, 4.5]],
 	}[_stats.id]
 	var jets := []
 	for j: Array in main_jets:
@@ -423,7 +425,7 @@ static func build_gun(id: String, k := MeshKit.new()) -> ArrayMesh:
 			k.loft([R.call(0.9, 0, 0, 1.15, 0.6), R.call(2.0, 0, 0, 0.6, 0.5)], METAL)
 			k.loft([R.call(0.88, 0, 0, 0.9, 0.36), R.call(0.92, 0, 0, 0.9, 0.36)], tint, true, true, true)
 			k.loft([R.call(2.0, 0, 0, 0.8, 0.7), R.call(4.8, 0, 0.05, 0.85, 0.75)], SHADE)
-		"sting", "spit":
+		"sting", "spit", "shard":
 			k.loft([R.call(-0.3, 0, 0, 0.18, 0.18), R.call(0.6, 0, 0, 0.42, 0.42), R.call(1.8, 0, 0.1, 0.3, 0.3)], tint, true, true, true)
 	return k.commit()
 
@@ -757,6 +759,108 @@ static func _build_mite(k: MeshKit) -> ArrayMesh:
 		k.slab(_quad(Vector3(1.6, 0.0, z - 0.45), Vector3(4.0, 1.1, z - 0.75 + n * 0.3), Vector3(4.1, 1.1, z - 0.2 + n * 0.3), Vector3(1.6, 0.0, z + 0.45)), Vector3(-0.4, 0.9, 0), 0.4, SHADE)
 		k.slab(_quad(Vector3(3.9, 1.15, z - 0.75 + n * 0.3), Vector3(5.5, -1.0, z - 1.4 + n * 0.9), Vector3(5.6, -1.0, z - 1.1 + n * 0.9), Vector3(4.15, 1.15, z - 0.2 + n * 0.3)), Vector3(0.8, 0.6, 0), 0.34, ORANGE)
 	return k.commit()
+
+
+## A living house key, flying blade first: a round bow with a face on both sides, whose eyes
+## bulge so far that they are also seen from ahead, and too many legs. The two faces differ.
+static func _build_keyling(k: MeshKit) -> ArrayMesh:
+	const MID := Vector2(2.65, 0.2) # of the bow: z, y
+	k.zone = "body"
+	# The bow, with the hole it hangs from at the back
+	var rim := PackedVector2Array()
+	for i in 14:
+		rim.append(MID + Vector2.from_angle(TAU * (i + 0.5) / 14) * 3.2)
+	var plate := func(z0: float, z1: float, y0: float, y1: float) -> void:
+		var cut := rim
+		for q: Array in [[Vector2(z0, -9), Vector2(z1, 9)]]:
+			cut = Geometry2D.intersect_polygons(cut, PackedVector2Array([Vector2(q[0].x, y0), Vector2(q[1].x, y0), Vector2(q[1].x, y1), Vector2(q[0].x, y1)]))[0]
+		_extrude(k, cut, 0.62, 0.8, HULL)
+	plate.call(-9.0, 4.55, -9.0, 9.0)
+	plate.call(4.55, 9.0, 0.75, 9.0)
+	plate.call(4.55, 9.0, -9.0, -0.35)
+	plate.call(5.35, 9.0, -0.35, 0.75)
+	var disc := func(at: Vector2, r: float, half: float, sides: int, color: Color) -> void:
+		var round := PackedVector2Array()
+		for i in sides:
+			round.append(at + Vector2.from_angle(TAU * (i + 0.5) / sides) * r)
+		_extrude(k, round, half, half, color)
+	disc.call(Vector2(2.2, 0.2), 2.52, 0.86, 14, KeyArt.GROOVE)
+	disc.call(Vector2(2.2, 0.2), 2.3, 1.0, 14, HULL)
+	# The shaft, its grooves and what is cut into it
+	k.zone = "wing"
+	_extrude(k, PackedVector2Array([Vector2(-1.3, -0.95), Vector2(-0.2, -1.25), Vector2(-0.2, 1.85), Vector2(-1.3, 1.5)]), 0.72, 0.72, SHADE)
+	_extrude(k, PackedVector2Array([Vector2(-1.2, -0.1), Vector2(-1.2, 1.1), Vector2(-5.1, 1.1), Vector2(-6.1, 0.55), Vector2(-5.5, -0.1)]), 0.4, 0.4, ORANGE)
+	_extrude(k, PackedVector2Array([Vector2(-1.25, 0.42), Vector2(-1.25, 0.66), Vector2(-5.3, 0.66), Vector2(-5.3, 0.42)]), 0.43, 0.43, KeyArt.GROOVE)
+	for t: Array in [[-5.05, 1.0], [-4.1, 0.6], [-3.1, 1.3], [-2.05, 0.85]]:
+		_extrude(k, PackedVector2Array([Vector2(t[0] - 0.5, -0.08), Vector2(t[0] + 0.55, -0.08), Vector2(t[0] + 0.12, -0.08 - t[1]), Vector2(t[0] - 0.22, -0.08 - t[1])]), 0.36, 0.3, ORANGE)
+	# Two faces, each with one big eye and one small, but not the same one ahead
+	k.zone = "face"
+	for e: Array in [[1.0, 0.95, 1.2, 1.05], [1.0, 1.1, 3.35, 0.62], [-1.0, 1.05, 0.95, 0.66], [-1.0, 0.9, 2.85, 1.08]]:
+		_add_eye(k, Vector3(e[0], e[1], e[2]), e[3])
+	k.slab(_quad(Vector3(1.05, 2.5, 0.2), Vector3(1.05, 1.62, -0.3), Vector3(1.95, 1.5, -0.1), Vector3(1.75, 2.35, 2.1)), Vector3(0.3, 0.9, 0.2), 0.3, SHADE) # a brow in anger
+	k.slab(_quad(Vector3(-1.05, 2.35, 1.7), Vector3(-1.05, 1.9, 3.95), Vector3(-1.8, 1.8, 3.8), Vector3(-1.8, 2.25, 1.8)), Vector3(-0.3, 0.9, 0.1), 0.28, SHADE)
+	# The mouth goes round the front from one side to the other
+	k.loft([MeshKit.ring(-0.72, 0, -1.72, 1.1, 0.5), MeshKit.ring(0.2, 0, -1.65, 1.5, 0.9)], KeyArt.THROAT)
+	k.mirror = true
+	const GRIN: Array = [[0.05, -0.62, -1.05], [0.9, -0.72, -1.55], [1.9, -0.8, -1.72], [2.9, -0.72, -1.55], [3.7, -0.5, -1.0], [4.15, -0.12, -0.3]] # z, lips
+	var inside := Vector3(-100, 0, 0)
+	for n in GRIN.size() - 1:
+		var a: Array = GRIN[n]
+		var b: Array = GRIN[n + 1]
+		k.face(_quad(Vector3(1.03, a[1], a[0]), Vector3(1.03, b[1], b[0]), Vector3(1.03, b[2], b[0]), Vector3(1.03, a[2], a[0])), inside, KeyArt.THROAT)
+		for upper: bool in [true, false]:
+			var from: float = a[1 if upper else 2]
+			var to: float = b[1 if upper else 2]
+			var deep: float = (a[1] + b[1] - a[2] - b[2]) * (0.36 if (n % 2 == 0) == upper else 0.24) * (-1.0 if upper else 1.0)
+			var wide: float = b[0] - a[0]
+			k.face(PackedVector3Array([Vector3(1.07, from, a[0] + wide * 0.06), Vector3(1.07, to, b[0] - wide * 0.06), Vector3(1.07, (from + to) * 0.5 + deep, b[0] - wide * 0.38), Vector3(1.07, (from + to) * 0.5 + deep, a[0] + wide * 0.3)]), inside, KeyArt.BONE)
+	k.face(PackedVector3Array([Vector3(0.05, -1.45, -0.74), Vector3(0.42, -1.45, -0.74), Vector3(0.2, -1.82, -0.76)]), Vector3(0.2, -1.6, 9), KeyArt.BONE)
+	# Legs, too many of them
+	k.zone = "tail"
+	for n in 5:
+		var z := 0.1 + n * 1.1
+		var knee := Vector3(2.5, -1.5 - (n % 2) * 0.45, z - 1.1 + n * 0.5)
+		k.beam(Vector3(0.45, -2.2 - (0.55 if n in [1, 2, 3] else 0.0), z), knee, 0.24, SHADE)
+		k.beam(knee, Vector3(3.2 - (n % 2) * 0.35, -4.3 + (n % 2) * 0.5, z - 2.0 + n * 1.0), 0.17, SHADE)
+	return k.commit()
+
+
+## A flat convex outline in (z, y), `half` thick to each side at the edge and `core` further in.
+static func _extrude(k: MeshKit, outline: PackedVector2Array, half: float, core: float, color: Color) -> void:
+	var middle := Vector2.ZERO
+	for p in outline:
+		middle += p / outline.size()
+	var rings := []
+	for r: Vector2 in ([Vector2(-core, 0.9), Vector2(-half, 1.0), Vector2(half, 1.0), Vector2(core, 0.9)] if core > half else [Vector2(-half, 1.0), Vector2(half, 1.0)]):
+		var ring := PackedVector3Array()
+		for p in outline:
+			var q := middle.lerp(p, r.y)
+			ring.append(Vector3(r.x, q.y, q.x))
+		rings.append(ring)
+	k.loft(rings, color)
+
+
+## A lit eyeball in a dark socket on one side of a key, staring ahead and out.
+static func _add_eye(k: MeshKit, at: Vector3, r: float) -> void:
+	var side := signf(at.x)
+	var socket := []
+	for x: float in [0.0, 0.14]:
+		var ring := PackedVector3Array()
+		for i in 10:
+			var p := Vector2.from_angle(TAU * i / 10) * r * 1.22
+			ring.append(at + Vector3(x * side, p.y, p.x))
+		socket.append(ring)
+	k.loft(socket, KeyArt.GROOVE)
+	var look := Basis.looking_at(Vector3(side * 0.8, -0.05, -0.6))
+	var ball := func(rings: Array, color: Color, lit: bool) -> void:
+		k.loft(rings.map(func(p: Vector2) -> PackedVector3Array:
+			var ring := PackedVector3Array()
+			for i in 10:
+				ring.append(at + look * Vector3(cos(TAU * i / 10) * p.x, sin(TAU * i / 10) * p.x, -p.y) * r)
+			return ring), color, true, true, lit)
+	ball.call([Vector2(0.97, 0.2), Vector2(0.9, 0.44)], KeyArt.EYE_EDGE, true)
+	ball.call([Vector2(0.9, 0.44), Vector2(0.62, 0.8), Vector2(0.25, 0.97)], KeyArt.EYE, true)
+	ball.call([Vector2(0.26, 0.95), Vector2(0.2, 1.02)], KeyArt.THROAT, false)
 
 
 ## One bar of the canopy's frame: straight up from the origin, 1 long, with the

@@ -284,7 +284,7 @@ func _start(match_up: Duel, seat: int, scene: bool) -> void:
 
 static func _skin_of(f: Fighter) -> Dictionary:
 	if f.kind == Fighter.ALIEN:
-		return Skins.MITE if f.stats.id == "mite" else Skins.HIVE
+		return Skins.BY_CREATURE[f.stats.id]
 	return Skins.look(Skins.RIVAL if f.skin == "rival" else Skins.find(f.stats.id, f.skin), f.colors, f.number)
 
 

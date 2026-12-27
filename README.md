@@ -61,7 +61,7 @@ Picture and sound:
 - `wreck.gd` what is left of a destroyed ship: its hull cut into burning pieces; `blaze.gd` fire and smoke
 - `style.gd` switches between the two looks; `real_surface_view.gd` and `shaders/real_*` draw the realistic one
 
-Tests (also `test_livery.gd`, `test_race.gd`, `test_brawl.gd`, `test_mission.gd` and `test_hunt.gd` (their first lines explain more), `test_chase.gd`, `test_movers.gd`, `test_clockwork.gd`, `test_horizon.gd`, `test_low_run.gd`, `test_turrets.gd`, `test_atlantis.gd`, `test_megacity.gd`, `test_cretaceous.gd`, `test_mine.gd`, `test_north_pole.gd`, `test_surface.gd`, and `test_low.gd` with a display): `godot --headless --path . -s tests/test_flight.gd` and `tests/test_duel.gd`. `test_surface.gd -- PLANET real` tests the finer ground of the realistic look. With a display:
+Tests (also `test_livery.gd`, `test_race.gd`, `test_brawl.gd`, `test_mission.gd` and `test_hunt.gd` (their first lines explain more), `test_chase.gd`, `test_movers.gd`, `test_clockwork.gd`, `test_horizon.gd`, `test_low_run.gd`, `test_turrets.gd`, `test_atlantis.gd`, `test_megacity.gd`, `test_cretaceous.gd`, `test_mine.gd`, `test_north_pole.gd`, `test_surface.gd`, `test_sounds.gd`, and `test_low.gd` with a display): `godot --headless --path . -s tests/test_flight.gd` and `tests/test_duel.gd`. `test_surface.gd -- PLANET real` tests the finer ground of the realistic look. With a display:
 `-s tests/test_play.gd -- PICTURE_FOLDER` plays from the title page to the results, and
 `-s tests/test_controls.gd -- PICTURE_FOLDER` covers the controller, settings and rebinding, and
 `-s tests/test_style.gd -- PICTURE_FOLDER` switches looks everywhere, and

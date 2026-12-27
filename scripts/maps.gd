@@ -51,6 +51,10 @@ const ALL := {
 		"sky": {"seed": 118, "base": Color(0.012, 0.040, 0.062), "cloud": [Color(0.06, 0.46, 0.50), Color(0.30, 0.22, 0.60)], "thick": 0.95,
 			"planet": ["04202c", "0c4654", "2a8c86", "8fd6b4", "f0fbdc"], "at": Vector3(4300, -2100, -5200), "size": 1900.0, "ring": true, "fill": 2.0,
 			"sun": Vector3(-0.42, 0.70, 0.55), "light": Color(0.92, 1.0, 0.96), "rock": Color(0.82, 0.94, 0.96), "hull": Color.WHITE}},
+	"jupiter": {"name": "JUPITER 2011", "blurb": "A dead ship over Jupiter. Its last recording is still playing.",
+		"sky": {"seed": 73, "base": Color(0.007, 0.008, 0.014), "cloud": [Color(0.24, 0.12, 0.08), Color(0.05, 0.20, 0.24)], "thick": 0.65,
+			"planet": ["843c22", "b4663a", "dfb886", "f1dfbd", "f3e6cb"], "at": Vector3(0, 0, -8000), "size": 0.0, "ring": false, "fill": 1.7,
+			"sun": Vector3(-0.80, 0.42, 0.42), "light": Color(1.0, 0.93, 0.83), "rock": Color(1.0, 0.82, 0.68), "hull": Color(1.0, 0.97, 0.92)}},
 }
 
 

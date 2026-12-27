@@ -44,6 +44,12 @@ const ALL := {
 		"damage": 7.0, "rate": 2.4, "speed": 380.0, "range": 850.0, "spread": 0.5, "pellets": 1, "drain": 6.0,
 		"color": Color(0.80, 1.0, 0.25), "size": Vector3(1.0, 1.0, 3.0),
 	},
+	# The living keys throw golden splinters.
+	"shard": {
+		"name": "SHARD", "blurb": "",
+		"damage": 6.0, "rate": 2.6, "speed": 400.0, "range": 850.0, "spread": 0.4, "pellets": 1, "drain": 6.0,
+		"color": Color(1.0, 0.72, 0.16), "size": Vector3(0.45, 1.1, 4.2),
+	},
 }
 
 

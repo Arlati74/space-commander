@@ -1,7 +1,7 @@
 class_name Sounds
 extends Node
 ## Plays effects from a small pool of voices, plus the two engine loops and the music
-## of the menus, which gains a layer as a match comes closer.
+## of the menus, which gains a layer as a match comes closer, and of Jupiter 2011.
 
 const VOICES := 16
 const LEVEL := { ## decibels, on top of the master volume
@@ -10,14 +10,23 @@ const LEVEL := { ## decibels, on top of the master volume
 	"ui_move": -8.0, "ui_accept": -12.0, "ui_back": -13.0, "win": -5.0, "lose": -6.0,
 	"whoosh": -4.0, "combo": -10.0, "alarm": -11.0, "locked": -8.0, "turret": -7.0,
 	"rail_charge": -4.0, "rail_fire": 0.0, "shield_down": -2.0, "bubble": -13.0, "sting": -12.0,
-	"spit": -12.0, "call": 0.0, "bite": 0.0, "heartbeat": -3.0,
+	"spit": -12.0, "shard": -12.0, "call": 0.0, "bite": 0.0, "heartbeat": -3.0,
 	"roar": -2.0, "screech": -9.0, "rumble": 0.0, "siren": -8.0, "bells": -7.0,
 	"step": -13.0, "canopy": -12.0, "latch": -7.0, "power": -10.0,
+	"static_burst": -9.0, "radio_open": -12.0, "mumble_a": -12.0, "mumble_b": -13.0, "mumble_c": -12.0,
+	"key_jingle": -10.0, "key_snap": -9.0, "key_bite": -9.0, "key_clang": -9.0, "key_scream": -8.0, "key_jam": -5.0,
+	"giant_call": 0.0, "lock_turn": 0.0, "lock_clunk": 0.0, "giant_break": 0.0,
+	"airlock": -10.0, "breath": -5.0, "flatline": -16.0,
 }
 
-## Which layers of the music play where. They are one piece, so they always run together.
-const MOODS := {"": [], "menu": ["hall", "calm"], "lobby": ["hall", "calm", "pulse"], "pick": ["hall", "calm", "pulse", "drums"]}
-const MUSIC := {"hall": -13.0, "calm": -9.0, "pulse": -11.0, "drums": -8.0}
+## Which layers of the music play where.
+const MOODS := {
+	"": [], "menu": ["hall", "calm"], "lobby": ["hall", "calm", "pulse"], "pick": ["hall", "calm", "pulse", "drums"],
+	"dread": ["dread"], "vault": ["dread", "vault"],
+}
+## The layers of one piece always run together. A piece is loaded when a mood first wants it.
+const PIECES := [["hall", "calm", "pulse", "drums"], ["dread", "vault"]]
+const MUSIC := {"hall": -13.0, "calm": -9.0, "pulse": -11.0, "drums": -8.0, "dread": -11.0, "vault": -12.0}
 
 var music := 0.6
 var _layers := {}
@@ -49,24 +58,32 @@ func _init() -> void:
 ## Called every frame with one of MOODS.
 func set_mood(mood: String, dt: float) -> void:
 	var wanted: Array = MOODS[mood]
-	if wanted and _layers.is_empty():
-		for id: String in MUSIC:
-			var player := AudioStreamPlayer.new()
-			var stream: AudioStreamOggVorbis = load("res://sounds/music_%s.ogg" % id)
-			stream.loop = true
-			player.stream = stream
-			add_child(player)
-			_layers[id] = player
-			_loud[id] = 0.0
-	for id: String in _layers:
-		var goal := 1.0 if id in wanted else 0.0
-		_loud[id] = move_toward(_loud[id], goal, dt / (1.6 if goal > 0.0 else 0.9))
-		_layers[id].volume_db = linear_to_db(maxf(_loud[id] * music, 0.0001)) + MUSIC[id]
-	if _layers:
-		var on: bool = music > 0.0 and _loud.values().max() > 0.0
-		for player: AudioStreamPlayer in _layers.values():
-			if on != player.playing:
-				player.playing = on
+	for piece: Array in PIECES:
+		if not _layers.has(piece[0]):
+			if not wanted.any(piece.has):
+				continue
+			for id: String in piece:
+				_add_layer(id)
+		for id: String in piece:
+			var goal := 1.0 if id in wanted else 0.0
+			_loud[id] = move_toward(_loud[id], goal, dt / (1.6 if goal > 0.0 else 0.9))
+			_layers[id].volume_db = linear_to_db(maxf(_loud[id] * music, 0.0001)) + MUSIC[id]
+		var on := music > 0.0 and piece.any(func(id: String) -> bool: return _loud[id] > 0.0)
+		if on != _layers[piece[0]].playing:
+			AudioServer.lock() # so that no layer starts a moment before the others
+			for id: String in piece:
+				_layers[id].playing = on
+			AudioServer.unlock()
+
+
+func _add_layer(id: String) -> void:
+	var player := AudioStreamPlayer.new()
+	var stream: AudioStreamOggVorbis = load("res://sounds/music_%s.ogg" % id)
+	stream.loop = true
+	player.stream = stream
+	add_child(player)
+	_layers[id] = player
+	_loud[id] = 0.0
 
 
 ## `distance` in metres makes far things quieter.

@@ -134,4 +134,22 @@ static func by_id(ship_id: String) -> ShipStats:
 				AABB(Vector3(-2.2, -1.2, -4.5), Vector3(4.4, 2.6, 9.0)),
 				AABB(Vector3(-5.6, -1.0, -2.5), Vector3(11.2, 2.0, 5.0)),
 			]
+		"keyling": # a living house key, from over Jupiter. Nobody can choose it either
+			s.id = "keyling"
+			s.display_name = "KEY"
+			s.role = ""
+			s.blurb = ""
+			s.collision_radius = 6.0
+			s.cruise_speed = 158.0
+			s.boost_speed = 275.0
+			s.accel_forward = 60.0
+			s.turn_rate = Vector3(72.0, 56.0, 150.0)
+			s.turn_accel = Vector3(240.0, 200.0, 440.0)
+			s.hull = 34.0
+			s.shield = 0.0
+			s.gun_slots = [Vector3(0, 0.45, -6.2)]
+			s.bulk = [
+				AABB(Vector3(-1.0, -2.9, -6.0), Vector3(2.0, 6.2, 11.8)),
+				AABB(Vector3(-3.2, -1.0, -0.4), Vector3(6.4, 2.0, 5.0)),
+			]
 	return s

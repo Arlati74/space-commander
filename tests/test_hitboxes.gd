@@ -4,6 +4,7 @@ extends SceneTree
 ## The pictures show each ship from three sides, as drawn and as shots find it.
 
 const DT := 1.0 / 60.0
+const OTHERS: Array[String] = ["keyling"] ## not for players
 var failures := 0
 
 
@@ -18,16 +19,23 @@ func _initialize() -> void:
 		_fill(id)
 		_wings_and_belly(id)
 		_low(id)
+	for id in OTHERS:
+		_shots(id)
+		_fill(id)
 	_ships_meet()
 	_cost()
 	print("%d failed" % failures)
 	quit(1 if failures else 0)
 
 
+func _gun(id: String) -> String:
+	return "shard" if id == "keyling" else "pulse"
+
+
 func _triangles(id: String) -> PackedVector3Array:
 	var stats := ShipStats.by_id(id)
-	var all: PackedVector3Array = ShipModel.hull_of(stats, Skins.BY_SHIP[id][0]).surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
-	var gun: PackedVector3Array = ShipModel.gun_mesh("pulse").surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
+	var all: PackedVector3Array = ShipModel.hull_of(stats, Skins.BY_CREATURE[id] if id in OTHERS else Skins.BY_SHIP[id][0]).surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
+	var gun: PackedVector3Array = ShipModel.gun_mesh(_gun(id)).surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
 	for slot in stats.gun_slots:
 		for p in gun:
 			all.append(p + slot)
@@ -42,7 +50,7 @@ func _shots(id: String) -> void:
 	var shape := stats.shape
 	var guns: Array[String] = []
 	for slot in stats.gun_slots:
-		guns.append("pulse")
+		guns.append(_gun(id))
 	var tris := _triangles(id)
 	var image := Image.create(N * 3, N, false, Image.FORMAT_RGB8)
 	for view in 3:

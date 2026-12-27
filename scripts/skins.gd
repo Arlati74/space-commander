@@ -104,6 +104,9 @@ const HIVE := {"id": "hive", "name": "HIVE", "swatch": [Color("4a2f6c"), Color("
 	"finish": "pearl", "sheen": Color("40ffcc"), "number": [Color("f2f2f4"), Color("2c1c44")]}
 const MITE := {"id": "mite", "name": "MITE", "swatch": [Color("7a5a4a"), Color("3a2a2c"), Color("c8c09a")], "hull": Color("8a5548"), "shade": Color("4a2f33"), "accent": Color("d0c69c"), "glass": Color("3a2a2c"), "fire": Color("c8ff40"),
 	"finish": "gloss", "number": [Color("f2f2f4"), Color("3a2a2c")]}
+const KEYLING := {"id": "keyling", "name": "KEY", "swatch": [KeyArt.BRASS, KeyArt.OLD_BRASS, KeyArt.PALE_BRASS], "hull": KeyArt.BRASS, "shade": KeyArt.OLD_BRASS, "accent": KeyArt.PALE_BRASS, "glass": KeyArt.GROOVE, "fire": Color("ffb347"),
+	"finish": "gloss", "number": [Color("f2f2f4"), KeyArt.GROOVE]}
+const BY_CREATURE := {"stinger": HIVE, "mite": MITE, "keyling": KEYLING} ## the ships nobody can choose
 const HIGHEST := 99 ## of the players' own numbers
 
 ## metal, gloss and sheen of the paint, 0 to 1. The realistic look shows them best.

@@ -22,6 +22,7 @@ var _holes: Array[HoleView] = []
 var _debris: DebrisView
 var carrier: CarrierView ## the alien one of the mission, on its map
 var leviathan: LeviathanView ## and the beast of the other
+var jupiter: JupiterSky ## the planet of its mission
 var _boulders := {} ## rock -> [MultiMesh, number in it]
 var _boulders_left := 0
 var _shown_at := 0.0
@@ -81,6 +82,8 @@ func show_time(time: float) -> void:
 		hole.show_time(time)
 	if _debris:
 		_debris.show_time(time)
+	if jupiter:
+		jupiter.show_time(time)
 	if carrier:
 		var now := Time.get_ticks_msec() / 1000.0
 		carrier.show_time(time, clampf(now - _shown_at, 0.0, 0.1))
@@ -151,6 +154,9 @@ func _add_sky() -> void:
 	environment.ambient_light_color = Color(0.55, 0.63, 0.80)
 	environment.ambient_light_energy = 0.42
 	_add_sun(_sky.sun, _sky.light)
+	if _arena.map == "jupiter":
+		jupiter = JupiterSky.new()
+		_far.add_child(jupiter)
 	if Style.realistic:
 		_add_real_sky()
 		return

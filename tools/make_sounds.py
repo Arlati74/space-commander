@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Synthesise the game's sound effects into ../sounds/*.wav (mono, 16-bit, 44.1 kHz),
-and the music of the menus into ../sounds/music_*.ogg.
+and the music of the menus and of Jupiter 2011 into ../sounds/music_*.ogg.
 
 Deterministic: every sound seeds its own generator from SEED and its name.
 """
@@ -612,9 +612,379 @@ def spit():
     return finish(y, -4.0)
 
 
-SOUNDS = [call, bite, heartbeat, spit, rail_charge, rail_fire, shield_down, bubble, sting, step, canopy, latch, power, engine_loop, boost_loop, pulse, repeater, cannon, scatter, shield_hit, hull_hit,
+
+# ---------- Jupiter 2011: the radio ----------
+
+def spoken(f0, formants, top=3400.0):
+    """A voice: every overtone of `f0` as loud as the mouth lets it be.
+    `formants`: (frequency, width, loudness), each a number or a curve."""
+    ph = phase(f0)
+    y = np.zeros(len(f0))
+    for k in range(1, int(top / np.min(f0)) + 1):
+        f = k * f0
+        y += sum(a / (1 + ((f - c) / w) ** 2) for c, w, a in formants) * np.sin(k * ph + k * k * 0.7) * (f < top)
+    return y
+
+
+VOWELS = {"a": (760, 1250, 2500), "e": (520, 1850, 2550), "i": (310, 2150, 2850), "o": (480, 880, 2400), "u": (340, 760, 2250), "m": (260, 1050, 2100)}
+
+
+def mumble(name, dur, words, tremble=0.0, rough=0.0, dirt=2.5, peak_db=-3.0):
+    """Someone talks through a bad radio, and not one word can be made out.
+    `words`: (start, length, pitch at its start, at its end, two vowels, hiss before it)."""
+    r = rng(name)
+    t = times(dur)
+    n = len(t)
+    at, pitch, loud = [0.0], [words[0][2]], np.zeros(n)
+    mouth = [[VOWELS[words[0][4][0]][k]] for k in range(3)]
+    hiss = np.zeros(n)
+    for start, length, high, low, vowels, breathy in words:
+        for part, f, v in ((0.15, high, vowels[0]), (0.85, low, vowels[1])):
+            at.append(start + part * length)
+            pitch.append(f)
+            for k in range(3):
+                mouth[k].append(VOWELS[v][k])
+        inside = np.clip((t - start) / length, 0, 1)
+        loud = np.maximum(loud, np.sin(np.pi * inside ** 0.6) ** 0.7 * r.uniform(0.75, 1.0))
+        hiss += breathy * np.exp(-((t - start) / 0.022) ** 2)
+    f0 = np.interp(t, at, pitch) * (1 + 0.012 * noise(r, n, 0, 9, 2) + tremble * np.sin(2 * np.pi * 6.4 * t))
+    curves = [shape(np.pad(np.interp(t, at, m), 4096, "edge") - m[0], 0, 14, 1)[4096:-4096] for m in mouth]
+    curves = [c - np.mean(c) + np.mean(np.interp(t, at, m)) for c, m in zip(curves, mouth)]
+    y = spoken(f0, [(curves[0], 90, 1.0), (curves[1], 120, 0.75), (curves[2], 170, 0.4)])
+    if rough:  # a throat that tears
+        y *= 1 + rough * np.sign(np.sin(phase(f0 / 2))) * (0.6 + 0.4 * noise(r, n, 0, 40, 2))
+    y = y / np.max(np.abs(y)) * loud + 0.22 * noise(r, n, 1300, 3000) * hiss
+    y = shape(y, 340, 2900, 4)
+    y = soft(y, dirt)
+    y += 0.25 * y * np.sin(2 * np.pi * 47 * t)  # the receiver is not tuned in
+    drop = np.interp(t, np.linspace(0, dur, 26), np.where(r.random(26) < 0.16, 0.25, 1.0))
+    y = y * drop + (0.045 + 0.10 * (1 - drop)) * noise(r, n, 400, 3000) + 0.10 * crackle(r, t, 24, 500, 3000)
+    return finish(shape(y, 320, 2900, 5), peak_db, fin=0.004, fout=0.03)
+
+
+def mumble_a():
+    """Calm: a pilot reads out numbers."""
+    return mumble("mumble_a", 1.5, [(0.04, 0.15, 122, 126, "oe", 0.3), (0.21, 0.12, 124, 116, "ie", 0.8), (0.35, 0.22, 118, 108, "ao", 0.2),
+        (0.66, 0.13, 116, 122, "eu", 1.0), (0.80, 0.12, 120, 112, "im", 0.4), (0.94, 0.14, 113, 106, "ae", 0.9), (1.10, 0.33, 106, 84, "ou", 0.2)])
+
+
+def mumble_b():
+    """Worried: quicker, higher, and it ends as a question."""
+    return mumble("mumble_b", 1.25, [(0.03, 0.10, 178, 190, "ai", 0.9), (0.14, 0.09, 188, 176, "eu", 0.5), (0.24, 0.17, 205, 182, "ao", 0.3),
+        (0.47, 0.09, 184, 190, "ie", 1.0), (0.57, 0.09, 192, 186, "om", 0.3), (0.67, 0.11, 196, 204, "ea", 0.9), (0.80, 0.38, 198, 282, "ae", 0.6)],
+        tremble=0.022, dirt=3.2)
+
+
+def mumble_c():
+    """Screaming, until the radio gives up."""
+    return mumble("mumble_c", 1.45, [(0.02, 0.12, 330, 390, "oa", 0.8), (0.16, 0.13, 400, 372, "ea", 1.0), (0.32, 0.99, 520, 372, "aa", 0.7)],
+        tremble=0.045, rough=0.38, dirt=6.0, peak_db=-2.0)
+
+
+def click(r, power=1.0, low=700.0):
+    """A relay: two contacts."""
+    t = times(0.03)
+    y = noise(r, len(t), 900, 5000, 2) * np.exp(-t / 0.0025) + 0.8 * np.sin(2 * np.pi * low * t) * np.exp(-t / 0.006)
+    return power * y * np.minimum(1, t / 0.0004)
+
+
+def static_burst():
+    """The recording tears: a click, noise that never sits still, a click."""
+    r = rng("static_burst")
+    t = times(0.7)
+    n = len(t)
+    held = np.repeat(r.uniform(0.35, 1.0, 40), n // 40 + 1)[:n]  # jumps like a bad cable
+    y = noise(r, n, 350, 4200, 3) * shape(held - 0.7, 0, 160, 1) * 1.1 + noise(r, n, 350, 4200, 3) * 0.6
+    y += 0.8 * crackle(r, t, 90, 600, 6000)
+    y += 0.30 * tone(1450 + 900 * np.sin(2 * np.pi * 1.1 * t) ** 3 + 60 * noise(r, n, 0, 25), (1, 0.3)) * np.sin(np.pi * t / 0.7)
+    y *= np.minimum(1, t / 0.004) * (t < 0.665)
+    place(y, click(r, 3.0), 0.0)
+    place(y, click(r, 3.4, 480), 0.665)
+    return finish(soft(y, 1.6), -4.0, fout=0.006)
+
+
+def radio_open():
+    """Someone presses the button: click, a breath of squelch, and the line is open."""
+    r = rng("radio_open")
+    t = times(0.25)
+    y = noise(r, len(t), 500, 3600, 3) * (np.exp(-t / 0.035) + 0.16) * np.minimum(1, t / 0.006) * np.minimum(1, (0.25 - t) / 0.05)
+    y += 0.25 * tone(sweep(t, 1900, 1100, 0.02)) * np.exp(-t / 0.03)
+    place(y, click(r, 1.6, 820), 0.0)
+    place(y, click(r, 0.8, 560), 0.085)
+    return finish(y, -4.0, fout=0.03)
+
+
+# ---------- Jupiter 2011: the keys ----------
+
+BAR_MODES = (1.0, 2.756, 5.404, 8.933)  # how a free metal bar rings
+
+
+def brass(t, f, decay, bright=0.6, twist=1.83):
+    """A piece of brass is struck: a bar that also twists, each mode doubled so that it shimmers."""
+    y = np.zeros(len(t))
+    for m, ratio in enumerate(BAR_MODES + (twist, twist * 2.02)):
+        if f * ratio > 15000:
+            continue
+        d = decay / ratio ** 0.55
+        a = (1.0, bright, bright ** 2, bright ** 3, 0.5 * bright, 0.3 * bright)[m]
+        y += a * (np.sin(2 * np.pi * f * ratio * t) + 0.6 * np.sin(2 * np.pi * f * ratio * 1.0045 * t + m)) * np.exp(-t / d)
+    return y * np.minimum(1, t / 0.0006)
+
+
+def room(x, name, seconds, wet, dull=2500.0):
+    """The same place around every giant thing: a dark space without walls nearby."""
+    r = rng("room " + name)
+    t = times(seconds * 1.3)
+    ir = shape(r.standard_normal(len(t)), 60, dull, 1) * np.exp(-t * 6.9 / seconds) * np.minimum(1, t / 0.015)
+    ir /= np.sqrt(np.sum(ir ** 2))
+    n = len(x) + len(ir)
+    return x + wet * np.fft.irfft(np.fft.rfft(x, n) * np.fft.rfft(ir, n), n)[:len(x)]
+
+
+def key_jingle():
+    """A bunch of keys, shaken twice."""
+    r = rng("key_jingle")
+    y = np.zeros(len(times(0.5)))
+    for shake, count, power in ((0.0, 11, 1.0), (0.16, 13, 0.8), (0.30, 5, 0.35)):
+        for _ in range(count):
+            t = times(0.18)
+            hit = brass(t, r.choice([1975.5, 2349.3, 2637.0, 3136.0, 3951.1]) * r.uniform(0.96, 1.04), r.uniform(0.02, 0.055), 0.7)
+            place(y, hit * power * r.uniform(0.25, 1.0), shake + 0.075 * r.random() ** 1.4)
+    r2 = noise(r, len(y), 3500, 9000, 2) * np.interp(times(0.5), [0, 0.02, 0.1, 0.16, 0.19, 0.3, 0.5], [0, 1, 0.1, 0.1, 0.8, 0.1, 0])
+    return finish(y + 0.25 * r2, -5.0, fout=0.08)
+
+
+def key_snap():
+    """A brass key breaks. Heard ten times a second, so it is over at once: crack, ping, and half a key flying off.
+    In the key of the music."""
+    r = rng("key_snap")
+    t = times(0.25)
+    n = len(t)
+    y = 1.5 * noise(r, n, 900, 7000, 2) * np.exp(-t / 0.0035)
+    y += 1.3 * tone(sweep(t, 900, 240, 0.012), (1, 0.4)) * env(t, 0.0008, 0.016)  # the body of it
+    y += 0.85 * brass(t, 1318.5, 0.034, 0.55, 2.0)
+    late = times(0.21)
+    place(y, 0.42 * brass(late, 2637.0, 0.030, 0.4, 1.5), 0.028)
+    place(y, 0.6 * noise(r, len(late), 1500, 6000, 2) * np.exp(-late / 0.003), 0.028)
+    return finish(soft(y, 1.7), -3.0, fout=0.08)
+
+
+def key_bite():
+    """The teeth of a key go into the hull, one after another."""
+    r = rng("key_bite")
+    t = times(0.3)
+    n = len(t)
+    y = partial_bank(t, [(118, 1.2, 0.07), (263, 0.8, 0.05), (437, 0.6, 0.035), (811, 0.35, 0.02)])
+    for k, at in enumerate((0.0, 0.014, 0.027, 0.043, 0.062)):
+        s = times(0.12)
+        place(y, (0.9 - 0.11 * k) * (noise(r, len(s), 600, 5000, 2) * np.exp(-s / 0.004) + 0.5 * brass(s, 1050 * 1.09 ** k, 0.015, 0.6)), at)
+    grind = tone(sweep(t, 900, 420, 0.08) * (1 + 0.05 * noise(r, n, 0, 300)), (1, 0.7, 0.6, 0.4, 0.3))
+    y += 0.30 * grind * env(t, 0.03, 0.05) + 0.35 * crackle(r, t, 200, 700, 5000) * env(t, 0.03, 0.06)
+    y *= np.minimum(1, t / 0.0008)
+    return finish(soft(y, 2.2), -2.0, fout=0.07)
+
+
+def key_clang():
+    """A shot glances off brass as thick as a door."""
+    r = rng("key_clang")
+    t = times(0.35)
+    n = len(t)
+    y = brass(t, 587.3, 0.10, 0.65, 1.62) + 0.5 * brass(t, 830.6, 0.07, 0.5)
+    y += 1.1 * noise(r, n, 1200, 6000, 2) * np.exp(-t / 0.003)
+    y += 0.30 * tone(sweep(t, 3400, 1500, 0.09), (1, 0.2)) * env(t, 0.012, 0.05)  # and flies off
+    y += 0.7 * tone(sweep(t, 260, 130, 0.02)) * np.exp(-t / 0.03)
+    return finish(y, -4.0, fout=0.08)
+
+
+def key_scream():
+    """Ten metres of brass that is angry: a scrape with a throat."""
+    r = rng("key_scream")
+    dur = 1.6
+    t = times(dur)
+    n = len(t)
+    rise = np.interp(t, [0, 0.10, 0.34, 0.75, 1.1, dur], [300, 520, 830, 760, 690, 330])
+    f = shape(np.pad(rise, 8192, "edge") - 300, 0, 10, 1)[8192:-8192]
+    f = f - np.mean(f) + np.mean(rise)
+    f = f * (1 + 0.035 * np.sin(2 * np.pi * 7.5 * t) * np.minimum(1, t / 0.5) + 0.007 * noise(r, n, 0, 60, 1))
+    throat = [(1050 + 500 * np.sin(np.pi * t / dur), 260, 1.0), (2650 + 300 * np.sin(np.pi * t / dur), 420, 0.8), (5200, 900, 0.35)]
+    cry = spoken(f, throat, 9000.0)
+    cry /= np.max(np.abs(cry))
+    split = np.minimum(1, np.maximum(0, t - 0.4) / 0.25)  # the voice breaks and a lower one joins
+    cry += 0.55 * split * soft(spoken(f * 0.5 * 1.012, throat, 6000.0), 1.0)
+    scrape = np.zeros(n)
+    for ratio, a in ((1.0, 1.0), (1.31, 0.8), (2.17, 0.7), (3.4, 0.45), (4.75, 0.3)):  # sticks and slips
+        scrape += a * np.sin(ratio * 1.7 * phase(f) + 0.9 * noise(r, n, 30, 500, 1))
+    grain = 0.45 + 0.55 * np.abs(np.sin(np.pi * np.cumsum(58 + 34 * np.sin(2 * np.pi * 1.3 * t)) / SR)) ** 0.5
+    y = 1.1 * cry * (0.75 + 0.25 * np.sin(2 * np.pi * 31 * t)) + 0.20 * scrape * grain + 0.06 * noise(r, n, 2500, 9000, 2) * grain
+    y += 0.09 * tone(f * 0.125, (0.6, 0.8, 0.8, 0.6, 0.5, 0.4)) * np.minimum(1, t / 0.2)
+    y *= np.minimum(1, t / 0.03) * np.minimum(1, (dur - t) / 0.45)
+    return finish(room(soft(y, 2.0), "scream", 0.9, 0.3, 4000), -2.0, fout=0.1)
+
+
+def key_jam():
+    """It rams the rock and sticks, and the blade goes on shaking."""
+    r = rng("key_jam")
+    t = times(0.9)
+    n = len(t)
+    y = 1.7 * tone(sweep(t, 150, 40, 0.05), (1, 0.5, 0.25)) * env(t, 0.002, 0.13)
+    y += 1.0 * noise(r, n, 120, 2600, 2) * np.exp(-t / 0.03)
+    y += 0.7 * crackle(r, t, 130, 250, 3500, 0.004) * env(t, 0.01, 0.16)
+    y += 0.8 * brass(t, 392.0, 0.16, 0.6, 1.62)
+    shake = np.cumsum(sweep(t, 19, 34, 0.35)) / SR  # like a ruler on the edge of a table
+    blade = tone(np.full(n, 233.0) * (1 + 0.03 * np.sin(2 * np.pi * shake)), (1, 0.8, 0.7, 0.5, 0.45, 0.3, 0.25, 0.15))
+    y += 0.65 * blade * np.abs(np.sin(np.pi * shake)) ** 1.5 * env(t, 0.03, 0.26)
+    return finish(echo(soft(y, 2.0), 0.12, 0.25, 2, 2000), -1.5, fout=0.15)
+
+
+# ---------- Jupiter 2011: the giant key and the lock ----------
+
+def giant_call():
+    """Two kilometres of brass, bowed: it climbs into a note, a tritone grows over it, and it sinks."""
+    r = rng("giant_call")
+    dur = 3.5
+    t = times(dur)
+    n = len(t)
+    bend = np.interp(t, [0, 0.35, 0.8, 2.3, dur], [0.80, 0.97, 1.0, 1.0, 0.84])
+    smooth = shape(np.pad(bend, 8192, "edge"), 0, 4, 1)[8192:-8192]
+    bend = smooth - np.mean(smooth) + np.mean(bend)
+    bow = 1 + 0.0012 * noise(r, n, 0, 9, 2)
+    opening = 260 + 1150 * np.sin(np.pi * np.clip(t / dur, 0, 1) ** 0.7) ** 1.5  # the horn opens and shuts
+    y = np.zeros(n)
+    for f, a, late in ((41.2, 1.0, 0.0), (41.2 * 1.004, 0.7, 0.0), (82.4 * 0.996, 0.7, 0.0), (61.7, 0.45, 0.25), (116.5, 0.65, 0.75), (116.5 * 1.005, 0.4, 0.75), (164.8, 0.9, 0.15), (164.8 * 1.006, 0.6, 0.15), (233.1, 0.7, 0.9)):
+        voice = spoken(f * bend * bow, [(opening, 330, 1.0), (170, 160, 0.9), (2300, 700, 0.16)], 3600.0)
+        y += a * voice / np.sqrt(np.mean(voice ** 2)) * np.sin(np.pi / 2 * np.clip((t - late) / 0.5, 0, 1)) ** 2
+    y *= 1 + 0.18 * np.sin(2 * np.pi * np.cumsum(sweep(t, 23, 11, 1.2)) / SR)  # felt in the seat
+    metal = np.zeros(n)
+    for f in (523.0, 743.0, 1046.0, 1181.0, 1666.0, 2217.0, 2960.0):
+        metal += np.sin(phase(f * bend * (1 + 0.0012 * noise(r, n, 0, 9, 2)))) * (0.5 + 0.5 * noise(r, n, 0, 7, 2)) * (523.0 / f) ** 0.6
+    y += 0.4 * metal * np.sin(np.pi * t / dur) ** 1.5
+    y += 0.25 * noise(r, n, 60, 500, 2) * np.minimum(1, t / 0.6)
+    y *= np.minimum(1, t / 0.10) * np.minimum(1, (dur - t) / 0.95)
+    return finish(room(soft(y, 1.8), "giant", 3.0, 0.3, 1800), -1.0, fout=0.3)
+
+
+def house(t, f, power=1.0):
+    """Something of steel as big as a house is struck."""
+    modes = [(f, 1.0, 0.30), (f * 1.53, 0.8, 0.22), (f * 2.41, 0.7, 0.16), (f * 3.87, 0.55, 0.11), (f * 5.9, 0.4, 0.08), (f * 9.3, 0.25, 0.05), (f * 14.1, 0.14, 0.03)]
+    return power * partial_bank(t, modes) * np.minimum(1, t / 0.0012)
+
+
+def lock_turn():
+    """Tumblers the size of houses: teeth run past, and five pins fall."""
+    r = rng("lock_turn")
+    dur = 3.0
+    t = times(dur)
+    n = len(t)
+    y = np.zeros(n)
+    at = 0.05
+    while at < 2.72:  # the ratchet, slower under load just before each pin
+        s = times(0.22)
+        place(y, house(s, r.uniform(150, 178), r.uniform(0.22, 0.34)) + 0.55 * noise(r, len(s), 500, 3500, 2) * np.exp(-s / 0.005), at)
+        at += 0.085 + 0.055 * (np.sin(2 * np.pi * at / 0.55) > 0.3) + r.uniform(-0.006, 0.006)
+    for k, pin in enumerate((0.42, 0.97, 1.52, 2.07, 2.66)):
+        s = times(min(0.9, dur - pin))
+        power = 0.75 + 0.12 * k
+        place(y, house(s, 78 * 1.06 ** k, power) + power * (tone(sweep(s, 120, 45, 0.04), (1, 0.5)) * np.exp(-s / 0.12) + 0.5 * noise(r, len(s), 200, 3000, 2) * np.exp(-s / 0.012)), pin)
+    groan = tone(52 * (1 + 0.06 * np.sin(2 * np.pi * t / 0.55)) * (1 + 0.02 * noise(r, n, 0, 30, 1)), [1 / k ** 0.6 for k in range(1, 22)])
+    y += 0.13 * groan * (0.6 + 0.4 * np.sin(2 * np.pi * t / 0.55)) * np.minimum(1, t / 0.2) * np.minimum(1, (dur - t) / 0.4)
+    y += 0.10 * noise(r, n, 90, 900, 2) * np.minimum(1, t / 0.2) * np.minimum(1, (dur - t) / 0.4)
+    return finish(room(soft(y, 1.8), "lock", 1.8, 0.35, 2200), -2.0, fout=0.2)
+
+
+def lock_clunk():
+    """One bolt of the giant lock slides, and slams open."""
+    r = rng("lock_clunk")
+    t = times(1.6)
+    n = len(t)
+    y = 0.35 * noise(r, n, 200, 2200, 2) * np.clip(t / 0.13, 0, 1) ** 2 * (t < 0.13)
+    for at, power, f in ((0.13, 1.0, 66.0), (0.31, 0.36, 84.0)):  # and bounces once
+        s = times(1.6 - at)
+        hit = house(s, f) + 1.7 * tone(sweep(s, 135, 31, 0.07), (1, 0.55, 0.3)) * env(s, 0.002, 0.28)
+        hit += 1.1 * noise(r, len(s), 150, 5000, 2) * np.exp(-s / 0.014) + 0.35 * brass(s, 311.0, 0.35, 0.5, 1.62)
+        place(y, power * hit, at)
+    return finish(room(soft(y, 2.3), "clunk", 2.4, 0.45, 2400), -1.0, fout=0.35)
+
+
+def giant_break():
+    """The blade cracks, holds for a moment, and snaps; what is left of it rings."""
+    r = rng("giant_break")
+    dur = 3.0
+    t = times(dur)
+    n = len(t)
+    y = np.zeros(n)
+    for at, power in ((0.0, 0.45), (0.09, 0.3), (0.24, 1.0)):
+        s = times(dur - at)
+        crack = 1.7 * noise(r, len(s), 300, 9000, 2) * np.exp(-s / 0.016) + 1.6 * tone(sweep(s, 170, 32, 0.08), (1, 0.6, 0.3)) * env(s, 0.002, 0.3)
+        place(y, power * (crack + 0.8 * crackle(r, s, 160, 400, 6000, 0.003) * np.exp(-s / 0.15)), at)
+    y = soft(y, 2.2)
+    s = times(dur - 0.24)
+    ring = np.zeros(len(s))
+    for f, a, d in ((82.4, 0.9, 1.3), (164.0, 0.8, 1.2), (233.1, 1.0, 1.15), (331.0, 0.8, 1.0), (466.0, 0.6, 0.85), (642.0, 0.6, 0.75), (912.0, 0.45, 0.6), (1289.0, 0.35, 0.45), (1822.0, 0.25, 0.33), (2637.0, 0.2, 0.25)):
+        fall = f * (1 - 0.05 * np.minimum(1, s / 2.5))
+        ring += a * (np.sin(phase(fall)) + 0.7 * np.sin(phase(fall * 1.006) + f)) * np.exp(-s / d)
+    place(y, 0.24 * ring * np.minimum(1, s / 0.004), 0.24)
+    for _ in range(22):  # splinters as big as cars
+        at = 0.45 + 2.0 * r.random() ** 1.3
+        place(y, 0.09 * r.uniform(0.3, 1.0) * brass(times(0.4), r.uniform(700, 2600), 0.08, 0.6), at)
+    return finish(room(y, "break", 3.2, 0.42, 3000), -0.8, fout=0.5)
+
+
+# ---------- Jupiter 2011: outside, alone ----------
+
+def airlock():
+    """The outer door: a bolt, the air leaves and takes the sound with it, a last clunk through the boots."""
+    r = rng("airlock")
+    t = times(0.9)
+    n = len(t)
+    thin = np.exp(-np.maximum(0, t - 0.08) / 0.17) * np.clip((t - 0.05) / 0.03, 0, 1)
+    y = 0.55 * noise(r, n, 2200, 8000, 2) * thin ** 1.6 + 0.5 * noise(r, n, 500, 2200, 2) * thin + 0.25 * noise(r, n, 120, 500, 2) * thin ** 0.5
+    for at, power, dull in ((0.0, 1.0, 3500), (0.66, 0.8, 500)):
+        s = times(0.9 - at)
+        hit = 1.4 * tone(sweep(s, 125, 52, 0.04), (1, 0.45)) * env(s, 0.002, 0.07) + partial_bank(s, [(205, 0.7, 0.06), (430, 0.4, 0.04), (870, 0.2, 0.03)])
+        place(y, power * shape(hit * np.minimum(1, s / 0.0015) + 0.7 * noise(r, len(s), 200, 4000, 2) * np.exp(-s / 0.01), 0, dull, 1), at)
+    return finish(soft(y, 1.5), -3.0, fout=0.08)
+
+
+def breath():
+    """In, and out again, with glass right before the mouth."""
+    r = rng("breath")
+    t = times(2.0)
+    n = len(t)
+    def air(peaks, f, g):  # noise through a throat
+        x = sum(a * noise(r, n, c - w, c + w, 1) for c, w, a in peaks)
+        return x * np.interp(t, f, g) * (1 + 0.15 * noise(r, n, 0, 18, 1))
+    y = air([(1250, 350, 1.0), (2700, 600, 0.7), (4300, 900, 0.3)], [0, 0.10, 0.55, 0.80, 0.90, 2], [0, 0.12, 0.62, 0.45, 0, 0])
+    y += air([(560, 220, 1.0), (1500, 400, 0.55), (2500, 500, 0.25)], [0, 1.02, 1.14, 1.35, 1.93, 2], [0, 0, 1.0, 0.65, 0, 0])
+    y = y + 0.5 * shape(y, 180, 420, 2)
+    place(y, click(r, 0.35, 380), 0.93)  # the valve
+    return finish(echo(y, 0.0071, 0.4, 3, 2500), -8.0, fin=0.03, fout=0.06)
+
+
+def flatline():
+    """Two beats of a monitor, then one long note."""
+    r = rng("flatline")
+    t = times(2.2)
+    on = np.zeros(len(t))
+    for start, stop in ((0.02, 0.11), (0.60, 2.17)):
+        on = np.maximum(on, np.clip((t - start) / 0.006, 0, 1) * np.clip((stop - t) / (0.02 if stop < 1 else 0.7), 0, 1))
+    y = tone(np.full(len(t), 987.8), (1, 0.10, 0.05)) * on + 0.006 * noise(r, len(t), 400, 3000)
+    return finish(echo(y, 0.09, 0.18, 2, 2000), -10.0, fout=0.05)
+
+
+def shard():
+    """A living key throws a splinter of brass: a bright, short clink."""
+    r = rng("shard")
+    t = times(0.26)
+    y = sum(a * np.sin(2 * np.pi * f * t) * env(t, 0.001, d) for f, a, d in ((2350, 1.0, 0.045), (3720, 0.6, 0.03), (5480, 0.35, 0.02), (1240, 0.4, 0.03)))
+    y += 0.6 * noise(r, len(t), 2500, 9000, 2) * env(t, 0.001, 0.02)
+    return finish(y, -4.0)
+
+
+SOUNDS = [call, bite, heartbeat, spit, shard, rail_charge, rail_fire, shield_down, bubble, sting, step, canopy, latch, power, engine_loop, boost_loop, pulse, repeater, cannon, scatter, shield_hit, hull_hit,
           hit_confirm, impact, explosion, crash, lock_warning, count, go, ui_move, ui_accept,
-          ui_back, win, lose, whoosh, combo, alarm, locked, turret, roar, screech, rumble, siren, bells]
+          ui_back, win, lose, whoosh, combo, alarm, locked, turret, roar, screech, rumble, siren, bells,
+          static_burst, radio_open, mumble_a, mumble_b, mumble_c, key_jingle, key_snap, key_bite, key_clang,
+          key_scream, key_jam, giant_call, lock_turn, lock_clunk, giant_break, airlock, breath, flatline]
 
 
 def write(name, x):
@@ -639,8 +1009,8 @@ def hertz(key):
     return 440.0 * 2 ** ((key - 69) / 12)
 
 
-def blank():
-    return np.zeros((2, int(round(LONG * SR))))
+def blank(seconds=LONG):
+    return np.zeros((2, int(round(seconds * SR))))
 
 
 def add(buf, x, at, pan=0.0, amp=1.0):
@@ -749,15 +1119,188 @@ def music_hall():
     return hall(y, "far", 5.0, 0.9, 2200)
 
 
-MUSIC = [music_calm, music_pulse, music_drums, music_hall]
+
+# ---------- music of Jupiter 2011 ----------
+# Two layers of one piece: 24 bars at 120, so that its clock ticks real seconds.
+# The top voice creeps up over the six chords, E to B flat, and the loop drops it back.
+
+BEAT2 = 0.5
+LONG2 = 24 * 4 * BEAT2
+DREAD = [(28, (52, 55, 59, 64)), (28, (52, 55, 60, 64)), (29, (53, 57, 60, 65)), (28, (51, 57, 59, 66)), (31, (55, 58, 62, 67)), (34, (55, 58, 64, 70))]
 
 
-def write_music(name, x):
+def quiet_down(y, drive):
+    """Rounds off the peaks of a mix."""
+    return np.tanh(drive * y / np.max(np.abs(y))) / np.tanh(drive)
+
+
+def music_dread():
+    """A clock, a music box that is out of tune, and a radio nobody answers."""
+    y = blank(LONG2)
+    r = rng("dread")
+    for c, (low, keys) in enumerate(DREAD):
+        at = c * 8.0 - 1.5
+        t = times(11.0)
+        e = swell(11.0, 3.0, 3.0)
+        slow = 0.5 + 0.5 * np.sin(2 * np.pi * t / 5.5 + c)
+        for pan, f in ((-0.5, hertz(low + 12) * 0.9965), (0.5, hertz(low + 12) * 1.0035), (0.0, hertz(28))):
+            x = tone(f + 0 * t, (1, 0.6, 0.35)) + slow * tone(f + 0 * t, (0, 0, 0, 0.3, 0.26, 0.2, 0.2, 0.12, 0.1))
+            add(y, x * e, at, pan, 0.10)
+        for k, key in enumerate((keys[0], keys[3])):  # bowed, thin, sliding into place
+            f = hertz(key + 12) * (1 - 0.02 * np.exp(-t / 1.2) + 0.002 * np.sin(2 * np.pi * (0.31 + 0.1 * k) * t))
+            add(y, (tone(f, (1, 0.15, 0.2)) + tone(f * 1.007, (0.8, 0.1, 0.1))) * e * (0.35 + 0.65 * slow), at, 0.7 - 1.4 * k, 0.016)
+    # Tick, tock: a key on a table edge. Every so often one is missing.
+    for beat in range(96):
+        if beat in (31, 62, 63, 95):
+            continue
+        t = times(0.12)
+        x = brass(t, 1975.5 if beat % 2 == 0 else 1480.0, 0.016, 0.7) + 0.5 * noise(r, len(t), 1500, 6000, 2) * np.exp(-t / 0.002)
+        add(y, x, beat * BEAT2, 0.25 * (-1) ** beat, 0.055 * (1.0 + 0.35 * np.sin(2 * np.pi * beat / 32)))
+        if beat % 8 == 5:
+            add(y, x, (beat + 0.5) * BEAT2, -0.4, 0.028)
+    # The music box: bar, beat, key
+    for bar, beat, key in ((1, 0, 76), (1, 1, 83), (1, 2, 82), (1, 3, 83), (2, 2, 79), (3, 0, 77), (3, 2, 76), (6, 0, 76), (6, 1, 84), (6, 2, 82), (6, 3, 79), (7, 2, 77),
+                           (9, 0, 77), (9, 1, 84), (9, 2, 83), (9, 3, 84), (10, 2, 81), (11, 0, 77), (13, 0, 78), (13, 1.5, 75), (14, 0, 81), (14, 3, 83), (17, 0, 79), (17, 1, 86), (17, 2, 85), (17, 3, 86), (18, 2, 82), (19, 0, 79),
+                           (20, 0, 82), (20, 1, 88), (20, 2, 85), (21, 0, 82), (21, 2, 79), (22, 1, 77)):
+        t = times(2.6)
+        f = hertz(key) * 2 ** (r.uniform(-22, 14) / 1200)
+        x = np.sin(2 * np.pi * f * t) * np.exp(-t / 0.6) + 0.7 * np.sin(2 * np.pi * f * 1.008 * t) * np.exp(-t / 0.5)
+        x += 0.35 * np.sin(2 * np.pi * f * 2.756 * t) * np.exp(-t / 0.12) + 0.15 * np.sin(2 * np.pi * f * 5.404 * t) * np.exp(-t / 0.04)
+        add(y, x * np.minimum(1, t / 0.002), (bar * 4 + beat) * BEAT2 + r.uniform(0.0, 0.016), r.uniform(-0.5, 0.5), 0.060)
+    # Far away
+    for who, at, pan, power in ((mumble_a, 10.1, -0.8, 0.034), (mumble_b, 25.6, 0.8, 0.034), (mumble_a, 41.2, 0.5, 0.055)):
+        add(y, who(), at, pan, power)
+    for at, length, pan in ((9.0, 3.4, -0.8), (24.4, 3.0, 0.8), (40.0, 3.6, 0.5)):
+        t = times(length)
+        add(y, noise(r, len(t), 700, 3000, 2) * swell(length, 1.0, 1.2) * (0.6 + 0.4 * np.sin(2 * np.pi * 0.7 * t)), at, pan, 0.008)
+    return hall(y, "dread", 4.5, 0.6, 2800)
+
+
+def music_vault():
+    """The fight, on top of music_dread: drums made of locks and keys, a bass that grinds, a choir that climbs.
+    Bars 0-7 drive, 8-11 add the choir, 12-15 hold their breath, 16-23 give everything."""
+    y = blank(LONG2)
+    drums = blank(LONG2)
+    r = rng("vault")
+    step_time = BEAT2 / 4
+
+    t = times(0.8)
+    kick = tone(sweep(t, 150, 43, 0.035), (1, 0.45, 0.15)) * np.exp(-t / 0.17) + 0.5 * noise(r, len(t), 500, 3000, 2) * np.exp(-t / 0.004)
+    t = times(0.5)
+    bolt = house(t, 196.0, 0.5) + 0.35 * brass(t, 493.9, 0.09, 0.6, 1.62) + 0.9 * noise(r, len(t), 500, 5000, 2) * np.exp(-t / 0.022)
+    t = times(2.0)
+    slam = 1.3 * tone(sweep(t, 125, 36, 0.06), (1, 0.6, 0.3)) * np.exp(-t / 0.35) + house(t, 73.4) + 0.8 * noise(r, len(t), 150, 3500, 2) * np.exp(-t / 0.02)
+    t = times(0.4)
+    toms = [house(t, f, 0.7) + 0.8 * tone(sweep(t, f * 1.5, f, 0.03)) * np.exp(-t / 0.1) for f in (98.0, 123.5, 146.8, 164.8)]
+    t = times(0.09)
+    shakes = [sum(brass(t, f * r.uniform(0.95, 1.05), 0.011, 0.8) for f in (2637.0, 3520.0, 4186.0)) * 0.3 + 0.4 * noise(r, len(t), 5000, 11000, 2) * np.exp(-t / 0.010) for _ in range(6)]
+
+    accents = (0, 3, 6, 10, 13)
+    for bar in range(24):
+        part = 0 if bar < 8 else 1 if bar < 12 else 2 if bar < 16 else 3
+        start = bar * 4 * BEAT2
+        fill = bar in (7, 11, 19, 23)
+        if bar % 4 == 0:
+            add(drums, slam, start, 0, 0.55)
+        if part == 2:  # the clock of music_dread and a heart are left
+            if bar < 15:
+                for s in (0, 3):
+                    add(drums, kick, start + s * step_time, 0, 0.42 if s == 0 else 0.28)
+                add(drums, bolt, start + 12 * step_time, 0.2, 0.18)
+            if bar % 2 == 1 and bar < 15:
+                add(drums, toms[0], start + 10 * step_time, -0.4, 0.25)
+            if bar == 15:  # and it all comes back
+                for s in range(16):
+                    add(drums, toms[s // 4], start + s * step_time, 0.3 * (-1) ** s, 0.10 + 0.018 * s)
+        else:
+            beats = (0, 4, 8, 12, 14) if part == 3 else (0, 3, 6, 10) if bar % 2 == 0 else (0, 3, 6, 10, 13)
+            for s in beats:
+                if not (fill and s >= 10):
+                    add(drums, kick, start + s * step_time, 0, 0.50 if s == 0 else 0.38)
+            for s in (4, 12):
+                if not (fill and s == 12):
+                    add(drums, bolt, start + s * step_time, 0.12, 0.34)
+            if bar % 2 == 1:
+                add(drums, bolt, start + 15 * step_time, -0.3, 0.13)
+            for s, which in ((7, 2), (9, 1)) if bar % 4 in (1, 2) else ((11, 3), (14, 0)):
+                add(drums, toms[which], start + s * step_time, 0.5 - 0.3 * which, 0.20)
+            if fill:
+                for n, s in enumerate((10, 11, 12, 13, 14, 15)):
+                    add(drums, toms[(3 - n // 2) if bar != 23 else min(3, n // 2 + 1)], start + s * step_time, 0.6 - 0.24 * n, 0.24 + 0.03 * n)
+            for s in range(16):
+                hard = 1.0 if s % 4 == 2 else 0.55 if s % 2 == 0 else 0.32
+                add(drums, shakes[r.integers(0, 6)], start + s * step_time + r.uniform(0, 0.004), 0.45 * np.sin(1.3 * s + bar), 0.10 * hard * (1.0 if part else 0.75))
+
+    # The bass: every sixteenth, leaning on 3-3-4-3-3
+    figure = (0, 0, 12, 1, 0, 0, 7, 0, 0, 12, 1, 0, 0, 6, 0, 0)
+    turn = (0, 0, 12, 1, 0, 0, 7, 0, 0, 12, 13, 12, 7, 6, 3, 1)
+    bass = blank(LONG2)
+    for bar in range(24):
+        root = DREAD[bar // 4][0]
+        if 12 <= bar < 16:  # one long growl for each bar of the breath
+            t = times(2.3)
+            f = hertz(root + (0, 1, 0, 3)[bar - 12]) * (1 + 0.004 * np.sin(2 * np.pi * 5 * t))
+            x = spoken(f, [(200 + 700 * np.sin(np.pi * t / 2.3), 200, 1.0), (90, 80, 1.2)], 2000.0)
+            add(bass, soft(x, 2.5) * swell(2.3, 0.15, 0.7), bar * 2.0, 0, 0.17)
+            continue
+        for s in range(16):
+            on = s in accents
+            key = root + (turn if bar % 4 == 3 else figure)[s]
+            length = 0.20 if on else 0.115
+            t = times(length)
+            wide = (1000 if on else 950) * (1 + 0.5 * (bar % 4) / 3) * (1.35 if bar >= 16 else 1.0)
+            f = hertz(key) + 0 * t
+            x = tone(f, [1 / k / (1 + (k * f[0] / wide) ** 2) for k in range(1, 30)]) + 0.6 * tone(f * 1.006, [1 / k / (1 + (k * f[0] / wide) ** 2) for k in range(1, 30)])
+            x = soft(x, 3.2 if on else 2.8) * np.minimum(1, t / 0.003) * np.minimum(1, (length - t) / 0.03) * np.exp(-t / 0.22)
+            add(bass, x, bar * 2.0 + s * step_time, 0, 0.62 if on else 0.54)
+    y += bass
+
+    # Choir and organ
+    pad = blank(LONG2)
+    for c, (low, keys) in enumerate(DREAD):
+        power = (0.35, 0.6, 1.0, 0.9, 1.0, 1.2)[c]
+        t = times(8.9)
+        e = swell(8.9, 0.5 if c >= 2 else 2.5, 0.9) * (0.7 + 0.3 * t / 8.9)
+        for k, key in enumerate(keys):
+            for voice in range(2):
+                drift = 1 + 0.004 * np.sin(2 * np.pi * (4.7 + 0.35 * voice + 0.2 * k) * t + k) * np.minimum(1, t / 1.5) + 0.003 * (voice * 2 - 1)
+                x = spoken(hertz(key) * drift, [(520 + 180 * t / 8.9, 130, 1.0), (980 + 180 * t / 8.9, 160, 0.6), (2600, 300, 0.16)], 3300.0)
+                add(pad, x / np.sqrt(np.mean(x ** 2)) * e, c * 8.0 - 0.1, (voice * 2 - 1) * (0.3 + 0.15 * k), 0.034 * power)
+            add(pad, tone(hertz(key) + 0 * t, (1, 0.7, 0.2, 0.45, 0, 0.2, 0, 0.16)) * e, c * 8.0 - 0.1, 0.4 - 0.27 * k, 0.018 * power)
+    # In the last eight bars the organ runs up and up
+    for bar in range(16, 24):
+        keys = DREAD[bar // 4][1]
+        for s in range(16):
+            key = keys[(s + s // 4) % 4] + 12 * (s // 8) + (12 if bar % 2 else 0)
+            t = times(0.22)
+            add(pad, tone(hertz(key) + 0 * t, (1, 0.5, 0.35, 0.3, 0.1, 0.12)) * np.exp(-t / 0.07) * np.minimum(1, t / 0.004), bar * 2.0 + s * step_time, 0.6 * np.sin(s * 0.8), 0.050 * (0.7 + 0.5 * (bar - 16) / 7))
+    # Drawn breath before the big entries
+    for end, length in ((8, 3.0), (16, 3.5), (24, 4.0)):
+        t = times(length)
+        up = t / length
+        add(pad, noise(r, len(t), 900, 6000, 2) * up ** 3 * np.minimum(1, (length - t) / 0.03), end * 2.0 - length, 0, 0.05)
+        add(pad, tone(sweep(length - t, 1318.5, 330, 1.2), (1, 0.3, 0.2)) * up ** 3 * np.minimum(1, (length - t) / 0.03), end * 2.0 - length, 0, 0.03)
+
+    # The bass and the choir step back for a kick
+    duck = np.ones(y.shape[1])
+    dip = 1 - 0.32 * np.exp(-times(0.35) / 0.08)
+    for bar in range(24):
+        for s in (0, 4, 8, 12):
+            i = int(round((bar * 2.0 + s * step_time) * SR))
+            duck[i:i + len(dip)] *= dip[:len(duck) - i]
+    y = hall(y, "bass", 0.9, 0.12, 2500) * duck + hall(pad, "choir", 3.6, 0.55, 3600) * duck + hall(drums, "locks", 1.5, 0.30, 4200)
+    return quiet_down(y, 2.3)
+
+
+MUSIC = [music_calm, music_pulse, music_drums, music_hall, music_dread, music_vault]
+
+
+def write_music(name, x, quality=4):
     """Needs ffmpeg."""
     x = x / np.max(np.abs(x)) * 0.8
     pcm = np.round(x.T * 32767).astype("<i2").tobytes()
     subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-f", "s16le", "-ar", str(SR), "-ac", "2", "-i", "-",
-                    "-c:a", "libvorbis", "-q:a", "4", os.path.join(OUT, name + ".ogg")], input=pcm, check=True)
+                    "-c:a", "libvorbis", "-q:a", str(quality), os.path.join(OUT, name + ".ogg")], input=pcm, check=True)
 
 
 if __name__ == "__main__":
@@ -768,4 +1311,4 @@ if __name__ == "__main__":
             write(fn.__name__, fn())
     for fn in MUSIC:
         if not wanted or fn.__name__ in wanted:
-            write_music(fn.__name__, fn())
+            write_music(fn.__name__, fn(), 2 if fn in (music_dread, music_vault) else 4)

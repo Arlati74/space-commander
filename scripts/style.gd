@@ -13,6 +13,11 @@ static func hull(rim: float, tint := Color.WHITE, tile := 6.0, glow := 1.6) -> S
 	return _make("hull", {"rim": rim, "tint": tint, "tile": tile, "glow": glow})
 
 
+## Brass of the living keys, for a MultiMesh of them: each wriggles in its own time.
+static func key(rim: float, tile := 6.0) -> ShaderMaterial:
+	return _make("key", {"rim": rim, "tile": tile, "glow": 1.6})
+
+
 static func rock(rim: float, tint := Color.WHITE) -> ShaderMaterial:
 	return _make("rock", {"rim": rim, "tint": tint, "glow": 1.6})
 
@@ -46,7 +51,7 @@ static func _make(kind: String, values: Dictionary) -> ShaderMaterial:
 static func _dress(material: ShaderMaterial, kind: String) -> void:
 	if realistic:
 		material.shader = load("res://shaders/real_%s.gdshader" % kind)
-		material.set_shader_parameter("surface", texture(kind))
+		material.set_shader_parameter("surface", texture("hull" if kind == "key" else kind))
 	else:
 		material.set_shader_parameter("surface", null)
-		material.shader = preload("res://shaders/hull.gdshader")
+		material.shader = load("res://shaders/key.gdshader") if kind == "key" else preload("res://shaders/hull.gdshader")
