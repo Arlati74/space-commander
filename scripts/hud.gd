@@ -125,7 +125,7 @@ func _process(dt: float) -> void:
 
 
 func _draw() -> void:
-	if session.duel == null:
+	if session.duel == null or session.tape and session.tape.covers():
 		return
 	var mid := (size * 0.5).floor()
 	var me := session.mine()
@@ -159,7 +159,9 @@ func _draw() -> void:
 			_giant_parts(mid)
 			_others()
 			_target(mid)
-			if session.mission is Hunt:
+			if session.mission is Breach:
+				BreachHud.warn(self, mid, session.mission)
+			elif session.mission is Hunt:
 				_hunger_warning(mid)
 			else:
 				_rail_warning(mid)
@@ -179,6 +181,8 @@ func _draw() -> void:
 		_pull_warning(mid)
 	elif session.filming():
 		_crash(session.crash_age)
+	elif session.story and session.story.is_filming():
+		pass
 	elif session.watching >= 0:
 		_text(Vector2(mid.x, size.y - 90), "WATCHING " + session.duel.fighters[session.watching].title.to_upper(), 40, _racer_color(session.watching) if session.duel.solo else FRIEND if session.duel.fighters[session.watching].team == session.mine().team else Ui.RED, 0.5, Ui.TITLE)
 		if session.duel.fighters.size() > 2:
@@ -195,7 +199,7 @@ func _draw() -> void:
 	if session.settings.show_fps:
 		var lag := "   %d MS" % roundi(session.net.ping * 1000.0) if session.online and not session.net.is_host() else ""
 		_text(Vector2(size.x - 24, 40), "%d FPS%s" % [Engine.get_frames_per_second(), lag], 26, Ui.DIM, 1.0)
-	if session.settings.show_help and not session.spectating() and not (session.land and session.filming()):
+	if session.settings.show_help and not session.spectating() and not (session.land and session.filming()) and not (session.story and session.story.is_filming()):
 		_help()
 
 
@@ -994,6 +998,8 @@ func _tally(mid: Vector2) -> void:
 # The mission -------------------------------------------------------------------------------
 
 static func _part_color(f: Fighter) -> Color:
+	if f.title in ["SWARM", "THE KEY", "TOOTH", "GIANT KEY"]:
+		return VaultView.GOLD
 	if (f as Part).stats.collision_radius > Part.CORE: # of the Leviathan
 		return LeviathanView.HEART if (f as Part).weak else LeviathanView.SORE
 	return CarrierView.WEAK if (f as Part).weak else CarrierView.POWER
@@ -1003,6 +1009,9 @@ static func _part_color(f: Fighter) -> Color:
 ## to the giant when it is out of view.
 func _giant_parts(mid: Vector2) -> void:
 	var m := session.mission
+	if m is Breach:
+		BreachHud.mark(self, mid, m)
+		return
 	if m.phase != Duel.Phase.FIGHT and m.phase != Duel.Phase.COUNTDOWN:
 		return
 	if m is Hunt and _way_in(mid, m):
@@ -1126,7 +1135,9 @@ func _rail_warning(mid: Vector2) -> void:
 ## What is left of the giant, what to do next, and how the squad is doing.
 func _operation(mid: Vector2) -> void:
 	var m := session.mission
-	if m is Hunt:
+	if m is Breach:
+		BreachHud.state(self, mid, m)
+	elif m is Hunt:
 		_hunt_state(mid, m)
 	else:
 		_siege_state(mid, m)
@@ -1140,13 +1151,16 @@ func _operation(mid: Vector2) -> void:
 		if f.is_alive():
 			_bar(280, y - 19, 110, 14, f.hull / f.stats.hull, Ui.RED if f.hull < f.stats.hull * 0.3 else color)
 		else:
-			_text(Vector2(394, y), "LOST", 26, Ui.DIM, 1.0)
+			var holds: bool = m is Breach and session.story and session.story.is_empty_ship(i) and not (m as Breach).gone
+			_text(Vector2(394, y), "AT THE LOCK" if holds else "LOST", 26, Ui.ORANGE if holds else Ui.DIM, 1.0)
 	var y := 70.0 + m.pilots * 38.0
 	_text(Vector2(64, y + 6), "SPARE SHIPS", 26, Ui.DIM)
 	_text(Vector2(394, y + 8), "%d" % m.lives, 38, Ui.RED if m.lives == 0 else Ui.ORANGE, 1.0, Ui.TITLE)
 	_text(Vector2(64, y + 42), "WAVE", 26, Ui.DIM)
 	_text(Vector2(394, y + 44), "%d" % m.wave, 34, Ui.WHITE, 1.0, Ui.TITLE)
 	if m.phase != Duel.Phase.FIGHT or session.spectating() or session.boarding:
+		return
+	if session.story and session.story.is_empty_ship(session.me):
 		return
 	if not session.flying():
 		if session.stranded:

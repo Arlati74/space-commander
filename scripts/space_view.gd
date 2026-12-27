@@ -22,6 +22,7 @@ var _holes: Array[HoleView] = []
 var _debris: DebrisView
 var carrier: CarrierView ## the alien one of the mission, on its map
 var leviathan: LeviathanView ## and the beast of the other
+var vault: VaultView ## and the keys of the third
 var jupiter: JupiterSky ## the planet of its mission
 var _boulders := {} ## rock -> [MultiMesh, number in it]
 var _boulders_left := 0
@@ -92,8 +93,12 @@ func show_time(time: float) -> void:
 		var now := Time.get_ticks_msec() / 1000.0
 		leviathan.show_time(time, clampf(now - _shown_at, 0.0, 0.1))
 		_shown_at = now
-		if _arena.rocks.size() != _boulders_left:
-			_show_boulders()
+	if vault:
+		var now := Time.get_ticks_msec() / 1000.0
+		vault.show_time(time, clampf(now - _shown_at, 0.0, 0.1))
+		_shown_at = now
+	if not _boulders.is_empty() and _arena.rocks.size() != _boulders_left:
+		_show_boulders()
 
 
 func _add_movers(arena: Arena) -> void:
@@ -122,6 +127,9 @@ func _add_movers(arena: Arena) -> void:
 	if arena.leviathan:
 		leviathan = LeviathanView.new(arena.leviathan)
 		_solids.add_child(leviathan)
+	if arena.vault:
+		vault = VaultView.new(arena.vault, jupiter)
+		_solids.add_child(vault)
 	show_time(arena.time)
 
 
@@ -322,7 +330,7 @@ func _add_rocks(rocks: Array[Arena.Rock], parent: Node3D) -> void:
 			multi.instance_count = group.size()
 			for i in group.size():
 				multi.set_instance_transform(i, _rock_place(group[i]))
-				if _arena.leviathan:
+				if _arena.leviathan or _arena.vault:
 					_boulders[group[i]] = [multi, i]
 			var node := MultiMeshInstance3D.new()
 			node.multimesh = multi
@@ -334,7 +342,7 @@ static func _rock_place(rock: Arena.Rock) -> Transform3D:
 	return Transform3D(rock.basis.scaled(Vector3.ONE * rock.radius), rock.position)
 
 
-## Leaves out the rocks that the Leviathan swam through.
+## Leaves out the rocks that something big has crushed.
 func _show_boulders() -> void:
 	_boulders_left = _arena.rocks.size()
 	for rock: Arena.Rock in _boulders:

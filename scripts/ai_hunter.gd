@@ -35,6 +35,11 @@ func think(duel: Duel, who: int, dt: float) -> ShipInput:
 	return _attack(hunt, who, hunt.part(_part), dt)
 
 
+## Like any other pilot.
+func fight(duel: Duel, who: int, dt: float) -> ShipInput:
+	return super.think(duel, who, dt)
+
+
 ## To the side, if its mouth is coming this way.
 func _out_of_its_way(hunt: Hunt, who: int, mouth: Transform3D, local: Vector3) -> Vector3:
 	var hungry := hunt.mood == Hunt.Mood.STALK or hunt.mood == Hunt.Mood.LUNGE
@@ -85,7 +90,7 @@ func _attack(hunt: Hunt, who: int, sore: Part, dt: float) -> ShipInput:
 
 
 ## Holds a speed in the world, points at a part of the beast, and shoots once it can.
-func _fly_and_shoot(hunt: Hunt, who: int, goal: Part, spot: Vector3, velocity: Vector3, clear: bool, dt: float) -> ShipInput:
+func _fly_and_shoot(hunt: Mission, who: int, goal: Part, spot: Vector3, velocity: Vector3, clear: bool, dt: float) -> ShipInput:
 	var me := hunt.fighters[who]
 	var ship := me.flight
 	var far := spot.distance_to(ship.position)

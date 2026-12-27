@@ -38,6 +38,8 @@ func _ready() -> void:
 	add_child(session)
 	hud = Hud.new(session)
 	session.set_hud(hud)
+	session.tape = Tape.new()
+	add_child(session.tape)
 	add_child(hud)
 	menu = FrontEnd.new(settings, sounds, controls, net, scores, online)
 	menu.stage = stage
@@ -222,7 +224,7 @@ func _apply_settings() -> void:
 func _process(dt: float) -> void:
 	if stage.visible:
 		stage.place_camera(camera, menu.page, dt)
-	sounds.set_mood("" if not stage.visible else "pick" if menu.page == "pick" else "lobby" if net.in_lobby() else "menu", dt)
+	sounds.set_mood(session.music() if not stage.visible else "pick" if menu.page == "pick" else "lobby" if net.in_lobby() else "menu", dt)
 
 
 ## The arrow is only in the way when a controller runs the menus.

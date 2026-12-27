@@ -23,7 +23,8 @@ const PATIENCE := 32.0 ## and until the next wave comes anyway
 
 ## What the host tells the others about, beside what every duel has.
 const NEWS: Array[String] = ["wave", "generator", "shield_down", "section", "carrier_lost", "rail_charge", "rail_lock", "rail_fire",
-	"swim", "hunt", "lunge", "bite", "burst", "thrash", "gasp", "gape", "clamp", "shut", "slain", "crush"]
+	"swim", "hunt", "lunge", "bite", "burst", "thrash", "gasp", "gape", "clamp", "shut", "slain", "crush",
+	"course", "pour", "drift", "snap", "gnaw", "jam", "act", "mood", "tape", "burst_out", "key_lost", "scream", "rises", "tooth", "dock", "clunk", "thrown", "leave", "gone", "broken"]
 
 const WINGMEN: Array[String] = ["MAVERIK", "NOVA", "ROOK"]
 const WING_GUNS: Array[String] = ["pulse", "repeater"]
@@ -50,7 +51,7 @@ func _init(world: Arena, everyone: Array[Fighter], players: Array[int], numbers:
 	level = numbers
 	humans = players.duplicate()
 	pilots = everyone.size()
-	slots = clampi(6 + pilots * 2, 8, 12)
+	slots = _places()
 	_luck.seed = seed_value
 	var all := everyone.duplicate()
 	for i in pilots:
@@ -73,6 +74,11 @@ func strength() -> float:
 
 
 # What each mission has its own way of --------------------------------------------------------
+
+## How many of the swarm there can be at once.
+func _places() -> int:
+	return clampi(6 + pilots * 2, 8, 12)
+
 
 func _make_alien() -> Fighter:
 	return Fighter.new("stinger", ["sting"] as Array[String], 1, "ALIEN")
@@ -99,6 +105,11 @@ func _launch_alien(_i: int) -> void:
 ## Where the giant is, for whoever has nothing else to look at.
 func giant_place() -> Vector3:
 	return Vector3.ZERO
+
+
+## The mood of the music while it is on, or none.
+func music() -> String:
+	return ""
 
 
 ## How far they got, for the last page.

@@ -47,6 +47,7 @@ var beacons: Array[Beacon] = [] ## glowing points of light, only for show
 var wells: Array[Well] = []
 var carrier: Carrier ## the enemy of a mission, whose sections are among the movers
 var leviathan: Leviathan ## or that of another
+var vault: Vault ## what there is over Jupiter, for the third
 var gates: Array[Transform3D] = []
 var spawn := Transform3D(Basis.IDENTITY, Vector3(0, 0, 1500))
 var duel_spawns: Array[Transform3D] = [ ## facing each other

@@ -89,6 +89,7 @@ static func build(a: Arena) -> void:
 		"horizon": Horizon.build(a)
 		"carrier": Carrier.build_map(a)
 		"leviathan": Leviathan.build_map(a)
+		"jupiter": Vault.build_map(a)
 		"surface": pass # endless; see Surface
 		_: _relay(a)
 

@@ -380,7 +380,7 @@ func _step_gimbals(i: int, dt: float) -> void:
 func _step_shots(dt: float) -> void:
 	var kept: Array[Shot] = []
 	# Most shots are nowhere near a ship, so rule those out with little work.
-	var reach := dt * 1900.0 + 25.0 # further than any shot and ship can close in a step
+	var fast := dt * 1900.0 # further than any shot and ship can close in a step
 	var foes: Array[Array] = [] # per shooting team
 	for side in score.size():
 		foes.append(range(fighters.size()).filter(func(i: int) -> bool: return fighters[i].team != side and fighters[i].is_alive()))
@@ -395,6 +395,7 @@ func _step_shots(dt: float) -> void:
 				shot.met = mover
 		var struck := -1
 		for i: int in foes[fighters[shot.owner].team]:
+			var reach := fast + maxf(fighters[i].stats.shape.reach, 25.0)
 			if shot.position.distance_squared_to(fighters[i].flight.position) < reach * reach and fighters[i].is_alive() \
 					and _strikes(shot, fighters[i], span, dt):
 				struck = i

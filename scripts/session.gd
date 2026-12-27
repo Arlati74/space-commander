@@ -39,6 +39,8 @@ var race: Race ## the same as `duel` while racing low, else null
 var chase: Chase ## the same as `race` when one is on the run, else null
 var brawl: Brawl ## the same as `duel` in a free for all, else null
 var mission: Mission ## the same as `duel` in the mission against a giant, else null
+var story: BreachStory ## tells and films what happens over Jupiter, on that mission
+var tape: Tape ## the recording that it is seen through
 var stranded := false ## in the mission: shot down, and no ship is left to come back in
 var low := LowRun.new() ## points for daring, while flying low
 var turrets := Turrets.new() ## what shoots at whoever flies low over the battle station
@@ -269,6 +271,7 @@ func _start(match_up: Duel, seat: int, scene: bool) -> void:
 	if mission:
 		meet_giant()
 		_giant().reset()
+		story = BreachStory.new(self) if mission is Breach else null
 	pilot.coupled = true
 	pilot.limiter = 1.0
 	_new_round()
@@ -300,6 +303,9 @@ func end() -> void:
 	else:
 		_keep_run()
 	brawl = null
+	if story:
+		story.stop()
+		story = null
 	if mission:
 		_giant().mission = null
 		mission = null
@@ -514,6 +520,11 @@ func _step_match(dt: float) -> void:
 	_burn_giant(dt)
 
 
+## The mood of the music in the match, or none.
+func music() -> String:
+	return mission.music() if mission and running and not boarding else ""
+
+
 ## Every alien that launches gets a pilot, good or bad.
 func _man_aliens() -> void:
 	for e in duel.events:
@@ -523,6 +534,8 @@ func _man_aliens() -> void:
 
 ## An AI that knows what to do in this mission.
 static func _wing_ai(id: String, skill: String) -> AiPilot:
+	if id == "jupiter":
+		return AiLocksmith.new(skill, randi() % 100000)
 	return AiHunter.new(skill, randi() % 100000) if id == "leviathan" else AiWing.new(skill, randi() % 100000)
 
 
@@ -532,10 +545,10 @@ func meet_giant() -> void:
 		_giant().mission = mission
 
 
-## What draws the alien carrier or the Leviathan: a CarrierView or a LeviathanView.
+## What draws the giant: a CarrierView, a LeviathanView or a VaultView.
 func _giant() -> Node3D:
 	var view := world.view as SpaceView
-	return view.leviathan if view.leviathan else view.carrier
+	return view.vault if view.vault else view.leviathan if view.leviathan else view.carrier
 
 
 func _burn_giant(dt: float) -> void:
@@ -751,7 +764,7 @@ func _process(dt: float) -> void:
 		places[i] = _old[i].interpolate_with(_place(i), t)
 		if _models[i] == null:
 			continue
-		_models[i].visible = f.is_alive()
+		_models[i].visible = f.is_alive() or story != null and story.is_empty_ship(i)
 		_models[i].transform = places[i]
 		if i != me or boarding == null:
 			_models[i].show_thrust(f.flight, live)
@@ -762,6 +775,8 @@ func _process(dt: float) -> void:
 		crash_age += live
 	_effects.animate(live * _pace())
 	_show_moving_parts(t, live)
+	if story:
+		story.follow(live)
 	if boarding:
 		var late := duel.phase != Duel.Phase.COUNTDOWN or duel.phase_left < 1.0
 		if running and (not boarding.advance(dt) or online and late):
@@ -908,6 +923,8 @@ func _show_event(e: Dictionary) -> void:
 					sounds.play("impact")
 		"ripple", "hull", "generator", "shield_down", "section", "carrier_lost", "wave", "rail_charge", "rail_lock", "rail_fire":
 			_show_mission(e)
+		_ when story != null and story.tells(e):
+			pass
 		"hunt", "lunge", "bite", "burst", "thrash", "gasp", "gape", "clamp", "shut", "slain", "crush", "hide", "veil":
 			_show_hunt(e)
 		"destroyed" when duel.fighters[e.who].kind == Fighter.ALIEN:
@@ -1103,7 +1120,7 @@ func _show_mission(e: Dictionary) -> void:
 			controls.rumble(1.0, 1.0, 1.6)
 			_shake = 1.5
 		"wave":
-			_hud.feed(("MORE PARASITES CRAWL OUT" if mission is Hunt else "THEY LAUNCH MORE FIGHTERS") if e.extra else "WAVE %d" % e.index, Ui.RED)
+			_hud.feed(("MORE KEYS" if story else "MORE PARASITES CRAWL OUT" if mission is Hunt else "THEY LAUNCH MORE FIGHTERS") if e.extra else "WAVE %d" % e.index, Ui.RED)
 			if e.extra or e.index == 1:
 				sounds.play("alarm", 0.0, 0.85)
 		"rail_charge":
@@ -1220,8 +1237,8 @@ func _show_alien_lost(e: Dictionary) -> void:
 	lost.fallen = true
 	var at := lost.flight.position
 	_effects.blast(at, lost.flight.velocity * 0.4, lost.stats.collision_radius * 1.1)
-	_effects.sparks(at, lost.flight.velocity * 0.6, LeviathanView.BLOOD if mission is Hunt else Carrier.EDGE, 16, 50.0, 1.7, 1.6)
-	sounds.play("explosion", minf(camera.position.distance_to(at), 700.0), randf_range(1.0, 1.25))
+	_effects.sparks(at, lost.flight.velocity * 0.6, VaultView.GOLD if story else LeviathanView.BLOOD if mission is Hunt else Carrier.EDGE, 16, 50.0, 1.7, 1.6)
+	sounds.play("key_snap" if story else "explosion", minf(camera.position.distance_to(at), 700.0), randf_range(0.8, 0.95) if story else randf_range(1.0, 1.25))
 	if e.by == me and me >= 0:
 		_hud.hit_marker(true)
 	if e.by >= 0:
@@ -1229,6 +1246,10 @@ func _show_alien_lost(e: Dictionary) -> void:
 
 
 func _tell_loss_in_mission(e: Dictionary) -> void:
+	if story:
+		stranded = e.get("last") == true if e.who == me else stranded
+		story.tell_loss(e)
+		return
 	var lost := duel.fighters[e.who].title.to_upper()
 	var by_gun: bool = e.get("rail") == true
 	var eaten: bool = e.get("eaten") == true
@@ -1465,6 +1486,8 @@ func filming() -> bool:
 func _watch(dt: float) -> void:
 	if _wreck and filming():
 		_film_wreck(dt)
+		return
+	if story and story.film(dt):
 		return
 	if watching >= 0 and not duel.fighters[watching].is_alive():
 		_lost_sight += dt

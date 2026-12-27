@@ -33,7 +33,7 @@ func _run() -> void:
 	root.add_child(main)
 	await process_frame
 	var net: Net = main.net
-	var limit := Time.get_ticks_msec() + 140000
+	var limit := Time.get_ticks_msec() + 170000
 	if hosting:
 		main.menu.create_lobby()
 		net.configure("size", int(args[2]))
@@ -112,7 +112,14 @@ func _run() -> void:
 		session.mission.hull = 900.0
 		session.mission.hull_full = 900.0
 		for i in session.mission.pilots: # and most of the way is already flown
-			session.duel.fighters[i].flight.position += Vector3(0, 60, -1800)
+			session.duel.fighters[i].flight.position += Vector3(0, 60, -1800 if not session.mission is Breach else -300)
+		if session.mission is Breach: # from when the giant comes, or it takes too long
+			for f in session.duel.fighters:
+				if f.kind == Fighter.PART:
+					f.stats.hull = 25.0
+			session.mission.giant_face().stats.hull = 600.0
+			session.mission._enter(Breach.Act.RISE)
+			session.mission.mood_left = Breach.RISES + 0.5
 		if OS.has_environment("DOOMED"):
 			session.mission.lives = 0
 			session.mission.level = Missions.levels(session.world.arena.map).hard.merged({"cool": 1.0, "swarm": 9.0}, true)
@@ -182,7 +189,7 @@ func _run() -> void:
 	print("SHIPS %s %s after %d breaks" % [args[1], d.fighters.map(func(f: Fighter) -> String: return f.stats.id), breaks])
 	if session.mission:
 		var m := session.mission
-		var how := "sores %d heart %.0f bends %d rocks %d" % [m.sores_left(), m.heart().hull, m.beast.bends.size(), m.arena.rocks.size()] if m is Hunt else "generators %d broken %s" % [m.generators_left(), range(5).filter(func(i: int) -> bool: return not m.carrier.is_whole(i))]
+		var how := "act %d notches %d teeth %d volunteer %d rocks %d" % [m.act, m.clunks, m.teeth_left(), m.volunteer, m.arena.rocks.size()] if m is Breach else "sores %d heart %.0f bends %d rocks %d" % [m.sores_left(), m.heart().hull, m.beast.bends.size(), m.arena.rocks.size()] if m is Hunt else "generators %d broken %s" % [m.generators_left(), range(5).filter(func(i: int) -> bool: return not m.carrier.is_whole(i))]
 		print("MISSION %s won %s hull %.0f %s lives %d wave %d, kills %s deaths %s, biggest packet %d" % [args[1], d.score[0] == 1, m.hull, how, m.lives, m.wave,
 			d.fighters.slice(0, m.pilots).map(func(f: Fighter) -> int: return f.kills), d.fighters.slice(0, m.pilots).map(func(f: Fighter) -> int: return f.deaths), net.biggest])
 	if session.brawl:

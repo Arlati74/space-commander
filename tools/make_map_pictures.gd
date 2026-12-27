@@ -14,6 +14,7 @@ const VIEWS := { ## camera place and what it looks at
 	"horizon": [Vector3(60, 150, 760), Vector3(0, 0, 0)],
 	"drift": [Vector3(300, 330, 1500), Vector3(-60, -60, 0)],
 	"carrier": [Vector3(-420, 250, -1730), Vector3(-10, 0, -940)],
+	"jupiter": [Vector3(-480, 210, 640), Vector3(40, -10, -260)],
 	"leviathan": [Vector3(590, 130, -1500), Vector3(245, 55, -1235)],
 }
 
@@ -50,6 +51,14 @@ func _run() -> void:
 		if world.arena.leviathan:
 			world.arena.leviathan.jaws.set_to(0.45)
 			world.arena.leviathan.forget()
+		if world.arena.vault: # the giant key in front of its lock
+			var leg := Course.Leg.new()
+			leg.p0 = Vector3(330, 0, -420)
+			leg.p1 = leg.p0
+			leg.t1 = 999.0
+			leg.q0 = Basis.looking_at(Vector3(0.95, 0.05, -0.25)).get_rotation_quaternion()
+			leg.q1 = leg.q0
+			world.arena.vault.giant.fly(leg)
 		world.view.show_time(0.5 if id == "leviathan" else 40.0)
 		for i in 4:
 			await process_frame
