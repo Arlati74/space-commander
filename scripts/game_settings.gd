@@ -3,6 +3,7 @@ extends RefCounted
 ## The player's own options, kept between runs.
 
 const PATH := "user://settings.cfg"
+const PLAIN_GUNS := ["pulse", "pulse", "pulse", "pulse"]
 const SAVED: Array[String] = ["sensitivity", "invert_y", "fov", "cockpit_view", "chase_follow", "show_fps", "fullscreen",
 	"volume", "render_scale", "antialias", "bloom", "pip", "mouse_deadzone", "stick_deadzone",
 	"stick_sensitivity", "look_sensitivity", "frame_rate", "skins", "won_skins", "colors", "invert_stick", "set_throttle", "key_throttle", "mouse_rolls", "rumble", "pad_layout", "show_help", "ship", "guns", "skill", "operation", "level", "wingmen", "last_mode", "last_map", "foe", "music", "username", "best_run", "best_score", "number", "realistic", "launch_scene", "share_scores", "show_online", "pilot_key"]
@@ -59,7 +60,7 @@ var username := "" ## empty until the player has chosen one
 var ship := "skua"
 var skins := {"skua": "arctic", "kestrel": "arctic", "condor": "arctic"}
 var colors := {"skua": Paint.NONE.duplicate(), "kestrel": Paint.NONE.duplicate(), "condor": Paint.NONE.duplicate()} ## three for each decal, "" for its own
-var guns: Array[String] = ["pulse", "pulse", "pulse", "pulse"]
+var guns := {"skua": PLAIN_GUNS.duplicate(), "kestrel": PLAIN_GUNS.duplicate(), "condor": PLAIN_GUNS.duplicate()} ## four for each ship, however many it carries
 var skill := "rookie"
 var operation := Missions.LATEST ## the last mission flown alone
 var level := Mission.LEVEL ## of it, and how many wingmen came along
@@ -81,10 +82,13 @@ func load_file() -> void:
 		var value: Variant = file.get_value("game", key, get(key))
 		if typeof(value) == typeof(get(key)) and key not in ["guns", "skins", "won_skins", "colors"]:
 			set(key, value)
-	var saved_guns: Array = file.get_value("game", "guns", [])
-	for i in mini(saved_guns.size(), 4):
-		if saved_guns[i] in Blaster.IDS:
-			guns[i] = saved_guns[i]
+	var saved_guns: Variant = file.get_value("game", "guns", {})
+	for id: String in guns:
+		# Up to 0.58 all ships shared one list.
+		var theirs: Variant = saved_guns.get(id) if saved_guns is Dictionary else saved_guns
+		for i in mini(theirs.size(), 4) if theirs is Array else 0:
+			if theirs[i] in Blaster.IDS:
+				guns[id][i] = theirs[i]
 	_load_binds(file, "skins", skins)
 	var saved_wins: Variant = file.get_value("game", "won_skins", [])
 	for id: String in ShipStats.IDS:
@@ -317,9 +321,11 @@ func _free_button() -> String:
 	return ""
 
 
-## The guns for this ship's slots.
-func loadout() -> Array[String]:
-	return guns.slice(0, ShipStats.by_id(ship).gun_slots.size())
+## The guns in the slots of a ship, or of the chosen one.
+func loadout(ship_id := ship) -> Array[String]:
+	var out: Array[String] = []
+	out.assign(guns[ship_id].slice(0, ShipStats.by_id(ship_id).gun_slots.size()))
+	return out
 
 
 ## How the ship looks: its decal in the player's colours, with their number.

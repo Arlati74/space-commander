@@ -214,6 +214,6 @@ func _run() -> void:
 	var again := GameSettings.new()
 	again.path = "user://test.cfg"
 	again.load_file()
-	check(is_equal_approx(again.best_lap("wreck"), main.settings.best_lap("wreck")) and again.username == "NOVA" and again.ship == "skua" and again.guns[2] == "cannon", "choices and times are saved")
+	check(is_equal_approx(again.best_lap("wreck"), main.settings.best_lap("wreck")) and again.username == "NOVA" and again.ship == "skua" and again.guns.condor[2] == "cannon" and again.guns.skua[1] == "pulse", "choices and times are saved")
 	print("%d failed" % failures)
 	quit(1 if failures else 0)

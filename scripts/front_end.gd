@@ -471,7 +471,7 @@ func _describe_ship(stats: ShipStats) -> void:
 	var values := [stats.cruise_speed / 165.0, stats.turn_rate.x / 75.0, (stats.hull + stats.shield) / 305.0, stats.gun_slots.size() / 4.0, stats.collision_radius / 9.2]
 	for i in values.size():
 		_bars[i].value = clampf(values[i], 0.05, 1.0)
-	preview.emit(stats.id, settings.guns.slice(0, stats.gun_slots.size()), settings.skin(stats.id))
+	preview.emit(stats.id, settings.loadout(stats.id), settings.skin(stats.id))
 
 
 ## A row for each gun, with a mark on the ship that shows which one it is.
@@ -484,6 +484,7 @@ func show_guns() -> void:
 	const STEP := 64.0
 	var stats := ShipStats.by_id(settings.ship)
 	var slots := stats.gun_slots.size()
+	var guns: Array = settings.guns[stats.id] # each ship has its own
 	var marks := GunMarks.new(stage, slots, M - 28 + PANEL)
 	marks.size = Vector2(W, H)
 	_put(marks, Vector2.ZERO)
@@ -507,25 +508,25 @@ func show_guns() -> void:
 	for i in slots + 1:
 		var every := i == slots
 		var row := OptionRow.new("All guns" if every else "Gun %d" % (i + 1), func() -> String:
-			if every and settings.loadout().any(func(g: String) -> bool: return g != settings.guns[0]):
+			if every and settings.loadout().any(func(g: String) -> bool: return g != guns[0]):
 				return "Mixed"
-			return Look.nice(Blaster.ALL[settings.guns[0 if every else i]].name))
+			return Look.nice(Blaster.ALL[guns[0 if every else i]].name))
 		row.stepped.connect(func(way: int) -> void:
-			var next: String = Blaster.IDS[posmod(Blaster.IDS.find(settings.guns[0 if every else i]) + way, Blaster.IDS.size())]
+			var next: String = Blaster.IDS[posmod(Blaster.IDS.find(guns[0 if every else i]) + way, Blaster.IDS.size())]
 			if every:
-				settings.guns.fill(next)
+				guns.fill(next)
 			else:
-				settings.guns[i] = next
+				guns[i] = next
 			describe.call(next)
 			for other in rows:
 				other.queue_redraw()
 			preview.emit(settings.ship, settings.loadout(), settings.skin(settings.ship)))
 		row.focus_entered.connect(func() -> void:
 			marks.chosen = i
-			describe.call(settings.guns[0 if every else i]))
+			describe.call(guns[0 if every else i]))
 		_add_row(row, Vector2(M - 8, TOP + i * STEP), PANEL - 40, 56)
 		rows.append(_keyed(row, "all" if every else "gun %d" % i))
-	describe.call(settings.guns[0])
+	describe.call(guns[0])
 	_chain(rows)
 	_footer([["accept", "Change"], ["back", "Back"]])
 	_focus(rows[0])
@@ -745,9 +746,9 @@ func show_pick() -> void:
 	rows.append(_keyed(decal, "decal"))
 	if not racing or chase: # nothing to shoot at in a race
 		for i in stats.gun_slots.size():
-			var gun := OptionRow.new("Gun %d" % (i + 1), func() -> String: return Look.nice(Blaster.ALL[settings.guns[i]].name))
+			var gun := OptionRow.new("Gun %d" % (i + 1), func() -> String: return Look.nice(Blaster.ALL[settings.guns[stats.id][i]].name))
 			gun.stepped.connect(func(way: int) -> void:
-				settings.guns[i] = Blaster.IDS[posmod(Blaster.IDS.find(settings.guns[i]) + way, Blaster.IDS.size())])
+				settings.guns[stats.id][i] = Blaster.IDS[posmod(Blaster.IDS.find(settings.guns[stats.id][i]) + way, Blaster.IDS.size())])
 			rows.append(_keyed(gun, "gun %d" % i))
 	for part in 3:
 		rows.append(_keyed(ColorRow.new(settings, stats.id, part), "color %d" % part))
