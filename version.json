@@ -1,10 +1,12 @@
 {
-  "version": "0.57",
-  "url": "https://raw.githubusercontent.com/Arlati74/space-commander/cefb502130fcfce79eacaea6470739d78d99a748/SpaceCommander.zip",
-  "size": 95401835,
-  "sha256": "ba807e5c66298702308778478a0b39c344802d128ffac742002bb736b9774b1f",
+  "version": "0.58",
+  "url": "https://raw.githubusercontent.com/Arlati74/space-commander/29b25e7346bbcc92c8966f1ff7d6fb99778d87a7/SpaceCommander.zip",
+  "size": 97344595,
+  "sha256": "8eb9cb297fcbebb4b24f5d5d895263d46311a7878f6f74c2f63c55a7dcdc31cf",
   "notes": [
-    "The pulse gun hits 25% harder and its bolts fly faster",
+    "New mission: Jupiter 2011. Swarms of living keys, then a giant one",
+    "In the end someone has to leave their ship so the others can win",
+    "Shots at large targets count wherever they hit",
     "To play together, everyone needs this version"
   ],
   "launcher": {
@@ -14,6 +16,13 @@
     "sha256": "2d94ed30f2aefc0408e9e2ef5821f35303fcaa150a75af0b18198dd572d160c0"
   },
   "history": [
+    {
+      "version": "0.57",
+      "notes": [
+        "The pulse gun hits 25% harder and its bolts fly faster",
+        "To play together, everyone needs this version"
+      ]
+    },
     {
       "version": "0.56",
       "notes": [
@@ -231,14 +240,6 @@
         "Clockwork is much bigger, with thinner rings and far more open space",
         "Lap times on Clockwork start fresh, because the course is new",
         "Everyone in a multiplayer match needs this version"
-      ]
-    },
-    {
-      "version": "0.34",
-      "notes": [
-        "Six new skins with paint that moves, two for each ship",
-        "Win them by beating the Pilot and Ace AIs in a duel with that ship",
-        "Locked skins can be looked at on the paint page"
       ]
     }
   ]
