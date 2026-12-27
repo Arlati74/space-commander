@@ -101,8 +101,8 @@ func _lead() -> void:
 	var b := d.fighters[1]
 	b.flight.velocity = Vector3(110, 40, 0)
 	a.flight.velocity = Vector3(-30, 0, -60)
-	var lead: Vector3 = Duel.lead_point(a, b, 650.0)
-	var way := (lead - a.flight.position).normalized() * 650.0 + a.flight.velocity
+	var lead: Vector3 = Duel.lead_point(a, b, Blaster.ALL.pulse.speed)
+	var way := (lead - a.flight.position).normalized() * Blaster.ALL.pulse.speed + a.flight.velocity
 	var closest := 1e9
 	for t in 200:
 		var time := t * 0.005
@@ -209,7 +209,7 @@ func _ai_input() -> void:
 func off_nose(d: Duel, degrees: float) -> void:
 	var a := d.fighters[0].flight
 	a.rotation = Quaternion.IDENTITY
-	var lead: Vector3 = Duel.lead_point(d.fighters[0], d.fighters[1], 650.0)
+	var lead: Vector3 = Duel.lead_point(d.fighters[0], d.fighters[1], Blaster.ALL.pulse.speed)
 	a.rotation = Basis.looking_at(lead - a.position).get_rotation_quaternion() * Quaternion(Vector3.UP, deg_to_rad(degrees))
 
 
@@ -270,20 +270,20 @@ func _lag() -> void:
 	d.fighters[1].flight.velocity = Vector3(90, 30, 20)
 	d.fighters[0].flight.velocity = Vector3(-40, 0, -50)
 	off_nose(d, 0.0)
-	var lag: Vector3 = Duel.lag_point(d.fighters[0], d.fighters[1], 650.0)
+	var lag: Vector3 = Duel.lag_point(d.fighters[0], d.fighters[1], Blaster.ALL.pulse.speed)
 	check(lag.distance_to(d.fighters[1].flight.position) < 0.5, "lag mark on target means a hit: %.2f m off" % lag.distance_to(d.fighters[1].flight.position))
 	off_nose(d, 3.0)
-	lag = Duel.lag_point(d.fighters[0], d.fighters[1], 650.0)
+	lag = Duel.lag_point(d.fighters[0], d.fighters[1], Blaster.ALL.pulse.speed)
 	check(lag.distance_to(d.fighters[1].flight.position) > 15.0, "and off target means a miss")
 	# It trails the crosshair: it swings along with the nose, wherever the target is
 	d.fighters[0].flight.velocity = Vector3.ZERO
 	d.fighters[1].flight.velocity = Vector3.ZERO
 	for turn: float in [0.0, 20.0, 80.0]:
 		off_nose(d, turn)
-		var way: Vector3 = Duel.lag_point(d.fighters[0], d.fighters[1], 650.0) - d.fighters[0].flight.position
+		var way: Vector3 = Duel.lag_point(d.fighters[0], d.fighters[1], Blaster.ALL.pulse.speed) - d.fighters[0].flight.position
 		check(way.angle_to(d.fighters[0].flight.forward()) < 0.001, "with nothing moving it sits on the crosshair, %d degrees off the target" % turn)
 	d.fighters[1].flight.velocity = Vector3(90, 0, 0)
-	var behind: Vector3 = d.fighters[0].flight.rotation.inverse() * (Duel.lag_point(d.fighters[0], d.fighters[1], 650.0) - d.fighters[0].flight.position)
+	var behind: Vector3 = d.fighters[0].flight.rotation.inverse() * (Duel.lag_point(d.fighters[0], d.fighters[1], Blaster.ALL.pulse.speed) - d.fighters[0].flight.position)
 	var moving: Vector3 = d.fighters[0].flight.rotation.inverse() * Vector3(90, 0, 0)
 	check(Vector2(behind.x, behind.y).dot(Vector2(moving.x, moving.y)) < 0.0, "and trails on the side away from the target's motion")
 
