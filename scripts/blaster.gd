@@ -7,7 +7,7 @@ const IDS: Array[String] = ["pulse", "repeater", "cannon", "scatter"]
 const ALL := {
 	"pulse": {
 		"name": "PULSE", "blurb": "Reliable bolts. Good at any range.",
-		"damage": 4.8, "rate": 5.0, "speed": 650.0, "range": 1500.0, "spread": 0.0, "pellets": 1, "drain": 7.0,
+		"damage": 6.0, "rate": 5.0, "speed": 750.0, "range": 1500.0, "spread": 0.0, "pellets": 1, "drain": 7.0,
 		"color": Color(0.30, 0.90, 1.0), "size": Vector3(0.28, 0.28, 9.0),
 	},
 	"repeater": {
