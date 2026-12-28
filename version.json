@@ -1,10 +1,13 @@
 {
-  "version": "0.59.2",
-  "url": "https://raw.githubusercontent.com/Arlati74/space-commander/bbc2eb7b6dbf95f3bec9aba71b43026c75449c49/SpaceCommander.zip",
-  "size": 97344490,
-  "sha256": "8c6f7dc65dedd84089e76d475fa174ae0eaa38ba3d8157dde204505d301975ce",
+  "version": "0.59.3",
+  "url": "https://raw.githubusercontent.com/Arlati74/space-commander/aa740882f509fb6128281c4ad91dad235cdca41d/SpaceCommander.zip",
+  "size": 97345369,
+  "sha256": "efcb5af20da13a6e053d2cc73f0c80462fc97cbbbc058bf8a17fa7ad6c11ea30",
   "notes": [
-    "Fixed: your view no longer stays zoomed in after you respawn"
+    "Chases and other long matches no longer slow down as ships are lost",
+    "Jade Moon races and chases: whoever the maw eats is out for everyone",
+    "Fixed: changing the look between rounds could hide the map",
+    "Online lobbies are safer. The host needs this version"
   ],
   "launcher": {
     "version": "2.1",
@@ -13,6 +16,12 @@
     "sha256": "2d94ed30f2aefc0408e9e2ef5821f35303fcaa150a75af0b18198dd572d160c0"
   },
   "history": [
+    {
+      "version": "0.59.2",
+      "notes": [
+        "Fixed: your view no longer stays zoomed in after you respawn"
+      ]
+    },
     {
       "version": "0.59.1",
       "notes": [
@@ -225,15 +234,6 @@
       "version": "0.39",
       "notes": [
         "One hit is enough to bring down the T. rex"
-      ]
-    },
-    {
-      "version": "0.38",
-      "notes": [
-        "New race option: free for all, up to eight pilots each for themselves",
-        "You're out if you crash or fall too far behind the racer right ahead of you",
-        "Your place and the gap to the next racer show at the top",
-        "If someone ahead drops out, you get room to catch up"
       ]
     }
   ]
