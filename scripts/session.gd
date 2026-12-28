@@ -858,6 +858,7 @@ func _new_round() -> void:
 			_watch_next()
 		_cut = true
 	_forget_wreck()
+	camera.fov = settings.fov
 	_hud.reset()
 	_shake = 0.0
 	pilot.reset()
@@ -1304,6 +1305,7 @@ func _show_return(who: int) -> void:
 	_wreck = null
 	crash_age = -1.0
 	watching = -1
+	camera.fov = settings.fov
 	_shake = 0.0
 	_chase_rotation = mine().flight.rotation
 	_free_look = Vector2.ZERO
@@ -1642,7 +1644,7 @@ func _place_camera(dt: float) -> void:
 			_shake = maxf(_shake, 0.42 * (1.0 - smoothstep(60.0, 700.0, blast.gap)))
 	if land is Mine and flying() and perils.gripped:
 		_shake = maxf(_shake, 0.55)
-	if not land and crash_age >= 0.0:
+	if not land: # whatever filmed last, a wreck or a story, had its own lens
 		camera.fov = settings.fov
 	if land and flying(): # the view widens with speed
 		var rush := clampf(mine().flight.velocity.length() / mine().stats.boost_speed, 0.0, 1.0)
