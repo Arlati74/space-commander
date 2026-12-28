@@ -882,6 +882,7 @@ func _show_event(e: Dictionary) -> void:
 				resting = false
 				visible = true
 				menu_open = false
+				world.view.show_arena(true) # hidden if the look was changed during the break
 				resumed.emit()
 			_new_round()
 		"count":
@@ -1337,13 +1338,13 @@ func _tell_kill(who: int, by: int, accident: bool, swallowed: bool) -> void:
 func _tell_fate_in_chase(who: int, by: int) -> void:
 	var lost := duel.fighters[who].title.to_upper()
 	if who == me:
-		_hud.toast("SHOT DOWN BY %s" % duel.fighters[by].title.to_upper() if by >= 0 else "SHOT DOWN" if race.fate[who] == "shot" else "YOU CRASHED", Ui.RED, WRECK_WATCH)
+		_hud.toast("SHOT DOWN BY %s" % duel.fighters[by].title.to_upper() if by >= 0 else {"shot": "SHOT DOWN", "eaten": "THE MAW ATE YOU"}.get(race.fate[who], "YOU CRASHED"), Ui.RED, WRECK_WATCH)
 	elif by == me:
 		_hud.feed("YOU TOOK DOWN %s" % lost, Ui.ORANGE)
 	elif by >= 0:
 		_hud.feed("%s  >  %s" % [duel.fighters[by].title.to_upper(), lost], Ui.ICE)
 	else:
-		_hud.feed({"crash": "%s CRASHED", "shot": "%s WAS SHOT DOWN"}.get(race.fate[who], "%s IS OUT") % lost, Ui.ICE)
+		_hud.feed({"crash": "%s CRASHED", "shot": "%s WAS SHOT DOWN", "eaten": "%s WAS EATEN"}.get(race.fate[who], "%s IS OUT") % lost, Ui.ICE)
 
 
 ## Why someone is out of a race.

@@ -50,6 +50,22 @@ func _run() -> void:
 	check(Stun.answer(told.slice(0, 26), stamp) == [] and Stun.answer(told, stamp.slice(1)) == [], "and a broken or foreign one is not")
 	check(Stun.check([["192.168.1.5", 5000.0], ["127.0.0.1", 5000.0], ["255.255.255.255", 5000.0], ["evil.example", 5000.0], ["1.2.3.4", 53.0], 7]) == [["192.168.1.5", 5000]], "only real addresses are tried")
 
+	# The meeting point adds `from` to all that guests say, so they can't speak in its name
+	var line := Internet.new()
+	line.role = Internet.Role.HOST
+	line._line = WebSocketPeer.new()
+	line._hear({"t": "room", "code": "TW8MJ8", "key": "ours"})
+	line._hear({"t": "room", "code": "BBBBBB", "key": "theirs", "from": 3.0})
+	line._hear({"t": "no", "from": 3.0})
+	check(line.code == "TW8MJ8" and line._key == "ours" and line._line != null, "a guest can't change the code or close the lobby")
+	line._hear({"t": "relay", "from": 3.0})
+	check(line._guests.has(3), "but can still ask to be passed on")
+	line._hear({"t": "gone", "from": 3.0})
+	check(line._guests.is_empty(), "and leave")
+	line._hear({"t": "no"})
+	check(line._line == null, "the meeting point itself can end it")
+	line.close()
+
 	var listed := {"code": "TW8MJ8", "uid": 5.0, "v": 9.0, "name": "Zoe's lobby", "mode": "race", "map": "random planet", "size": 2.0, "players": 1.0, "locked": false, "playing": false}
 	var broken := listed.duplicate()
 	broken.code = "../etc"

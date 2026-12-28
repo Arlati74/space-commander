@@ -5,6 +5,8 @@ extends Node3D
 const MAX_BOLTS := 1200
 const MAX_BITS := 700
 const MAX_DUST := 320
+const MAX_WRECKS := 6 ## beyond this the oldest go early, once nobody can be watching them any more
+const MAX_MARKS := 24
 const DUSTY := 25.0 ## metres under the hull where the air starts to lift the ground
 
 class Bit:
@@ -251,6 +253,8 @@ func _scorch(land: Surface, at: Vector3, size: float) -> void:
 	mark.position = at
 	add_child(mark)
 	_marks.append(mark)
+	if _marks.size() > MAX_MARKS:
+		_marks.pop_front().queue_free()
 
 
 ## Dust, spray or snow torn up behind a ship that flies close to the ground,
@@ -313,10 +317,19 @@ static func _ground_color(land: Surface, at: Vector3) -> Color:
 	return color
 
 
-func animate(dt: float) -> void:
-	_animate_dust(dt)
+## Some matches last many minutes without a new round, so wrecks must not pile up.
+func _animate_wrecks(dt: float) -> void:
+	for n in _wrecks.size() - MAX_WRECKS:
+		_wrecks[n].leave_early()
 	for left in _wrecks:
 		left.animate(dt)
+	while _wrecks and _wrecks[0].age >= Wreck.LASTS:
+		_wrecks.pop_front().queue_free()
+
+
+func animate(dt: float) -> void:
+	_animate_dust(dt)
+	_animate_wrecks(dt)
 	blaze.animate(dt)
 	var kept: Array[Bit] = []
 	for bit in _bits:

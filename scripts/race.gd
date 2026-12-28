@@ -16,6 +16,7 @@ const STACK := 45.0 ## and between two of the same team, one above the other
 const SIDEWAYS: Array[String] = ["accel_strafe", "accel_up", "accel_down", "accel_retro"]
 const SURE := 1.8 ## how much stronger those are for AIs
 const LATE := 0.65 ## share of the gap from which it gets dangerous
+const OWN_ENDS := ["crash", "shot", "eaten"] ## what a pilot's own game may say ended their flight
 
 var land: Surface
 var gap := GAP
@@ -380,7 +381,7 @@ func _rank() -> void:
 
 ## A guest's word that their own ship is gone.
 func report(who: int, round_number: int, why: String, earned: float, _by := -1) -> void:
-	if round_number == round_index and why in ["crash", "shot"]:
+	if round_number == round_index and why in OWN_ENDS:
 		_reports.append([who, why, earned])
 
 
@@ -446,7 +447,7 @@ func hear(e: Dictionary) -> bool:
 			if not e.get("who") is int or fate[e.who] != "":
 				return false
 			var before := events.size()
-			_lose(e.who, e.why if e.get("why") in ["crash", "shot", "eaten", "gap", "left"] else "crash")
+			_lose(e.who, e.why if e.get("why") in OWN_ENDS + ["gap", "left"] else "crash")
 			events.resize(before)
 		"break":
 			phase = Phase.BREAK
