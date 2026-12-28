@@ -221,6 +221,28 @@ func _race() -> void:
 			if e.type == "destroyed" and e.who == 0:
 				why = e.why
 	check(why == "eaten" and race.fate[0] == "eaten", "in a race the maw puts its catch out: %s" % why)
+	# A guest's own copy decides that it was eaten; the host must believe it, as with a crash
+	for end: String in Race.OWN_ENDS:
+		for chasing: bool in [false, true]:
+			var ground := Surface.make(12, "jademoon")
+			var three: Array[Fighter] = [_pilot(ground), _pilot(ground), _pilot(ground)]
+			for i in 3:
+				three[i].team = i if chasing else i % 2
+			var host: Race = Chase.new(ground, three, 0, [0] as Array[int], true, 2, 1) if chasing else Race.new(ground, three, 0, [0] as Array[int])
+			for t in 60 * 6:
+				host.step(DT)
+				if host.phase == Duel.Phase.FIGHT:
+					break
+			host.report(1, host.round_index, end, 10.0)
+			host.step(DT)
+			check(host.fate[1] == end and not host.fighters[1].is_alive(), "the host hears of a guest's end: %s in a %s" % [end, "chase" if chasing else "race"])
+			if chasing:
+				check((host as Chase).runner != 1, "and someone else is on the run")
+				var back := false
+				for t in 60 * 5:
+					host.step(DT)
+					back = back or host.events.any(func(e: Dictionary) -> bool: return e.type == "respawn" and e.who == 1)
+				check(back, "and the guest comes back")
 
 
 func _tunnels() -> void:

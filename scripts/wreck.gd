@@ -6,6 +6,10 @@ extends Node3D
 const GRAVITY := 34.0 ## m/s^2 over a planet; more than real, to suit the speeds
 const DRAG := 0.6 ## of the air, share of the speed per second
 const COOK_OFF := 0.8 ## seconds until the core blows up at the latest
+const LASTS := 16.0 ## seconds until nothing is left of it
+const FADE := 1.5 ## the last of them, in which the pieces shrink away
+const WATCHED := 6.0 ## longer than the camera ever stays with one while a match goes on
+const REST := 0.5 ## seconds a piece must lie still before it stays where it is
 const HOT := 2.6 ## how bright torn edges are at first
 const TORN := Color(1.0, 0.50, 0.12)
 const INSIDE := Color(0.10, 0.085, 0.085)
@@ -17,6 +21,7 @@ class Chunk:
 	var turn := Quaternion.IDENTITY
 	var fire := 0.0 ## how much it burns, 0 to 1
 	var owed := 0.0
+	var still := 0.0 ## seconds it has been lying on the ground
 	var noise_left := 0.0 ## before it may be heard again
 
 static var _cuts := {} ## ship and skin -> Array of [mesh, middle, radius]
@@ -89,11 +94,21 @@ func _up() -> Vector3:
 	return Vector3.UP if _land else Vector3.ZERO
 
 
+## Makes room for newer ones, unless the camera may still be on it.
+func leave_early() -> void:
+	if age > WATCHED:
+		age = maxf(age, LASTS - FADE)
+
+
 func animate(dt: float) -> void:
 	age += dt
 	_material.set_shader_parameter("glow", 0.25 + HOT * exp(-age * 0.9))
 	for piece in pieces:
-		_move(piece, dt)
+		if piece.still < REST:
+			_move(piece, dt)
+		_burn(piece, dt)
+		if age > LASTS - FADE:
+			piece.node.scale = Vector3.ONE * clampf((LASTS - age) / FADE, 0.01, 1.0)
 	var still := _land != null and age > 0.5 and core.body.velocity.length() < 22.0
 	if hole:
 		cooked = true # nobody would see it
@@ -117,6 +132,7 @@ func _move(piece: Chunk, dt: float) -> void:
 			hole = into
 		return
 	piece.noise_left -= dt
+	var lying := false
 	var before := body.velocity
 	var impact := _arena.collide(body, dt)
 	if impact > 0.0 and dt > 0.0:
@@ -137,9 +153,15 @@ func _move(piece: Chunk, dt: float) -> void:
 		if _land and speed < 3.0:
 			body.velocity = Vector3.ZERO
 			piece.spin *= exp(-8.0 * dt)
+			lying = true
+	piece.still = piece.still + dt if lying else 0.0
 	if piece.spin.length_squared() > 0.0001:
 		piece.turn = (Quaternion(piece.spin.normalized(), piece.spin.length() * dt) * piece.turn).normalized()
 	piece.node.transform = Transform3D(Basis(piece.turn), body.position)
+
+
+func _burn(piece: Chunk, dt: float) -> void:
+	var body := piece.body
 	if piece.fire > 0.05:
 		# Closer together the faster it goes, so that the trail stays whole
 		piece.owed += (16.0 + minf(body.velocity.length() * 0.5, 64.0)) * dt
@@ -161,6 +183,7 @@ func _cook_off() -> void:
 	for piece in pieces:
 		var away := piece.body.position - at
 		if away.length() < 70.0:
+			piece.still = 0.0
 			piece.body.velocity += (away.normalized() + _up() * 0.8) * randf_range(16.0, 42.0) * (0.4 if piece == core else 1.0)
 			piece.spin += Vector3(randfn(0, 1), randfn(0, 1), randfn(0, 1)) * 3.0
 

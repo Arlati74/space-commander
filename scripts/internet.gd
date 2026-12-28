@@ -251,6 +251,8 @@ func _line_lost(reason: String) -> void:
 
 func _hear(said: Dictionary) -> void:
 	var guest := int(said.from) if said.get("from") is float else 0
+	if said.has("from") and said.t not in ["try", "relay", "gone"]:
+		return # the meeting point marks what guests say; the rest only it may say itself
 	match said.t:
 		"room":
 			_greeted = true

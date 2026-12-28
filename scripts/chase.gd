@@ -364,7 +364,7 @@ func _rank() -> void:
 
 
 func report(who: int, round_number: int, why: String, _earned: float, by := -1) -> void:
-	if round_number == round_index and why in ["crash", "shot"]:
+	if round_number == round_index and why in OWN_ENDS:
 		_reports.append([who, why, by if by >= 0 and by < fighters.size() and by != who else -1])
 
 
